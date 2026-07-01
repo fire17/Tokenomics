@@ -72,8 +72,8 @@ type bannerAnimTickMsg struct{}
 // a fast speed can't run the phase away and a slow one still advances (a zero/unset
 // speed normalizes to 1.0; a negative is impossible after the clamp).
 const (
-	animSpeedMin = 0.25
-	animSpeedMax = 4.0
+	animSpeedMin = 0.01
+	animSpeedMax = 10.0
 )
 
 // effAnimSpeed is the EFFECTIVE animation speed used to advance the phase each tick:
@@ -103,23 +103,23 @@ func (m Model) bannerAnimCmd() tea.Cmd {
 	return tea.Tick(bannerAnimInterval, func(time.Time) tea.Msg { return bannerAnimTickMsg{} })
 }
 
-// effectiveBandWidth is the persisted gradient BAND-WIDTH (settings #52), or the
-// gradient default when unset — so a zero-value Model renders the classic ~1/6
-// band.
+// effectiveBandWidth is the DYNAMIC score-band width on the 0..1 rainbow axis derived
+// from the signed offset (#8): gradient.WidthForOffset clamps the width to (0,1] and
+// SATURATES for offset>1, so past +100% the dynamic band is already full-spectrum
+// while the STATIC banner keeps spreading. At offset 0 it is exactly
+// gradient.NarrowBandWidth (byte-exact identity), so a zero-value Model renders the
+// classic ~1/6 band.
 func (m Model) effectiveBandWidth() float64 {
-	if m.bandWidth <= 0 {
-		return gradient.NarrowBandWidth
-	}
-	return m.bandWidth
+	return gradient.WidthForOffset(m.bandOff)
 }
 
-// bandOffset is the SIGNED, CENTERED band-width offset f∈[-1,+1] derived from the
-// persisted absolute width (#52). f=0 is the default/center (+0%); f<0 pulls the
-// gradient colors closer together, f>0 spreads them farther apart. It is the single
-// control value the settings slider and the static-banner spread both read, kept
-// bijective with m.bandWidth so no new persisted field/migration is needed.
+// bandOffset is the SIGNED, CENTERED band-width offset (#8), the persisted SOURCE OF
+// TRUTH held live on the Model over the full [-3,+3] (±300%) range. f=0 is the
+// default/center (+0%); f<0 pulls the gradient colors closer together, f>0 spreads
+// them farther apart. It is the single control value the settings slider, the dynamic
+// band width, and the static-banner spread all read.
 func (m Model) bandOffset() float64 {
-	return gradient.OffsetForWidth(m.effectiveBandWidth())
+	return m.bandOff
 }
 
 // bannerStatic renders the classic static cyan→purple banner with its endpoint hues

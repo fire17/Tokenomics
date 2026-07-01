@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"tokenomics/internal/core/gradient"
 	"tokenomics/internal/core/snapshot"
 )
 
@@ -183,18 +182,20 @@ type Model struct {
 	settingsDragRow int
 	// animSpeed scales how fast the banner animation PROGRESSES (1.0 = default speed),
 	// advancing the phase per fixed-rate tick — NOT the frame rate, so it stays smooth;
-	// bandWidth is the gradient score-band width on the 0..1 rainbow axis (default
-	// gradient.NarrowBandWidth). Both are seeded from the profile and persisted live.
-	// Zero/unset normalizes to the default (see effAnimSpeed / effectiveBandWidth).
+	// bandOffset is the SIGNED, CENTERED gradient band-width offset (#8, source of truth):
+	// 0 = center/default (+0%), negative pulls the score-band colors closer, positive
+	// spreads them farther, over the full [-3,+3] (±300%) range. Both are seeded from the
+	// profile and persisted live. Zero/unset normalizes to the default (see effAnimSpeed /
+	// bandOffset / effectiveBandWidth).
 	animSpeed float64
-	bandWidth float64
+	bandOff   float64
 	// Persisters for the settings-only knobs that previously lived only in memory
 	// (dottedI, prefixIdx) plus the two new controls and the watch interval. Each is
 	// nil in tests / when no writable profile exists (best-effort, off the render path).
 	saveBannerDottedI   func(bool) error
 	saveBannerPrefixIdx func(int) error
 	saveAnimSpeed       func(float64) error
-	saveBandWidth       func(float64) error
+	saveBandOffset      func(float64) error
 	saveWatchInterval   func(int) error
 	// ---- end SETTINGS SCREEN ----
 	// LOCAL RECOMMENDATION AUTHORING (additive): authoring holds the in-TUI rec
@@ -258,8 +259,8 @@ const streakBaselineScore = 70
 func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
 	return Model{
 		snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{},
-		// #52 settings defaults
-		animSpeed: 1.0, bandWidth: gradient.NarrowBandWidth,
+		// #52 settings defaults (bandOffset zero-value = center/+0% default)
+		animSpeed:       1.0,
 		settingsDragRow: -1, // #4 no slider drag in progress
 		// #1 seed the jump target list from the snapshot; #13 seed the odometer sweep.
 		jumpTargets: BuildJumpTargets(s),

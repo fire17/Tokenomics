@@ -116,9 +116,18 @@ type Profile struct {
 	// 0/unset is normalized to 1.0 by the frontend (like the other omitempty knobs).
 	AnimSpeed float64 `json:"anim_speed,omitempty"`
 
-	// BandWidth persists the gradient score-band WIDTH on the 0..1 rainbow axis. 0/unset
-	// is normalized to gradient.NarrowBandWidth (~1/6) by the frontend.
+	// BandWidth persists the LEGACY gradient score-band WIDTH on the 0..1 rainbow axis
+	// (superseded by BandOffset). It is retained ONLY for best-effort back-compat: when
+	// BandOffset is unset (0) but a legacy non-default BandWidth exists, the frontend
+	// seeds the signed offset from it via gradient.OffsetForWidth. New writes go to
+	// BandOffset. 0/unset normalizes to gradient.NarrowBandWidth (~1/6).
 	BandWidth float64 `json:"band_width,omitempty"`
+
+	// BandOffset persists the SIGNED, CENTERED gradient band-width offset (the settings
+	// source of truth, #52/#8): 0 = default/center (+0%), negative pulls the score-band
+	// colors CLOSER together, positive spreads them FARTHER apart, over the full ±3
+	// (±300%) range. 0/unset reads as the center default; supersedes BandWidth.
+	BandOffset float64 `json:"band_offset,omitempty"`
 
 	// WatchIntervalSec persists how often watch mode ('w') reloads data, in seconds.
 	// 0/unset falls back to the built-in default via the frontend's effectiveInterval.

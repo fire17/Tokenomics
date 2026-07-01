@@ -8,8 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-
-	"tokenomics/internal/core/gradient"
 )
 
 // Settings screen (#52). A dedicated, self-documenting in-CLI screen that
@@ -67,22 +65,25 @@ func settingsRows() []settingRow {
 
 // ---- value ladders for the numeric knobs (preset steps, #52 MVP) ----
 
-// animSpeedSteps is the FINER ~0.25×–4× ladder the anim-speed knob walks (#52: more
-// granular, longer track). 16 rungs at ~0.25 spacing.
-var animSpeedSteps = []float64{0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0}
+// animSpeedSteps is the GEOMETRIC 0.01×–10× ladder the anim-speed knob walks (#8): a
+// wide, perceptually-even span that INCLUDES 1.0 EXACTLY as a real rung (index 11), so
+// the default speed is always reachable. ~21 rungs; effAnimSpeed clamps to
+// [animSpeedMin, animSpeedMax] = [0.01, 10].
+var animSpeedSteps = []float64{0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.25, 0.4, 0.6, 0.8, 1.0, 1.25, 1.6, 2.0, 2.5, 3.2, 4.0, 5.0, 7.0, 10.0}
 
-// bandOffsetSteps is the SIGNED, CENTERED offset ladder the band-width knob walks
-// (#52): 41 symmetric rungs from -1.00 to +1.00 in 0.05 steps, so the CENTER rung
-// (index 20) is EXACTLY 0.00 = +0% = the default (gradient.WidthForOffset(0) ==
-// NarrowBandWidth). The stored/adjusted value lives in offset space and is converted
-// to the persisted absolute width via gradient.WidthForOffset when written.
+// bandOffsetSteps is the SIGNED, CENTERED offset ladder the band-width knob walks (#8):
+// 41 symmetric rungs from -3.00 to +3.00 in 0.15 steps, so the CENTER rung (index 20)
+// is EXACTLY 0.00 = +0% = the default and each ←/→ tick is 15% (STRONGER per tick). The
+// adjusted value IS the persisted source of truth (m.bandOff); it feeds the dynamic
+// width via gradient.WidthForOffset (saturating past +100%) and the static spread via
+// spreadEndpoints (full ±3 range).
 var bandOffsetSteps = buildBandOffsetSteps()
 
 func buildBandOffsetSteps() []float64 {
 	const n = 41 // odd → a true center rung at index 20 (offset 0.00)
 	steps := make([]float64, n)
 	for i := range steps {
-		steps[i] = float64(i-(n-1)/2) * 0.05
+		steps[i] = float64(i-(n-1)/2) * 0.15
 	}
 	return steps
 }
@@ -228,11 +229,10 @@ func (m Model) adjustSetting(kind settingKind, dir int) (tea.Model, tea.Cmd) {
 		m.animSpeed = animSpeedSteps[i]
 		return m, m.persistAnimSpeedCmd()
 	case setBandWidth:
-		// #52: step the SIGNED offset ladder, then convert the chosen offset back to the
-		// persisted absolute width (the wire value / single source of truth is unchanged).
-		i := clampIdx(nearestFloatIdx(bandOffsetSteps, m.bandOffset())+dir, len(bandOffsetSteps))
-		m.bandWidth = gradient.WidthForOffset(bandOffsetSteps[i])
-		return m, m.persistBandWidthCmd()
+		// #8: step the SIGNED offset ladder directly — the offset IS the source of truth.
+		i := clampIdx(nearestFloatIdx(bandOffsetSteps, m.bandOff)+dir, len(bandOffsetSteps))
+		m.bandOff = bandOffsetSteps[i]
+		return m, m.persistBandOffsetCmd()
 	case setStatusMode:
 		n := int(statusModeCount)
 		return m.setStatusMode(statusMode(((int(m.statusMode)+dir)%n + n) % n))
@@ -303,7 +303,7 @@ func (m Model) resetSettings() (tea.Model, tea.Cmd) {
 	m.bannerColorMode = colorStatic
 	m.animPhaseAcc = 0.0
 	m.animSpeed = 1.0
-	m.bandWidth = gradient.NarrowBandWidth
+	m.bandOff = 0 // center / +0% default
 	m.statusMode = statusNextAction
 	m.tipsDisabled = false
 	m.watchInterval = 0 // 0 → the built-in default via effectiveInterval
@@ -317,7 +317,7 @@ func (m Model) resetSettings() (tea.Model, tea.Cmd) {
 		m.persistPrefixIdxCmd(),
 		m.persistBannerColorModeCmd(),
 		m.persistAnimSpeedCmd(),
-		m.persistBandWidthCmd(),
+		m.persistBandOffsetCmd(),
 		m.persistStatusModeCmd(),
 		m.persistTipsDisabledCmd(),
 		m.persistWatchIntervalCmd(),
@@ -354,12 +354,12 @@ func (m Model) persistAnimSpeedCmd() tea.Cmd {
 	return func() tea.Msg { _ = save(v); return nil }
 }
 
-func (m Model) persistBandWidthCmd() tea.Cmd {
-	save := m.saveBandWidth
+func (m Model) persistBandOffsetCmd() tea.Cmd {
+	save := m.saveBandOffset
 	if save == nil {
 		return nil
 	}
-	v := m.bandWidth
+	v := m.bandOff
 	return func() tea.Msg { _ = save(v); return nil }
 }
 
@@ -399,12 +399,21 @@ func (m Model) settingValue(kind settingKind) string {
 		}
 		return s
 	case setBandWidth:
-		// #52: a CENTERED slider — handle in the middle at +0%, fill growing LEFT for a
-		// negative (closer) offset and RIGHT for a positive (farther) one — plus a signed
-		// percent readout ("-40%", "+0%", "+65%").
+		// #8: TRACK FIRST — exactly like the anim/watch rows — so all three slider tracks
+		// start at the SAME column (settingsTrackX0) and the mouse hit-test lines up with
+		// the rendered handle (no right-offset). The direction hint moves INTO the readout
+		// AFTER the track ("-40% closer", "+0%", "+65% farther"). norm = offset/3 maps the
+		// full [-3,+3] range across the centered track.
 		f := m.bandOffset()
-		bar := dimStyle.Render("closer") + " " + centeredSliderBar(f, settingsSliderCells) + " " + dimStyle.Render("farther")
-		readout := fmt.Sprintf("%+d%%", int(math.Round(f*100)))
+		bar := centeredSliderBar(f/3.0, settingsSliderCells)
+		pct := int(math.Round(f * 100))
+		readout := fmt.Sprintf("%+d%%", pct)
+		switch {
+		case pct < 0:
+			readout += dimStyle.Render(" closer")
+		case pct > 0:
+			readout += dimStyle.Render(" farther")
+		}
 		return bar + "  " + readout
 	case setStatusMode:
 		return statusModeName(m.statusMode)
@@ -479,17 +488,11 @@ func centeredSliderBar(f float64, cells int) string {
 	return b.String()
 }
 
-// animSpeedFrac / bandWidthFrac / watchFrac map the current value of each numeric
-// knob onto its ladder as a [0,1] fraction, so the slider handle marks the live rung.
+// animSpeedFrac / watchFrac map the current value of each numeric knob onto its ladder
+// as a [0,1] fraction, so the slider handle marks the live rung. The band-width knob is
+// centered (see centeredSliderBar, fed norm = offset/3) rather than a [0,1] frac.
 func (m Model) animSpeedFrac() float64 {
 	return float64(nearestFloatIdx(animSpeedSteps, m.animSpeed)) / float64(len(animSpeedSteps)-1)
-}
-
-// bandWidthFrac maps the signed band-width offset f∈[-1,+1] onto a [0,1] fraction
-// ((f+1)/2), so the 41-cell track maps linearly to the offset with the center cell =
-// +0% (#52). It backs the mouse hit-test's frac↔column geometry.
-func (m Model) bandWidthFrac() float64 {
-	return (m.bandOffset() + 1) / 2
 }
 
 func (m Model) watchFrac() float64 {
@@ -582,16 +585,15 @@ func (m Model) settingsApplySliderX(kind settingKind, x int) (Model, tea.Cmd) {
 		m.settingsNotice = "saved ✓"
 		return m, m.persistAnimSpeedCmd()
 	case setBandWidth:
-		// #52: the click column maps to the nearest SIGNED offset rung; convert back to
-		// the persisted absolute width. No-op (nil Cmd) when the width is unchanged.
+		// #8: the click column maps to the nearest SIGNED offset rung, which IS the source
+		// of truth. No-op (nil Cmd) when the offset is unchanged.
 		off := bandOffsetSteps[settingsSliderIdxAt(x, len(bandOffsetSteps))]
-		v := gradient.WidthForOffset(off)
-		if v == m.effectiveBandWidth() {
+		if off == m.bandOff {
 			return m, nil
 		}
-		m.bandWidth = v
+		m.bandOff = off
 		m.settingsNotice = "saved ✓"
-		return m, m.persistBandWidthCmd()
+		return m, m.persistBandOffsetCmd()
 	case setWatchInterval:
 		v := watchSteps[settingsSliderIdxAt(x, len(watchSteps))]
 		if v == m.effectiveInterval() {

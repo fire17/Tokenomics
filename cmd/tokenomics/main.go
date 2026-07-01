@@ -266,12 +266,14 @@ func run(args []string, stdout, stderr *os.File) int {
 	bannerPrefixIdx := 0
 	animSpeed := 0.0
 	bandWidth := 0.0
+	bandOffset := 0.0
 	watchIntervalSec := 0
 	if p, err := profile.Load(); err == nil {
 		bannerDottedI = p.BannerDottedI
 		bannerPrefixIdx = p.BannerPrefixIdx
 		animSpeed = p.AnimSpeed
-		bandWidth = p.BandWidth
+		bandWidth = p.BandWidth // legacy, migrated to the signed offset by the frontend
+		bandOffset = p.BandOffset
 		watchIntervalSec = p.WatchIntervalSec
 	}
 	saveBannerDottedI := func(v bool) error {
@@ -301,12 +303,12 @@ func run(args []string, stdout, stderr *os.File) int {
 		_, err = profile.Save(p, time.Now())
 		return err
 	}
-	saveBandWidth := func(v float64) error {
+	saveBandOffset := func(v float64) error {
 		p, err := profile.Load()
 		if err != nil {
 			p = profile.Profile{}
 		}
-		p.BandWidth = v
+		p.BandOffset = v
 		_, err = profile.Save(p, time.Now())
 		return err
 	}
@@ -360,7 +362,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		BannerDottedI: bannerDottedI, SaveBannerDottedI: saveBannerDottedI,
 		BannerPrefixIdx: bannerPrefixIdx, SaveBannerPrefixIdx: saveBannerPrefixIdx,
 		AnimSpeed: animSpeed, SaveAnimSpeed: saveAnimSpeed,
-		BandWidth: bandWidth, SaveBandWidth: saveBandWidth,
+		BandOffset: bandOffset, SaveBandOffset: saveBandOffset, BandWidth: bandWidth,
 		WatchIntervalSec: watchIntervalSec, SaveWatchInterval: saveWatchInterval,
 		AuthorSave: authorSave,
 		// #2 first-run card (show once); #7/#8 session count is not yet threaded from

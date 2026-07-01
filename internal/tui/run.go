@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 
+	"tokenomics/internal/core/gradient"
 	"tokenomics/internal/core/snapshot"
 )
 
@@ -123,10 +124,16 @@ type RunOptions struct {
 	SaveBannerPrefixIdx func(int) error
 	AnimSpeed           float64
 	SaveAnimSpeed       func(float64) error
-	BandWidth           float64
-	SaveBandWidth       func(float64) error
-	WatchIntervalSec    int
-	SaveWatchInterval   func(int) error
+	// BandOffset is the SIGNED, CENTERED band-width offset (#8, source of truth; 0 =
+	// center). BandWidth is the LEGACY absolute width, read ONLY for best-effort
+	// back-compat: when BandOffset is 0 but a legacy non-default BandWidth exists, the
+	// offset is seeded from it via gradient.OffsetForWidth. SaveBandOffset persists a
+	// change back to the profile.
+	BandOffset        float64
+	SaveBandOffset    func(float64) error
+	BandWidth         float64
+	WatchIntervalSec  int
+	SaveWatchInterval func(int) error
 	// AuthorSave persists a locally-authored recommendation (LOCAL RECOMMENDATION
 	// AUTHORING) through the safeio/usercatalog store; the menu 'a' key opens the
 	// authoring form. nil disables authoring (the 'a' key becomes a no-op).
@@ -197,10 +204,18 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 		m.animSpeed = opts.AnimSpeed
 	}
 	m.saveAnimSpeed = opts.SaveAnimSpeed
-	if opts.BandWidth > 0 {
-		m.bandWidth = opts.BandWidth
+	// #8: the signed offset is the source of truth. Seed it from BandOffset; when unset
+	// (0) but a legacy non-default BandWidth exists, migrate via gradient.OffsetForWidth.
+	m.bandOff = opts.BandOffset
+	if opts.BandOffset == 0 && opts.BandWidth > 0 && opts.BandWidth != gradient.NarrowBandWidth {
+		m.bandOff = gradient.OffsetForWidth(opts.BandWidth)
 	}
-	m.saveBandWidth = opts.SaveBandWidth
+	if m.bandOff < -3 {
+		m.bandOff = -3
+	} else if m.bandOff > 3 {
+		m.bandOff = 3
+	}
+	m.saveBandOffset = opts.SaveBandOffset
 	if opts.WatchIntervalSec > 0 {
 		m.watchInterval = time.Duration(opts.WatchIntervalSec) * time.Second
 	}

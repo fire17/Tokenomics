@@ -105,8 +105,8 @@ func TestSettingsMouse_BandWidthDragRecolorsBanner(t *testing.T) {
 	if dragged.settingsIdx != row {
 		t.Fatalf("click should focus the band-width row %d, got %d", row, dragged.settingsIdx)
 	}
-	if dragged.bandWidth == m.effectiveBandWidth() {
-		t.Fatal("far-right drag should change the persisted band width")
+	if dragged.bandOffset() == m.bandOffset() {
+		t.Fatal("far-right drag should change the persisted band offset")
 	}
 	if dragged.bandOffset() <= 0 {
 		t.Errorf("far-right drag should yield a positive (farther) offset, got %v", dragged.bandOffset())
@@ -132,7 +132,7 @@ func TestSettingsMouse_BandWidthDragRecolorsBanner(t *testing.T) {
 // #52: Reset snaps the band-width control back to CENTER (+0%).
 func TestBandWidth_ResetSnapsToCenter(t *testing.T) {
 	m := sizeModel(NewModel(fixtureSnapshot(), true), 120, 40)
-	m.bandWidth = gradient.WidthForOffset(+0.75) // move it off-center
+	m.bandOff = +0.75 // move it off-center
 	reset := mustModel(m.resetSettings())
 	if reset.bandOffset() != 0 {
 		t.Fatalf("reset should snap the band width to +0%% (center), got offset %v", reset.bandOffset())
