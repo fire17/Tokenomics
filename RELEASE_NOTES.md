@@ -6,6 +6,14 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.6 — 2026-07-01 · settings view · rec authoring · all UX backlog
+
+Three parallel workflow tracks (each built in an isolated git worktree, merged sequentially):
+
+- **Settings view (`S` / `,`)** — a dedicated in-CLI settings screen with **live preview** + reset-to-defaults, consolidating every persisted preference in one place. Headline controls: **animation speed** (scales the animation tick — faster/slower scroll/hue/pulse/wave) and **gradient band-width** (narrow = colors sit closer together, wide = farther apart, parameterizing `gradient.NarrowBand`); also now persists the previously in-memory-only `ï` wordmark toggle + prefix glyph. (#52)
+- **Local recommendation authoring (`a` in the recs menu)** — draft a full new recommendation (name, URL, multiplier **value-or-range**, description, use-case, per-harness install/prep/activate scripts + skills), saved to a safeio-guarded user catalog under your config dir and merged into the live catalog so it shows up in recs/compare/projection with correct compounding. Enterprise-independent. (#36)
+- **All 20 parked UX backlog ideas** — jump-to-next-actionable (`n`/`N`), first-run quick-wins card, efficiency streak flame, sparkline metric toggle + anomaly spike annotation, confidence-aware savings range, goal KPI bullet graphs, data-freshness stamp, unit-economics normalizer, yank/export summary (`y`, OSC 52), type-ahead model spotlight, peer percentile bands, reactive rating mascot, odometer + milestone confetti, path-to-next-grade coach, avoidable-spend pareto, ranked-for-you recs, cache-composition stacked bar, compaction headroom gauge, budget runway forecast — the read-only insight panels toggle with **`x`** so the dashboard stays uncluttered.
+
 ## v0.1.5 — 2026-07-01 · TUI polish batch
 
 - **Mouse support** — in fullscreen, the wheel scrolls the dashboard **view** (never the selection); inline mode keeps native terminal text-selection.
