@@ -189,13 +189,21 @@ type Model struct {
 	// bandOffset / effectiveBandWidth).
 	animSpeed float64
 	bandOff   float64
+	// hueShift is the SIGNED, CENTERED banner HUE-SHIFT in DEGREES (#9, source of truth):
+	// 0 = center/default (+0°, a HARD IDENTITY — today's exact colors), negative rotates
+	// every banner color counter-clockwise around the wheel, positive clockwise, over the
+	// full [-180,+180] range. It applies GLOBALLY to every color mode (static, dynamic,
+	// animated) via rotateHue/rotateRamp. Seeded from the profile and persisted live; the
+	// zero value is the identity default.
+	hueShift float64
 	// Persisters for the settings-only knobs that previously lived only in memory
-	// (dottedI, prefixIdx) plus the two new controls and the watch interval. Each is
+	// (dottedI, prefixIdx) plus the new controls and the watch interval. Each is
 	// nil in tests / when no writable profile exists (best-effort, off the render path).
 	saveBannerDottedI   func(bool) error
 	saveBannerPrefixIdx func(int) error
 	saveAnimSpeed       func(float64) error
 	saveBandOffset      func(float64) error
+	saveHueShift        func(float64) error
 	saveWatchInterval   func(int) error
 	// ---- end SETTINGS SCREEN ----
 	// LOCAL RECOMMENDATION AUTHORING (additive): authoring holds the in-TUI rec

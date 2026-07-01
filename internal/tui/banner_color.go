@@ -128,6 +128,10 @@ func (m Model) bandOffset() float64 {
 // gradientText(plain, gradFrom, gradTo); moving the band-width slider recolors it live.
 func (m Model) bannerStatic(plain string) string {
 	from, to := spreadEndpoints(m.bandOffset())
+	// #9 hue-shift: rotate both endpoints around the wheel. At 0° rotateHue returns the
+	// endpoints UNCHANGED, so the offset-0 / shift-0 banner stays byte-identical to today.
+	from = rotateHue(from, m.hueShift)
+	to = rotateHue(to, m.hueShift)
 	return gradientText(plain, from, to)
 }
 
@@ -146,27 +150,30 @@ func (m Model) bannerView() string {
 		return m.bannerStatic(plain)
 	}
 	phase := m.animPhase()
+	// #9 hue-shift wraps EVERY dynamic/animated ramp: rotateRamp rotates each color by
+	// m.hueShift, and at 0° returns the same slice unchanged (hard identity per mode).
+	shift := m.hueShift
 	switch m.bannerColorMode {
 	case colorDynamic:
 		// PREVIEW (#47): the dynamic band keys off the PROJECTED × when recs are
 		// space-selected (the same total the Projection panel shows), so the color
 		// slides to preview the resolution the selection would reach; current × when
 		// nothing is selected.
-		return gradientTextRamp(plain, gradient.NarrowBandW(m.previewScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()))
+		return gradientTextRamp(plain, rotateRamp(gradient.NarrowBandW(m.previewScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()), shift))
 	case colorScroll:
 		// The full rainbow spread across the banner, flowing left — seamless loop.
-		return gradientTextRamp(plain, gradient.FlowRamp(w, -phase))
+		return gradientTextRamp(plain, rotateRamp(gradient.FlowRamp(w, -phase), shift))
 	case colorHueCycle:
 		// The whole wordmark is one hue that rotates smoothly through the rainbow.
-		return gradientTextRamp(plain, uniformRamp(w, gradient.HueColor(phase)))
+		return gradientTextRamp(plain, rotateRamp(uniformRamp(w, gradient.HueColor(phase)), shift))
 	case colorPulse:
 		// The score-band, breathing. Animated modes are UNAFFECTED by selection (#47),
 		// so this keys off the CURRENT × — only the steady dynamic mode previews.
 		f := 0.45 + 0.55*(0.5+0.5*math.Sin(2*math.Pi*phase))
-		return gradientTextRamp(plain, dimRamp(gradient.NarrowBandW(m.currentScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()), f))
+		return gradientTextRamp(plain, rotateRamp(dimRamp(gradient.NarrowBandW(m.currentScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()), f), shift))
 	case colorWave:
 		// A rainbow with a bright shimmer band sweeping across it.
-		return gradientTextRamp(plain, shimmerRamp(gradient.FlowRamp(w, -phase*0.3), phase, w))
+		return gradientTextRamp(plain, rotateRamp(shimmerRamp(gradient.FlowRamp(w, -phase*0.3), phase, w), shift))
 	default:
 		return m.bannerStatic(plain)
 	}

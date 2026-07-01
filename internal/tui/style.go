@@ -144,6 +144,111 @@ func spreadEndpoints(f float64) (from, to color.Color) {
 	return from, to
 }
 
+// ---- #9 banner HUE-SHIFT: rotate every banner color around the wheel ----
+
+// rgbToHSV converts an RGB triple (each channel in [0,255]) to HSV, with h in
+// degrees [0,360) and s,v in [0,1]. It is the inverse of hsvToRGB and backs the
+// hue-shift rotation (#9): rotate the H, keep S and V.
+func rgbToHSV(r, g, b float64) (h, s, v float64) {
+	r, g, b = r/255, g/255, b/255
+	mx := math.Max(r, math.Max(g, b))
+	mn := math.Min(r, math.Min(g, b))
+	v = mx
+	d := mx - mn
+	if mx > 0 {
+		s = d / mx
+	}
+	if d == 0 {
+		return 0, s, v // achromatic (gray): hue is undefined → 0
+	}
+	switch mx {
+	case r:
+		h = math.Mod((g-b)/d, 6)
+	case g:
+		h = (b-r)/d + 2
+	default:
+		h = (r-g)/d + 4
+	}
+	h *= 60
+	if h < 0 {
+		h += 360
+	}
+	return h, s, v
+}
+
+// hsvToRGB converts an HSV color (h in degrees, s and v in [0,1]) to RGB in
+// [0,255]. It mirrors gradient.hsv (kept TUI-local so this presentation concern
+// never reaches into the core engine package).
+func hsvToRGB(h, s, v float64) (r, g, b float64) {
+	h = math.Mod(h, 360)
+	if h < 0 {
+		h += 360
+	}
+	c := v * s
+	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
+	mLo := v - c
+	switch {
+	case h < 60:
+		r, g, b = c, x, 0
+	case h < 120:
+		r, g, b = x, c, 0
+	case h < 180:
+		r, g, b = 0, c, x
+	case h < 240:
+		r, g, b = 0, x, c
+	case h < 300:
+		r, g, b = x, 0, c
+	default:
+		r, g, b = c, 0, x
+	}
+	return (r + mLo) * 255, (g + mLo) * 255, (b + mLo) * 255
+}
+
+// rotatedRGB rotates an RGB triple's HUE by deg degrees (mod 360), preserving
+// saturation and value, and returns the rotated RGB (each channel in [0,255]).
+func rotatedRGB(r, g, b, deg float64) (float64, float64, float64) {
+	h, s, v := rgbToHSV(r, g, b)
+	h = math.Mod(h+deg, 360)
+	if h < 0 {
+		h += 360
+	}
+	return hsvToRGB(h, s, v)
+}
+
+// rotateHue rotates a color's HUE around the wheel by deg degrees, preserving its
+// saturation and value (#9 banner hue-shift). deg==0 is a HARD IDENTITY — the input
+// color is returned UNCHANGED so the hue-shift default is pixel-identical to today.
+func rotateHue(c color.Color, deg float64) color.Color {
+	if deg == 0 {
+		return c // guaranteed pixel-identical to today
+	}
+	r, g, b := colorRGB(c)
+	nr, ng, nb := rotatedRGB(r, g, b, deg)
+	return rgbHex(nr, ng, nb)
+}
+
+// rotateHueHex rotates a single "#rrggbb" ramp entry's hue by deg degrees and
+// returns the rotated hex string (the form gradientTextRamp consumes).
+func rotateHueHex(hexc string, deg float64) string {
+	r, g, b := colorRGB(lipgloss.Color(hexc))
+	nr, ng, nb := rotatedRGB(r, g, b, deg)
+	return fmt.Sprintf("#%02x%02x%02x", clampChannel(nr), clampChannel(ng), clampChannel(nb))
+}
+
+// rotateRamp rotates every color in a precomputed hex ramp by deg degrees (#9).
+// deg==0 is a HARD IDENTITY — the SAME slice is returned unchanged, so a dynamic /
+// animated banner at 0° is byte-for-byte identical to today.
+func rotateRamp(r []string, deg float64) []string {
+	if deg == 0 {
+		return r // guaranteed pixel-identical to today
+	}
+	out := make([]string, len(r))
+	for i, c := range r {
+		out[i] = rotateHueHex(c, deg)
+	}
+	return out
+}
+
 // gradientText applies a horizontal (left→right) gradient across every glyph of
 // a possibly multi-line string, blending from→to by column position. It uses
 // lipgloss.Blend1D for the color ramp and lipgloss styling per glyph, so the

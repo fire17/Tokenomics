@@ -32,6 +32,7 @@ const (
 	setColorMode
 	setAnimSpeed
 	setBandWidth
+	setHueShift
 	setStatusMode
 	setTips
 	setWatchInterval
@@ -56,6 +57,7 @@ func settingsRows() []settingRow {
 		{setColorMode, "Colors", "static · dynamic · scroll · hue-cycle · pulse · wave"},
 		{setAnimSpeed, "Anim speed", "How fast scroll/hue/pulse/wave animate (animated modes only)"},
 		{setBandWidth, "Band width", "How close/far apart the score-band colors sit"},
+		{setHueShift, "Hue shift", "Rotate the banner gradient's hue around the color wheel (all modes)"},
 		{setStatusMode, "Status line", "Bottom line: next-action / live value / clock+context"},
 		{setTips, "Tips", "Rotating tips line in the bottom cluster (T = next tip)"},
 		{setWatchInterval, "Refresh every", "How often watch mode (w) reloads data"},
@@ -87,6 +89,29 @@ func buildBandOffsetSteps() []float64 {
 	}
 	return steps
 }
+
+// hueShiftSteps is the SIGNED, CENTERED hue-shift ladder the hue knob walks (#9):
+// 73 symmetric rungs from -180° to +180° in 5° steps, so the CENTER rung (index 36)
+// is EXACTLY 0° = the default/identity and each ←/→ tick rotates the hue 5°. The value
+// IS the persisted source of truth (m.hueShift, degrees); it feeds rotateHue/rotateRamp
+// which globally rotate every banner color mode (0° = hard no-op).
+var hueShiftSteps = buildHueShiftSteps()
+
+func buildHueShiftSteps() []float64 {
+	const n = 73 // odd → a true center rung at index 36 (0°)
+	steps := make([]float64, n)
+	for i := range steps {
+		steps[i] = float64(i-(n-1)/2) * 5
+	}
+	return steps
+}
+
+// hueSliderCells is the hue-shift slider's track width (in cells): a LONGER, ODD 73-cell
+// track so its handle has a true middle cell (index 36) dead-center at 0°, and — since it
+// equals the 73-rung ladder length — every rung maps 1:1 to a track cell (the mouse
+// round-trips cleanly). settingsTrackX0() is shared, so it stays aligned with the other
+// sliders; hueSliderIdxAt does the hit-test against this width (not settingsSliderCells).
+const hueSliderCells = 73
 
 // watchSteps is the refresh-interval ladder.
 var watchSteps = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second, 60 * time.Second}
@@ -233,6 +258,11 @@ func (m Model) adjustSetting(kind settingKind, dir int) (tea.Model, tea.Cmd) {
 		i := clampIdx(nearestFloatIdx(bandOffsetSteps, m.bandOff)+dir, len(bandOffsetSteps))
 		m.bandOff = bandOffsetSteps[i]
 		return m, m.persistBandOffsetCmd()
+	case setHueShift:
+		// #9: step the SIGNED degree ladder directly — the hue shift IS the source of truth.
+		i := clampIdx(nearestFloatIdx(hueShiftSteps, m.hueShift)+dir, len(hueShiftSteps))
+		m.hueShift = hueShiftSteps[i]
+		return m, m.persistHueShiftCmd()
 	case setStatusMode:
 		n := int(statusModeCount)
 		return m.setStatusMode(statusMode(((int(m.statusMode)+dir)%n + n) % n))
@@ -303,7 +333,8 @@ func (m Model) resetSettings() (tea.Model, tea.Cmd) {
 	m.bannerColorMode = colorStatic
 	m.animPhaseAcc = 0.0
 	m.animSpeed = 1.0
-	m.bandOff = 0 // center / +0% default
+	m.bandOff = 0  // center / +0% default
+	m.hueShift = 0 // #9 center / +0° default (identity)
 	m.statusMode = statusNextAction
 	m.tipsDisabled = false
 	m.watchInterval = 0 // 0 → the built-in default via effectiveInterval
@@ -318,6 +349,7 @@ func (m Model) resetSettings() (tea.Model, tea.Cmd) {
 		m.persistBannerColorModeCmd(),
 		m.persistAnimSpeedCmd(),
 		m.persistBandOffsetCmd(),
+		m.persistHueShiftCmd(),
 		m.persistStatusModeCmd(),
 		m.persistTipsDisabledCmd(),
 		m.persistWatchIntervalCmd(),
@@ -360,6 +392,15 @@ func (m Model) persistBandOffsetCmd() tea.Cmd {
 		return nil
 	}
 	v := m.bandOff
+	return func() tea.Msg { _ = save(v); return nil }
+}
+
+func (m Model) persistHueShiftCmd() tea.Cmd {
+	save := m.saveHueShift
+	if save == nil {
+		return nil
+	}
+	v := m.hueShift
 	return func() tea.Msg { _ = save(v); return nil }
 }
 
@@ -415,6 +456,14 @@ func (m Model) settingValue(kind settingKind) string {
 			readout += dimStyle.Render(" farther")
 		}
 		return bar + "  " + readout
+	case setHueShift:
+		// #9: TRACK FIRST (like the band-width row) so the track starts at the shared
+		// settingsTrackX0() and the mouse hit-test lines up with the rendered handle. The
+		// readout AFTER the track is SIGNED DEGREES ("-60°","+0°","+120°"). norm = deg/180
+		// maps the full [-180,+180] range across the centered 73-cell track.
+		deg := m.hueShift
+		bar := centeredSliderBar(deg/180.0, hueSliderCells)
+		return bar + "  " + fmt.Sprintf("%+d°", int(math.Round(deg)))
 	case setStatusMode:
 		return statusModeName(m.statusMode)
 	case setTips:
@@ -503,7 +552,7 @@ func (m Model) watchFrac() float64 {
 // controls that support click/drag on their track).
 func numericSetting(kind settingKind) bool {
 	switch kind {
-	case setAnimSpeed, setBandWidth, setWatchInterval:
+	case setAnimSpeed, setBandWidth, setHueShift, setWatchInterval:
 		return true
 	}
 	return false
@@ -571,6 +620,15 @@ func settingsSliderIdxAt(x, n int) int {
 	return clampIdx(int(frac*float64(n-1)+0.5), n)
 }
 
+// hueSliderIdxAt is settingsSliderIdxAt for the hue-shift row, hit-tested against the
+// wider hueSliderCells track (#9). The track starts at the SAME settingsTrackX0() as the
+// other sliders (aligned), so only the cell WIDTH differs; with 73 rungs on 73 cells the
+// click column round-trips exactly to the rendered handle column.
+func hueSliderIdxAt(x int) int {
+	frac := clamp01(float64(x-settingsTrackX0()) / float64(hueSliderCells-1))
+	return clampIdx(int(frac*float64(len(hueShiftSteps)-1)+0.5), len(hueShiftSteps))
+}
+
 // settingsApplySliderX sets the numeric knob `kind` from the mouse column x and returns
 // the persist Cmd. When the resulting rung equals the current value it is a no-op (nil
 // Cmd) — a natural debounce so a drag doesn't write to disk on every pixel (#4).
@@ -594,6 +652,16 @@ func (m Model) settingsApplySliderX(kind settingKind, x int) (Model, tea.Cmd) {
 		m.bandOff = off
 		m.settingsNotice = "saved ✓"
 		return m, m.persistBandOffsetCmd()
+	case setHueShift:
+		// #9: the click column maps (via the wider hue track) to the nearest SIGNED degree
+		// rung, which IS the source of truth. No-op (nil Cmd) when the shift is unchanged.
+		deg := hueShiftSteps[hueSliderIdxAt(x)]
+		if deg == m.hueShift {
+			return m, nil
+		}
+		m.hueShift = deg
+		m.settingsNotice = "saved ✓"
+		return m, m.persistHueShiftCmd()
 	case setWatchInterval:
 		v := watchSteps[settingsSliderIdxAt(x, len(watchSteps))]
 		if v == m.effectiveInterval() {

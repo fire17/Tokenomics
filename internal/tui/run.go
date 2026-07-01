@@ -129,9 +129,14 @@ type RunOptions struct {
 	// back-compat: when BandOffset is 0 but a legacy non-default BandWidth exists, the
 	// offset is seeded from it via gradient.OffsetForWidth. SaveBandOffset persists a
 	// change back to the profile.
-	BandOffset        float64
-	SaveBandOffset    func(float64) error
-	BandWidth         float64
+	BandOffset     float64
+	SaveBandOffset func(float64) error
+	BandWidth      float64
+	// HueShift is the SIGNED, CENTERED banner HUE-SHIFT in DEGREES (#9, source of truth;
+	// 0 = center/identity), seeded from the profile and clamped to [-180,+180]. SaveHueShift
+	// persists a change back to the profile.
+	HueShift          float64
+	SaveHueShift      func(float64) error
 	WatchIntervalSec  int
 	SaveWatchInterval func(int) error
 	// AuthorSave persists a locally-authored recommendation (LOCAL RECOMMENDATION
@@ -216,6 +221,14 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 		m.bandOff = 3
 	}
 	m.saveBandOffset = opts.SaveBandOffset
+	// #9 banner hue-shift (degrees), clamped to the ±180° range; 0 is the identity default.
+	m.hueShift = opts.HueShift
+	if m.hueShift < -180 {
+		m.hueShift = -180
+	} else if m.hueShift > 180 {
+		m.hueShift = 180
+	}
+	m.saveHueShift = opts.SaveHueShift
 	if opts.WatchIntervalSec > 0 {
 		m.watchInterval = time.Duration(opts.WatchIntervalSec) * time.Second
 	}

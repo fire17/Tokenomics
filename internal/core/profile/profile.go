@@ -129,6 +129,13 @@ type Profile struct {
 	// (±300%) range. 0/unset reads as the center default; supersedes BandWidth.
 	BandOffset float64 `json:"band_offset,omitempty"`
 
+	// HueShift persists the SIGNED, CENTERED banner HUE-SHIFT in DEGREES (#9): 0 =
+	// default/center (+0°, a HARD IDENTITY — today's exact colors), negative rotates every
+	// banner color counter-clockwise around the wheel, positive clockwise, over the full
+	// ±180° range. It applies GLOBALLY to every banner color mode. 0/unset reads as the
+	// identity default.
+	HueShift float64 `json:"hue_shift,omitempty"`
+
 	// WatchIntervalSec persists how often watch mode ('w') reloads data, in seconds.
 	// 0/unset falls back to the built-in default via the frontend's effectiveInterval.
 	WatchIntervalSec int `json:"watch_interval_sec,omitempty"`
