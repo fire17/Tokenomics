@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"fmt"
+	"math"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"tokenomics/internal/core/snapshot"
 )
@@ -104,4 +107,190 @@ func kpiSeg(label, value string, valStyle lipgloss.Style) kpiSegment {
 		plain:  label + " " + value,
 		styled: dimStyle.Render(label+" ") + valStyle.Render(value),
 	}
+}
+
+// ─── #6 Goal-Tracking KPI Bullet Graphs ─────────────────────────────────────
+//
+// The bullet block is a goal-tracking companion to (not a replacement of) the
+// one-line kpiStrip above: each row is a compact bullet graph — faint
+// good/warn/over band track, bright actual-value bar, and a target tick — that
+// turns a bare KPI number into a performance-vs-goal readout without adding
+// vertical space per KPI (one row each). kpiStrip keeps working untouched;
+// integrate this block beneath it (see kpiBullets).
+
+// kpiGoal pairs a KPI's row label with the bulletSpec that draws its graph.
+type kpiGoal struct {
+	label string
+	spec  bulletSpec
+}
+
+// pctFmt / multFmt / scoreFmt are the value/target formatters for the default goals.
+func pctFmt(v float64) string   { return fmt.Sprintf("%.0f%%", v) }
+func multFmt(v float64) string  { return "×" + fmtMult(v) }
+func scoreFmt(v float64) string { return fmt.Sprintf("%d", int(v+0.5)) }
+
+// defaultKPIGoals derives the honest, snapshot-backed goal set for the bullet
+// block. Every target is anchored in real data or a documented rubric threshold
+// — never a fabricated budget — and a goal is omitted entirely when the snapshot
+// cannot support it (no grade yet, no usage), so the block never invents a KPI.
+// The set is intentionally a plain slice so an integrator can swap/extend it
+// (e.g. a configured budget goal) without touching the renderer.
+func defaultKPIGoals(s snapshot.Snapshot) []kpiGoal {
+	var goals []kpiGoal
+	totalTok := s.Windows.Total.Tokens.TotalTokens
+
+	// Rating score → letter-grade bands (F/D..C < 60, up to B ~85, A above),
+	// targeting a 90 (A-). Higher is better.
+	if s.Rating.Grade != "" && s.Rating.Grade != "N/A" {
+		goals = append(goals, kpiGoal{
+			label: "rating",
+			spec: bulletSpec{
+				value: float64(s.Rating.Score), target: 90, max: 100,
+				edge1: 0.60, edge2: 0.85, higherBetter: true, fmt: scoreFmt,
+			},
+		})
+	}
+
+	// Tokenomics × → target is the honest, reachable × from the next best action
+	// (the same projected multiplier the bottom line nudges toward) when it beats
+	// the current ×; otherwise the current × is already the tick. Higher is better.
+	cur := s.Rating.TokenomicsMultiplier
+	if cur > 0 {
+		target := cur
+		if s.NextBestAction.ProjectedMultiplier > cur {
+			target = s.NextBestAction.ProjectedMultiplier
+		}
+		max := math.Max(cur, target) * 1.25
+		if max < 2 {
+			max = 2
+		}
+		goals = append(goals, kpiGoal{
+			label: "tokenomics",
+			spec: bulletSpec{
+				value: cur, target: target, max: max,
+				edge1: 0.34, edge2: 0.67, higherBetter: true, fmt: multFmt,
+			},
+		})
+	}
+
+	// Cache-hit share (tokens served from cache) → 60% target, a common cache
+	// leverage goal. Higher is better.
+	if totalTok > 0 {
+		goals = append(goals, kpiGoal{
+			label: "cache-hit",
+			spec: bulletSpec{
+				value: s.Savings.TokensSavedPct, target: 60, max: 100,
+				edge1: 0.30, edge2: 0.60, higherBetter: true, fmt: pctFmt,
+			},
+		})
+
+		// Wasted / recoverable spend share → keep under ~15%. Lower is better.
+		goals = append(goals, kpiGoal{
+			label: "wasted",
+			spec: bulletSpec{
+				value: s.WastedPct, target: 15, max: 100,
+				edge1: 0.15, edge2: 0.35, higherBetter: false, fmt: pctFmt,
+			},
+		})
+	}
+	return goals
+}
+
+// kpiBullets renders the goal-tracking bullet block for the snapshot's default
+// goals, one aligned row per KPI. Layout per row:
+//
+//	label      ░░████████┃░░░░░░░░░   value / tgt N
+//
+// It is width-responsive: with a positive width, each row is truncated
+// ANSI-aware so a color-escape-laden line never overflows or wraps. It returns
+// "" when there are no honest goals to show (e.g. a first run with no usage), so
+// a caller can drop the block entirely. Pure function of the snapshot, so both
+// the interactive header and the static dashboard can render an identical block.
+func kpiBullets(s snapshot.Snapshot, width int) string {
+	goals := defaultKPIGoals(s)
+	if len(goals) == 0 {
+		return ""
+	}
+
+	labelW := 0
+	for _, g := range goals {
+		if n := len([]rune(g.label)); n > labelW {
+			labelW = n
+		}
+	}
+
+	lines := make([]string, 0, len(goals))
+	for _, g := range goals {
+		_, trackStyled := renderBullet(g.spec)
+		status := g.spec.bandStyle(g.spec.bandOf(g.spec.value / nonZero(g.spec.max)))
+
+		label := g.label + strings.Repeat(" ", labelW-len([]rune(g.label)))
+		valTxt := g.spec.fmt(g.spec.value)
+		tgtTxt := " / tgt " + g.spec.fmt(g.spec.target)
+
+		styled := dimStyle.Render(label) + " " + trackStyled + "  " +
+			status.Render(valTxt) + dimStyle.Render(tgtTxt)
+		if width > 0 {
+			styled = ansi.Truncate(styled, width, "")
+		}
+		lines = append(lines, styled)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// nonZero guards a divisor so value/max is never a divide-by-zero.
+func nonZero(v float64) float64 {
+	if v == 0 {
+		return 1
+	}
+	return v
+}
+
+// ─── #8 Unit-Economics Normalizer ───────────────────────────────────────────
+
+// unitEconStrip renders the normalized-efficiency strip: the absolute recent
+// spend (the same 1M anchor kpiStrip leads with) followed by the normalized
+// ratios — $/1M-tokens, $/session, $/active-day — so efficiency-over-time is
+// legible beside raw spend. Ratios the snapshot cannot honestly support are
+// omitted (no tokens, unknown session count, no active-day history); pass
+// sessions <= 0 when the session count is unknown to drop $/session.
+//
+// Like kpiStrip it is width-responsive: it greedily keeps the leading segments
+// that fit and truncates a lone oversized segment; width <= 0 means "no
+// constraint" (the static/piped surface).
+func unitEconStrip(s snapshot.Snapshot, sessions, width int) string {
+	ue := computeUnitEcon(s, sessions)
+
+	segs := []kpiSegment{
+		kpiSeg("spend/1M", fmtUSD(monthlySpendUSD(s)), accentStyle),
+	}
+	if ue.hasPerMTok {
+		segs = append(segs, kpiSeg("$/1M tok", fmtUSD(ue.perMTokUSD), valueStyle))
+	}
+	if ue.hasPerSession {
+		segs = append(segs, kpiSeg("$/session", fmtUSD(ue.perSessionUSD), valueStyle))
+	}
+	if ue.hasPerActiveDay {
+		segs = append(segs, kpiSeg("$/active-day", fmtUSD(ue.perActiveDayUSD), valueStyle))
+	}
+
+	const sep = "  ·  "
+	var plainParts, styledParts []string
+	plainLen := 0
+	for i, sg := range segs {
+		add := len([]rune(sg.plain))
+		if i > 0 {
+			add += len([]rune(sep))
+		}
+		if width > 0 && plainLen+add > width && len(plainParts) > 0 {
+			break
+		}
+		plainParts = append(plainParts, sg.plain)
+		styledParts = append(styledParts, sg.styled)
+		plainLen += add
+	}
+	if width > 0 && plainLen > width {
+		return dimStyle.Render(truncate(strings.Join(plainParts, sep), width))
+	}
+	return strings.Join(styledParts, kpiSepStyle.Render(sep))
 }

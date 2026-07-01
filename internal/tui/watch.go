@@ -95,9 +95,15 @@ func (m Model) onSnapshot(msg snapshotMsg) Model {
 	m.snap = msg.snap
 	m.lastRefresh = time.Now()
 	m.clampToSnapshot()
+	// #1 rebuild the jump target list from the fresh snapshot and clamp the cursor,
+	// since the list length can change on a refresh.
+	m.jumpTargets = BuildJumpTargets(m.snap)
+	if m.jumpCursor >= len(m.jumpTargets) {
+		m.jumpCursor = 0
+	}
 	if m.ready {
 		off := m.vp.YOffset()
-		m.vp.SetContent(panelsView(m.snap, m.width))
+		m.vp.SetContent(m.dashboardBody())
 		m.vp.SetYOffset(off) // preserve scroll position across the refresh
 	}
 	return m

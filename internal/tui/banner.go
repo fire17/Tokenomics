@@ -183,7 +183,7 @@ func overlayDiaeresis(lines []string) []string {
 				}
 			}
 		}
-		fill(start)            // left dot
+		fill(start)              // left dot
 		fill(start + dotW + gap) // right dot
 		return string(row)
 	}

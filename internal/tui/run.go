@@ -111,6 +111,19 @@ type RunOptions struct {
 	SaveTipIndex     func(int) error
 	TipsDisabled     bool
 	SaveTipsDisabled func(bool) error
+
+	// #2 First-Run Quick-Wins card. ShowFirstRunCard raises the onboarding triage
+	// card on the first dashboard (seed it with !profile.FirstRunCardSeen);
+	// SaveFirstRunCardSeen persists the "seen" flag when the user dismisses it so it
+	// shows once, not every launch (nil = no-op in tests).
+	ShowFirstRunCard     bool
+	SaveFirstRunCardSeen func(bool) error
+
+	// #7/#8 Freshness & unit-economics inputs threaded from the parse layer: the
+	// parsed session count and the newest source-file mtime. Zero values degrade
+	// honestly (session-derived figures are simply omitted).
+	Sessions    int
+	NewestMTime time.Time
 }
 
 // RunResult reports what the interactive session wants next. When Reload is true
@@ -156,6 +169,16 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 		m.devStamp = exeStamp()
 	}
 	m.showReloadBanner = opts.Reloaded
+	// #2 First-run card: seeded from the profile so it shows once; persister marks it seen.
+	m.showFirstRun = opts.ShowFirstRunCard
+	m.saveFirstRunCardSeen = opts.SaveFirstRunCardSeen
+	// #7/#8 Freshness/unit-econ inputs from the parse layer (0 = degrade honestly).
+	m.sessions = opts.Sessions
+	m.newestMTime = opts.NewestMTime
+	// #3 Efficiency Streak Flame: compute the daily-return streak ONCE at launch, off
+	// the render path (LoadStreak/UpdateStreak/SaveStreak do I/O). StreakFragment
+	// returns "" until a streak is earned, so no guard is needed at the render site.
+	m.streak, _ = RecordStreakVisit(time.Now(), StreakHeldByRating(s, streakBaselineScore))
 	// PowerShell shame line (#33): detect the shell once at startup and seed the
 	// rotating teasing line/color. POSIX shells leave shamePowerShell false (no line).
 	m.shamePowerShell = detectPowerShell()

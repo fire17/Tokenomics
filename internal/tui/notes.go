@@ -35,6 +35,12 @@ func (m Model) notesView() string {
 	if why == "" {
 		why = strings.TrimSpace(e.Blurb)
 	}
+	// #5 Confidence-Aware Savings Range: augment the bare conf/savings callout with a
+	// quantitative low–expected–high band (derived on the same basis as the callout, so
+	// it never drifts). Returns "" when there is no signal, so it is skipped cleanly.
+	if band := RenderEntryConfidenceBand(m.snap, e); band != "" {
+		header += "\n" + band
+	}
 	if why == "" {
 		return header
 	}

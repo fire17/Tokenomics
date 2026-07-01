@@ -33,7 +33,7 @@ func DashboardWithFont(s snapshot.Snapshot, font string) string {
 		subtitleStyle.Render("diagnose and optimize your AI-harness token economics"),
 		kpiStrip(s, 0),
 		"",
-		panelsView(s, 0),
+		panelsView(s, 0, Spotlight{}),
 	)
 }
 
@@ -47,9 +47,9 @@ func DashboardWithFont(s snapshot.Snapshot, font string) string {
 // column. The threshold is measured from the panels' own natural widths (not a
 // magic constant), so panels never wrap or truncate; width==0 (static/piped
 // output) always stacks, preserving the plain-text layout.
-func panelsView(s snapshot.Snapshot, width int) string {
+func panelsView(s snapshot.Snapshot, width int, spot Spotlight) string {
 	sys := systemPanel(s)
-	use := usagePanel(s)
+	use := usagePanel(s, spot) // #10 spotlight filter applied to the per-model table
 	rat := ratingPanel(s)
 	rec := recommendationsPanel(s)
 
@@ -158,7 +158,7 @@ func topModel(h snapshot.HarnessUsage) string {
 // DASH-002: usage panel — cost & tokens for 1D/1W/1M/Total + per-model
 // ---------------------------------------------------------------------------
 
-func usagePanel(s snapshot.Snapshot) string {
+func usagePanel(s snapshot.Snapshot, spot Spotlight) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "%s\n", dimStyle.Render(fmt.Sprintf("%-8s %-12s %s", "window", "tokens", "cost")))
@@ -180,6 +180,17 @@ func usagePanel(s snapshot.Snapshot) string {
 	if len(rows) == 0 {
 		b.WriteString("  " + warnStyle.Render("no usage recorded yet — nothing to price") + "\n")
 	}
+	// #10 Type-Ahead Model Spotlight: when the filter is open, show a prompt line with
+	// a live match tally beneath the header.
+	if spot.Active() {
+		matched := 0
+		for _, r := range rows {
+			if SpotlightMatch(spot.Query(), r.name) {
+				matched++
+			}
+		}
+		b.WriteString(spot.PromptLine(matched, len(rows)) + "\n")
+	}
 	// Cost heat-coloring: each row's cost figure is tinted by its share of total
 	// spend (green cheap → amber → red dominant) so the big spenders pop. The
 	// number itself is unchanged and degrades cleanly on no-color terminals.
@@ -193,12 +204,17 @@ func usagePanel(s snapshot.Snapshot) string {
 			share = r.cost / totalCost
 		}
 		cost := heatStyle(share).Render(fmtUSD(r.cost))
-		fmt.Fprintf(&b, "  %-28s %-12s %s\n", r.name, fmtTokens(r.tokens), cost)
+		// #10 DecorateRow supplies its own 2-col gutter (accent marker for matches,
+		// blanks otherwise) and dims non-matching rows; drop the old "  " indent.
+		body := fmt.Sprintf("%-28s %-12s %s", r.name, fmtTokens(r.tokens), cost)
+		b.WriteString(spot.DecorateRow(body, r.name) + "\n")
 	}
 
-	// Trailing daily trend sparklines (tokens + cost) — omitted on the empty state,
-	// and degrading to a note with fewer than two days of usage.
-	if trend := sparklineTrend(s); trend != "" {
+	// Trailing daily trend strip — a single toggle-selected metric sparkline (#4:
+	// $/day · tokens/day · cache-read-share/day, cycled via CycleSparkMetric) with
+	// inline anomaly-spike annotation (#19). Omitted on the empty state, and
+	// degrading to a note with fewer than two days of usage.
+	if trend := trendSection(s); trend != "" {
 		b.WriteString("\n" + labelStyle.Render("trend (daily)") + "\n" + trend + "\n")
 	}
 	return panel("Usage · cost & tokens", strings.TrimRight(b.String(), "\n"))

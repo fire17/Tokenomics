@@ -101,6 +101,11 @@ type Profile struct {
 	// (the 'H' key toggles + persists this; 'T' advances to the next tip). Off by
 	// default, so tips show for new users.
 	TipsDisabled bool `json:"tips_disabled,omitempty"`
+
+	// FirstRunCardSeen, when true, suppresses the first-run Quick-Wins triage card
+	// (#2) — it is set the first time the user dismisses the card so the onboarding
+	// card shows once, not on every launch. Off by default so new users see it.
+	FirstRunCardSeen bool `json:"first_run_card_seen,omitempty"`
 }
 
 // Path returns the profile's absolute path inside the tool config dir

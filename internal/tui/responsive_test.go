@@ -16,14 +16,14 @@ func TestResponsive_PanelsTwoColumnWhenWide(t *testing.T) {
 
 	// Each pair (system|usage and rating|recs) goes side by side independently when
 	// it alone fits the width. Derive both pair widths + the min/max thresholds.
-	pair1w := lipgloss.Width(systemPanel(s)) + 2 + lipgloss.Width(usagePanel(s))
+	pair1w := lipgloss.Width(systemPanel(s)) + 2 + lipgloss.Width(usagePanel(s, Spotlight{}))
 	pair2w := lipgloss.Width(ratingPanel(s)) + 2 + lipgloss.Width(recommendationsPanel(s))
 	allCols := max(pair1w, pair2w) // both pairs side by side
 	minPair := min(pair1w, pair2w) // neither pair fits below this
 
-	narrow := panelsView(s, minPair-1) // below both → single column
-	wide := panelsView(s, allCols+8)   // both pairs side by side
-	stacked := panelsView(s, 0)        // static/piped → single column
+	narrow := panelsView(s, minPair-1, Spotlight{}) // below both → single column
+	wide := panelsView(s, allCols+8, Spotlight{})   // both pairs side by side
+	stacked := panelsView(s, 0, Spotlight{})        // static/piped → single column
 
 	nLines := func(v string) int { return strings.Count(v, "\n") }
 
@@ -39,7 +39,7 @@ func TestResponsive_PanelsTwoColumnWhenWide(t *testing.T) {
 	// A width that fits only the narrower pair yields a PARTIAL grid: shorter than
 	// the fully-stacked column but taller than the full 2-column layout.
 	if minPair != allCols { // (only meaningful when the pairs differ in width)
-		partial := nLines(panelsView(s, minPair))
+		partial := nLines(panelsView(s, minPair, Spotlight{}))
 		if !(partial < nLines(narrow) && partial > nLines(wide)) {
 			t.Errorf("partial grid should sit between stacked and full: partial=%d narrow=%d wide=%d", partial, nLines(narrow), nLines(wide))
 		}

@@ -138,5 +138,12 @@ func (m Model) ratingDrillView() string {
 		b.WriteString(dimStyle.Render(fmt.Sprintf("(at %2.0f%% weight and only %.0f/100, this factor leaves the most points on the table)", lever.Weight, lever.Score)))
 	}
 
+	// #14 Path-to-Next-Grade Coach: the concrete move to reach the next grade, sharing
+	// this panel's border (GradeCoachBlock is intentionally not self-boxed). Returns ""
+	// for N/A/no-usage, so it appends cleanly.
+	if coach := m.GradeCoachViewFor(); coach != "" {
+		b.WriteString("\n\n" + coach)
+	}
+
 	return panelBoxStyle.Render(b.String())
 }

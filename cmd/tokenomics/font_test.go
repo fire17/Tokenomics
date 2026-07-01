@@ -69,7 +69,7 @@ func TestResolveBannerFont_FlagOverProfileOverDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cfg, "profile.json"),
-		[]byte(`{"schema_version":"1","banner_font":"slant"}`), 0o600); err != nil {
+		[]byte(`{"schema_version":"1","banner_font":"slant","first_run_card_seen":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
