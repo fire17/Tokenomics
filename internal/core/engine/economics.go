@@ -87,13 +87,18 @@ func savings(cfg config.Config, records []registry.UsageRecord, det detect.Resul
 		}
 	}
 
-	// Plan-subsidy multiplier: list-price value of the last 30 days of Claude
-	// usage over the flat monthly plan cost (computed live).
+	// Plan-subsidy multiplier + free/subsidized value (#27): list-price value of
+	// the last 30 days of Claude usage over the flat monthly plan cost, plus the
+	// dollars/tokens above the flat fee that are effectively FREE (computed live).
 	var planMult float64
+	var subsidy economics.SubsidyResult
 	claudeMonth := data.FilterWindow(claudeRecords(records), registry.Query{Since: now.Add(-economics.MonthSpan)})
 	apiListValue := economics.CostOfRecords(cfg, claudeMonth, config.CostOptions{}).TotalUSD
+	coveredTokens := data.Summarize(claudeMonth).Total.TotalTokens
 	if monthly, ok := claudePlanMonthlyUSD(cfg, det.PlanFor("claude").Tier); ok {
-		planMult = economics.PlanSubsidyMultiplier(apiListValue, economics.ProratedPlanCost(monthly, 30))
+		planCost := economics.ProratedPlanCost(monthly, 30)
+		planMult = economics.PlanSubsidyMultiplier(apiListValue, planCost)
+		subsidy = economics.PlanSubsidy(apiListValue, planCost, coveredTokens)
 	}
 
 	// Tokens saved (#/%): measured cache-read tokens are tokens served from
@@ -110,6 +115,8 @@ func savings(cfg config.Config, records []registry.UsageRecord, det detect.Resul
 	sav := snapshot.Savings{
 		CacheUSD:              cacheUSD,
 		PlanSubsidyMultiplier: planMult,
+		SubsidizedUSD:         subsidy.USD,
+		SubsidizedTokens:      subsidy.Tokens,
 		ModelSwapUSD:          swapUSD,
 		CompactionUSD:         compactionUSD,
 		CompactionPct:         cfg.CompactionSavingsFraction * 100,
@@ -120,6 +127,7 @@ func savings(cfg config.Config, records []registry.UsageRecord, det detect.Resul
 		Caveats: []string{
 			"cache_usd is measured from real cache-read tokens (cache_read × 0.9 × input price)",
 			"plan_subsidy_multiplier is computed live = list-price value of 30-day usage ÷ monthly plan cost, not a hardcoded figure",
+			"subsidized_usd/subsidized_tokens are the plan-covered usage effectively FREE = max(0, list-price value of 30-day usage − prorated plan fee), computed live",
 			"compaction_usd is a CONFIGURABLE ESTIMATE (compaction_savings_fraction of context-write cost)",
 			"model_swap_usd is a hypothetical opportunity if the priciest model's work moved to the cheapest model",
 			"codex 'cheaper/more efficient' claims are configurable estimates with low confidence",

@@ -122,6 +122,11 @@ func Assemble(ctx context.Context, opts Options) (snapshot.Snapshot, error) {
 		Catalog:       catalog(cat, det),
 	}
 	s.Rating = rating(cfg, cat, s.Detection.Methods, records, sav.PlanSubsidyMultiplier)
+	// Derived bottom-line metrics (NEXT-BEST-ACTION + WASTED-PCT) read the just-
+	// assembled catalog (Present flags + multipliers), the measured 30-day spend,
+	// and the all-time token total (Total window == all records) — so they are a
+	// pure function of the snapshot above, never hardcoded.
+	s.NextBestAction, s.WastedPct = derivedBottomLine(s.Catalog, s.Windows.Month.CostUSD, s.Windows.Total.Tokens.TotalTokens)
 	return s, nil
 }
 

@@ -128,3 +128,30 @@ func gradientText(s string, from, to color.Color) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// gradientTextRamp is gradientText with an explicit, precomputed per-column color
+// ramp (hex strings) instead of a two-color blend — so a caller can drive the
+// horizontal sweep from any source (e.g. the score-reactive rainbow from
+// internal/core/gradient). Column c of every line is painted ramp[c] (clamped to
+// the last entry for lines longer than the ramp). An empty ramp returns s unpainted.
+func gradientTextRamp(s string, ramp []string) string {
+	if len(ramp) == 0 {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	for _, ln := range lines {
+		var b []byte
+		col := 0
+		for _, r := range ln {
+			idx := col
+			if idx >= len(ramp) {
+				idx = len(ramp) - 1
+			}
+			b = append(b, []byte(lipgloss.NewStyle().Foreground(lipgloss.Color(ramp[idx])).Render(string(r)))...)
+			col++
+		}
+		out = append(out, string(b))
+	}
+	return strings.Join(out, "\n")
+}

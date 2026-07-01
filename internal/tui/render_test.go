@@ -74,6 +74,14 @@ func fixtureSnapshot() snapshot.Snapshot {
 			{ID: "cship", Title: "cship statusline", Category: "skill", Present: true, TokenMultiplier: 1.05},
 			{ID: "ponytail", Title: "ponytail", Category: "skill", Present: false, TokenMultiplier: 1.10},
 		},
+		// Core-derived bottom-line economics: the single highest-leverage move (the
+		// status line's mode-1 reads these straight from the snapshot) and the
+		// optimization headroom (mode-2's "% wasted" ≈ 100 − rating score).
+		NextBestAction: snapshot.NextBestAction{
+			RecKey: "ponytail", RecName: "ponytail",
+			ProjectedMultiplier: 1.43, ProjectedMonthlyUSDGain: 8.50,
+		},
+		WastedPct: 49,
 	}
 }
 

@@ -29,7 +29,7 @@ func Dashboard(s snapshot.Snapshot) string { return DashboardWithFont(s, Default
 // --font flag for piped/plain output). An unknown font falls back safely.
 func DashboardWithFont(s snapshot.Snapshot, font string) string {
 	return lipgloss.JoinVertical(lipgloss.Left,
-		BannerWithFont(font),
+		BannerFull(font, false, 0),
 		subtitleStyle.Render("diagnose and optimize your AI-harness token economics"),
 		kpiStrip(s, 0),
 		"",

@@ -99,17 +99,78 @@ func TestCostUSD_CodexAndCrossProvider(t *testing.T) {
 }
 
 // Unknown models degrade to unpriced (0, tracked) rather than failing the rollup.
+// "gpt-4o" is deliberately absent from the price table (the current Codex/GPT
+// rows are the gpt-5.x family), so it exercises the unpriced path.
 func TestCostUSD_UnknownModelDegrades(t *testing.T) {
 	cfg := config.MustDefault()
 	recs := []registry.UsageRecord{
 		claudeRec("claude-opus-4-8", 1_000_000, 0, 0, 0), // $5
-		{Harness: "codex", Model: "gpt-5.4", Timestamp: at, InputTokens: 1_000_000, TotalTokens: 1_000_000},
+		{Harness: "codex", Model: "gpt-4o", Timestamp: at, InputTokens: 1_000_000, TotalTokens: 1_000_000},
 	}
 	b := CostOfRecords(cfg, recs, config.CostOptions{})
 	if !approx(b.TotalUSD, 5.0) {
 		t.Errorf("total with one unpriced model = %v, want 5.0", b.TotalUSD)
 	}
-	if b.PricedCount != 1 || len(b.Unpriced) != 1 || b.Unpriced[0] != "gpt-5.4" {
-		t.Errorf("unpriced tracking = count %d / %v, want 1 priced, [gpt-5.4]", b.PricedCount, b.Unpriced)
+	if b.PricedCount != 1 || len(b.Unpriced) != 1 || b.Unpriced[0] != "gpt-4o" {
+		t.Errorf("unpriced tracking = count %d / %v, want 1 priced, [gpt-4o]", b.PricedCount, b.Unpriced)
+	}
+}
+
+// Task #18 (Codex pricing): the heavy real-usage Codex/GPT models must now price
+// to nonzero USD (previously $0 because only gpt-5.5 had a price row). Proves
+// every one of the added models is priced, with a hand-computed golden for the
+// user's top model (gpt-5.3-codex), all via the credit→USD (100 credits = $1)
+// path.
+func TestCostUSD_CodexModelsPriced(t *testing.T) {
+	cfg := config.MustDefault()
+
+	// gpt-5.3-codex is credit-priced 43.75 in / 4.375 cached / 350 out.
+	// input 1,000,000 (200,000 cached), output 1,000,000:
+	//   non-cached input 800,000×43.75 + output 1,000,000×350 + cached 200,000×4.375
+	//   = 35 + 350 + 0.875 = 385.875 credits → $3.85875 (÷100).
+	rec := registry.UsageRecord{
+		Harness: "codex", Model: "gpt-5.3-codex", Timestamp: at,
+		InputTokens: 1_000_000, OutputTokens: 1_000_000,
+		CacheReadTokens: 200_000, ReasoningTokens: 300_000, TotalTokens: 2_000_000,
+	}
+	cost, ok := RecordCostUSD(cfg, rec, config.CostOptions{})
+	if !ok {
+		t.Fatal("gpt-5.3-codex not priced — expected a price row")
+	}
+	if cost <= 0 {
+		t.Fatalf("gpt-5.3-codex cost = %v, want nonzero USD", cost)
+	}
+	if !approx(cost, 3.85875) {
+		t.Errorf("gpt-5.3-codex cost = %v, want 3.85875 (credit→USD)", cost)
+	}
+
+	// Every model from the user's heavy Codex usage must now be priced (nonzero,
+	// not tracked as unpriced) — no more silent $0.
+	models := []string{
+		"gpt-5.4", "gpt-5.4-mini", "gpt-5.2-codex",
+		"gpt-5.3-codex", "gpt-5.1-codex-mini", "gpt-5.2",
+	}
+	recs := make([]registry.UsageRecord, 0, len(models))
+	for _, m := range models {
+		recs = append(recs, registry.UsageRecord{
+			Harness: "codex", Model: m, Timestamp: at,
+			InputTokens: 1_000_000, OutputTokens: 1_000_000,
+			CacheReadTokens: 200_000, TotalTokens: 2_000_000,
+		})
+	}
+	b := CostOfRecords(cfg, recs, config.CostOptions{})
+	if len(b.Unpriced) != 0 {
+		t.Fatalf("unpriced Codex models = %v, want none", b.Unpriced)
+	}
+	if b.PricedCount != len(models) {
+		t.Fatalf("priced count = %d, want %d", b.PricedCount, len(models))
+	}
+	for _, m := range models {
+		if b.ByModel[m] <= 0 {
+			t.Errorf("model %s cost = %v, want nonzero USD", m, b.ByModel[m])
+		}
+	}
+	if b.ByProvider["codex"] <= 0 {
+		t.Error("codex provider total is not positive")
 	}
 }

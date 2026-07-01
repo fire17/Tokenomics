@@ -10,63 +10,75 @@ import (
 	teatest "github.com/charmbracelet/x/exp/teatest/v2"
 )
 
-// FEATURE C: the bottom status bar describes the FOCUSED recommendation —
-// effective ×, confidence, and its saved rationale — and updates as the menu
-// selection moves. Proven deterministically at a wide width so the full rationale
-// fits (the bar truncates gracefully at narrow widths, covered separately).
-func TestStatusBar_FollowsMenuFocus(t *testing.T) {
+// BOTTOM-STACK-001: the full-width NOTES region describes the FOCUSED
+// recommendation — effective ×, confidence, and its saved rationale (word-wrapped,
+// no truncation) — and updates as the menu selection moves. (The rationale used to
+// live in the single-line status bar; it now lives here.)
+func TestNotes_FollowsMenuFocus(t *testing.T) {
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 220, 50)
 	m = press(m, "m") // dashboard → menu, selection on plan-arbitrage (row 0)
 
-	bar := plain(m.statusBarView())
+	notes := plain(m.notesView())
 	for _, want := range []string{"Plan arbitrage", "×40.0", "conf high",
 		"Heavy non-sensitive work on a heavily-subsidized Max plan"} {
-		mustContain(t, bar, want, "status bar for focused plan-arbitrage")
+		mustContain(t, notes, want, "notes for focused plan-arbitrage")
 	}
 
-	// Move to codex-utilization (row 1) — the bar switches to ITS economics/why.
+	// Move to codex-utilization (row 1) — the notes switch to ITS economics/why.
 	m = press(m, "down")
-	bar = plain(m.statusBarView())
+	notes = plain(m.notesView())
 	for _, want := range []string{"Codex utilization", "×3.36", "conf medium",
 		"Deferring suitable work to Codex"} {
-		mustContain(t, bar, want, "status bar for focused codex-utilization")
+		mustContain(t, notes, want, "notes for focused codex-utilization")
 	}
-	if strings.Contains(bar, "Heavy non-sensitive work") {
-		t.Error("status bar did not update off the previous (plan-arbitrage) rationale")
+	if strings.Contains(notes, "Heavy non-sensitive work") {
+		t.Error("notes did not update off the previous (plan-arbitrage) rationale")
 	}
 
 	// Move to auto-compaction (row 2).
 	m = press(m, "down")
-	bar = plain(m.statusBarView())
+	notes = plain(m.notesView())
 	for _, want := range []string{"Auto-compaction", "×3.67",
 		"context re-processing cost accumulates"} {
-		mustContain(t, bar, want, "status bar for focused auto-compaction")
+		mustContain(t, notes, want, "notes for focused auto-compaction")
 	}
 }
 
-// FEATURE C: in the side-by-side comparison view the status bar tracks the
-// selected recommendation row, and on the dashboard (no per-item focus) it shows
-// a summary line instead of a rationale.
-func TestStatusBar_CompareAndDashboardSummary(t *testing.T) {
-	// Compare view: selected row 0 → its rationale.
+// BOTTOM-STACK-001: in the compare view the notes track the selected recommendation
+// row; on the dashboard (no per-item focus) there are no notes, and the status bar
+// still renders its 3-mode line (mode-1's next-best-action by default).
+func TestNotes_CompareAndDashboard(t *testing.T) {
+	// Compare view: selected row 0 → its notes.
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 220, 50)
 	m = press(m, "c")
-	bar := plain(m.statusBarView())
-	mustContain(t, bar, "Plan arbitrage", "compare status bar tracks selected row")
-	mustContain(t, bar, "×40.0", "compare status bar shows effective multiplier")
+	notes := plain(m.notesView())
+	mustContain(t, notes, "Plan arbitrage", "compare notes track selected row")
+	mustContain(t, notes, "×40.0", "compare notes show effective multiplier")
 
-	// Dashboard: no focused rec → a summary with the overall grade + rec count.
+	// Dashboard: no focused rec → notes absent, status bar still renders (mode-1).
 	d := sizeModel(NewModel(menuFixtureSnapshot(), true), 220, 50)
-	sbar := plain(d.statusBarView())
-	mustContain(t, sbar, "rating", "dashboard status summary shows rating")
-	mustContain(t, sbar, "recommendations", "dashboard status summary shows rec count")
+	if got := d.notesView(); got != "" {
+		t.Errorf("dashboard should have no notes, got %q", plain(got))
+	}
+	if !strings.Contains(plain(d.statusBarView()), "·") {
+		t.Error("dashboard status bar should still render its 3-mode line")
+	}
 }
 
-// FEATURE C: the status bar never overflows a narrow terminal — it stays a single
-// line no more than the terminal width wide.
-func TestStatusBar_TruncatesToWidth(t *testing.T) {
+// BOTTOM-STACK-001: the notes WORD-WRAP (multi-line, full width) rather than
+// truncating, and the status bar itself stays a single full-width row.
+func TestNotes_WrapAndStatusBarSingleLine(t *testing.T) {
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 40, 20)
 	m = press(m, "m")
+
+	notes := plain(m.notesView())
+	if !strings.Contains(notes, "\n") {
+		t.Error("notes should word-wrap across multiple lines at a narrow width")
+	}
+	if !strings.Contains(notes, "Heavy non-sensitive work") {
+		t.Errorf("notes must not truncate the rationale, got:\n%s", notes)
+	}
+
 	bar := plain(m.statusBarView())
 	if strings.Contains(bar, "\n") {
 		t.Errorf("status bar must be a single line, got:\n%q", bar)
@@ -80,7 +92,10 @@ func TestStatusBar_TruncatesToWidth(t *testing.T) {
 // focused item's rationale in the status bar, arrow down, and see the bar update
 // to the next recommendation's rationale.
 func TestStatusBar_Teatest_UpdatesOnFocusChange(t *testing.T) {
-	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(220, 50))
+	// A NARROW terminal (90 cols) keeps the #43 right descriptions panel auto-hidden,
+	// so the focused-rec rationale renders in the full-width bottom NOTES (contiguous,
+	// un-wrapped) — the surface this test tracks across focus changes.
+	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(90, 50))
 	tm.Type("m")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		return strings.Contains(ansi.Strip(string(b)), "Heavy non-sensitive work on a heavily-subsidized Max plan")

@@ -150,7 +150,8 @@ func TestMenu_GreenIsDetectionDriven(t *testing.T) {
 	if !strings.Contains(lineP, okColorSGR) {
 		t.Errorf("cship present row is not green (missing %s):\n%q", okColorSGR, lineP)
 	}
-	mustContain(t, plain(lineP), "active", "GREEN-001 present cship shows active")
+	// #43 dropped the "active" WORD; status is conveyed by the green ● dot alone.
+	mustContain(t, plain(lineP), "●", "GREEN-001 present cship shows the active dot")
 
 	// Absent variant: flip ONLY cship's detection result.
 	absent := menuFixtureSnapshot()
@@ -165,7 +166,8 @@ func TestMenu_GreenIsDetectionDriven(t *testing.T) {
 	if strings.Contains(lineA, okColorSGR) {
 		t.Errorf("cship absent row must NOT be green:\n%q", lineA)
 	}
-	mustContain(t, plain(lineA), "not present", "GREEN-001 absent cship shows not present")
+	// Not-present is the dim ○ dot (no "not present" word after #43).
+	mustContain(t, plain(lineA), "○", "GREEN-001 absent cship shows the not-present dot")
 }
 
 // VAL-MENU-GREEN-001: method items reflect active/NA correctly. plan-arbitrage
@@ -179,13 +181,15 @@ func TestMenu_MethodItemsActiveAndNA(t *testing.T) {
 	if !strings.Contains(planLine, okColorSGR) {
 		t.Errorf("active method plan-arbitrage should be green:\n%q", planLine)
 	}
-	mustContain(t, plain(planLine), "active", "GREEN-001 active method")
+	// #43: status is the dot, not a word — active is the green ● dot.
+	mustContain(t, plain(planLine), "●", "GREEN-001 active method shows the active dot")
 
 	compLine := lineContaining(raw, "Auto-compaction")
 	if strings.Contains(compLine, okColorSGR) {
 		t.Errorf("NA method auto-compaction must NOT be green:\n%q", compLine)
 	}
-	mustContain(t, plain(compLine), "NA", "GREEN-001 NA method never falsely green")
+	// NA is the dim ◌ dot (distinct from active ● and not-present ○) — never green.
+	mustContain(t, plain(compLine), "◌", "GREEN-001 NA method shows the NA dot, never falsely green")
 }
 
 // VAL-MENU-DETAIL-001: pressing enter on a menu item opens an ACTION-OPTIONS

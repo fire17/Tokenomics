@@ -140,11 +140,13 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 		selBox = projSelStyle.Render("[x]")
 	}
 
-	// Style the plain-padded title so the trailing status/multiplier column lines
-	// up regardless of ANSI byte count (padding on a styled string would break).
-	// The multiplier shown is the EFFECTIVE tokenomics × (headline figure).
+	// Style the plain-padded title so the trailing multiplier column lines up
+	// regardless of ANSI byte count (padding on a styled string would break). The
+	// status WORD ("active"/"not present") is intentionally dropped (#43): the
+	// presence dot's glyph + color already convey status, so the row stays clean and
+	// only carries the EFFECTIVE tokenomics × (the headline figure).
 	title := titleStyle.Render(fmt.Sprintf("%-44s", e.Title))
-	meta := dimStyle.Render(fmt.Sprintf("· %-11s · ×%s", statusWord(st), fmtMult(e.EffectiveMult())))
+	meta := dimStyle.Render("· ×" + fmtMult(e.EffectiveMult()))
 	return cursor + gStyle.Render(glyph) + " " + selBox + " " + title + "  " + meta
 }
 

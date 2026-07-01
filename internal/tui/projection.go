@@ -59,6 +59,20 @@ func (m Model) selectedToAdd() []snapshot.CatalogEntry {
 	return out
 }
 
+// selectedActive is the ordered list of selected recommendations that are ALREADY
+// detected active — the ones that add nothing to project (they are already in the
+// current multiplier). It drives the "already active" projection note so a space
+// press on an active rec still gives visible feedback.
+func (m Model) selectedActive() []snapshot.CatalogEntry {
+	var out []snapshot.CatalogEntry
+	for _, e := range m.snap.Catalog {
+		if m.selected[e.ID] && e.Present {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // projectedOnSet is the on/off set the projection scores: the currently-active
 // (detected present) recs UNION the selected recs. This is what the projected
 // tokenomics multiplier is computed over (VAL-ECON-002 seam via columnMultiplier).
@@ -72,8 +86,29 @@ func (m Model) projectedOnSet() map[string]bool {
 	return on
 }
 
-// projectionView renders the color-distinct "Projection" panel shown just above
-// the status bar while ≥1 selected rec is not yet active. It shows (a) the
+// projectionDelta computes the current multiplier, the projected multiplier for
+// {active ∪ selected}, and the projected $/mo saving — on ONE consistent basis
+// (columnMultiplier over the active set vs the active∪selected set). BOTH the
+// pinned Projection panel and the value-mode status line read this single source,
+// so the two surfaces can never drift apart (they previously computed the $/mo
+// against different bases — the panel vs Rating.TokenomicsMultiplier — and
+// disagreed). ok is false when nothing new is selected-to-add. savingsUSD is 0
+// when there is no measured spend or no upside.
+func (m Model) projectionDelta() (curMult, projMult, savingsUSD float64, ok bool) {
+	if len(m.selectedToAdd()) == 0 {
+		return 0, 0, 0, false
+	}
+	curMult = columnMultiplier(m.snap, currentOnSet(m.snap))
+	projMult = columnMultiplier(m.snap, m.projectedOnSet())
+	if monthly := monthlySpendUSD(m.snap); monthly > 0 && projMult > curMult {
+		savingsUSD = monthly * (1 - curMult/projMult)
+	}
+	return curMult, projMult, savingsUSD, true
+}
+
+// projectionView renders the color-distinct, full-width "Projection" panel pinned
+// in the bottom region (directly above the footer/status bar; see composeScreen)
+// while ≥1 selected rec is not yet active. It shows (a) the
 // to-be-added recs by name, each in its own color; (b) the compounding formula
 // with each factor color-matched to its rec; (c) the projected tokenomics × over
 // {active ∪ selected} and the projected $ savings vs the current state; and (d) a
@@ -81,16 +116,21 @@ func (m Model) projectedOnSet() map[string]bool {
 func (m Model) projectionView() string {
 	toAdd := m.selectedToAdd()
 	if len(toAdd) == 0 {
+		// Every space-press gives feedback: when the only selections are recs that are
+		// already active, show a note rather than nothing (so the panel still appears).
+		if active := m.selectedActive(); len(active) > 0 {
+			return m.projectionActiveNote(active)
+		}
 		return ""
 	}
 
-	curOn := currentOnSet(m.snap)
 	addOn := map[string]bool{}
 	for _, e := range toAdd {
 		addOn[e.ID] = true
 	}
-	curMult := columnMultiplier(m.snap, curOn)
-	projMult := columnMultiplier(m.snap, m.projectedOnSet())
+	// curMult/projMult/savings come from the shared projectionDelta so this panel and
+	// the value-mode status line always show the SAME numbers.
+	curMult, projMult, savings, _ := m.projectionDelta()
 	addMult := columnMultiplier(m.snap, addOn)
 
 	var b strings.Builder
@@ -117,12 +157,9 @@ func (m Model) projectionView() string {
 		valueStyle.Render("×"+fmtMult(curMult)) +
 		dimStyle.Render(" → ") +
 		projTitleStyle.Render("×"+fmtMult(projMult))
-	if monthly := monthlySpendUSD(m.snap); monthly > 0 && projMult > curMult {
-		savings := monthly * (1 - curMult/projMult)
-		if savings > 0 {
-			proj += "   " + okStyle.Render("≈ "+fmtUSD(savings)+"/mo") +
-				" " + dimStyle.Render("potential vs current (est)")
-		}
+	if savings > 0 {
+		proj += "   " + okStyle.Render("≈ "+fmtUSD(savings)+"/mo") +
+			" " + dimStyle.Render("potential vs current (est)")
 	}
 	b.WriteString(proj + "\n")
 
@@ -132,7 +169,44 @@ func (m Model) projectionView() string {
 	}
 	b.WriteString(dimStyle.Render("space=toggle · s=submit to apply (mock, later)"))
 
-	return projBoxStyle.Render(b.String())
+	// The Projection panel spans the FULL terminal width and is pinned directly
+	// above the status bar (VAL-PROJECTION-PIN-001). lipgloss Width() is the total
+	// rendered width (border included), so Width(m.width) fills the whole row;
+	// degrade to the natural width before the first size event.
+	box := projBoxStyle
+	if m.width > 2 {
+		box = box.Width(m.width)
+	}
+	return box.Render(b.String())
+}
+
+// projectionActiveNote renders the full-width "already active" variant of the
+// Projection panel: shown when the user space-selects recommendations that are
+// ALREADY active (so there is nothing new to project). It confirms the selection
+// and explains that those recs are already folded into the current ×N baseline —
+// giving visible feedback for every space-press.
+func (m Model) projectionActiveNote(active []snapshot.CatalogEntry) string {
+	curMult := columnMultiplier(m.snap, currentOnSet(m.snap))
+
+	var b strings.Builder
+	b.WriteString(projTitleStyle.Render(fmt.Sprintf("Projection — %d selected (already active)", len(active))) + "\n")
+
+	names := make([]string, len(active))
+	for i, e := range active {
+		names[i] = okStyle.Render("● " + e.Title)
+	}
+	b.WriteString(strings.Join(names, dimStyle.Render("   ")) + "\n")
+
+	b.WriteString(okStyle.Render("✓ already active") +
+		dimStyle.Render(" — no additional projection (already in your ") +
+		accentStyle.Render("×"+fmtMult(curMult)) +
+		dimStyle.Render(" baseline)"))
+
+	box := projBoxStyle
+	if m.width > 2 {
+		box = box.Width(m.width)
+	}
+	return box.Render(b.String())
 }
 
 // monthlySpendUSD is the user's recent monthly spend from the snapshot (the 1M

@@ -34,7 +34,10 @@ func globalBindings() []keyBinding {
 		{"f", "cycle banner font"},
 		{"i", "toggle banner ï (Tokenomics ↔ Tokenomïcs)"},
 		{"t", "cycle banner prefix glyph"},
+		{"C", "cycle banner colors: static · dynamic · scroll · hue-cycle · pulse · wave"},
 		{"w", "toggle watch (live refresh)"},
+		{".", "cycle bottom status line (action / value / context)"},
+		{"ctrl+r", "toggle dev-mode auto-reload (re-exec on rebuild)"},
 		{"?", "toggle this help"},
 		{"q / ctrl+c", "quit"},
 	}
@@ -50,6 +53,7 @@ func (m Model) viewBindings() []keyBinding {
 			{"j / k · ↓/↑", "move selection"},
 			{"g / G", "first / last"},
 			{"space", "select to add (projection)"},
+			{"p", "toggle descriptions panel"},
 			{"s", "submit selected (mock)"},
 			{"enter / l / →", "open recommendation"},
 			{"esc / b / h / ←", "back to dashboard"},

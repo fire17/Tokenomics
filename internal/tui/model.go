@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"tokenomics/internal/core/snapshot"
 )
@@ -53,6 +55,17 @@ type Model struct {
 	// unicode accent rendered beside the FIGlet art, never fed through go-figure.
 	prefixIdx int
 
+	// bannerColorMode is the banner's color mode (0 static cyan→purple [default],
+	// 1 dynamic score-band, 2+ animated), cycled live with the 'C' key and seeded from
+	// the profile; saveBannerColorMode persists a change (nil = no-op in tests). See
+	// banner_color.go.
+	bannerColorMode     bannerColorMode
+	saveBannerColorMode func(int) error
+	// animFrame is the banner animation counter (#45), advanced by a ~15fps tick that
+	// runs ONLY while an animated color mode is active; animPhase derives the seamless
+	// loop position from it.
+	animFrame int
+
 	width  int
 	height int
 	ready  bool
@@ -86,6 +99,17 @@ type Model struct {
 	// '?' opens it from anywhere and esc/'?' closes it.
 	showHelp bool
 
+	// tipIdx selects the rotating tip shown in the bottom cluster's TIPS line. It is
+	// seeded once (in Run) so the tip is stable per session and rotates across
+	// launches, rather than flickering between frames.
+	tipIdx int
+
+	// statusMode is the current bottom-status-line mode (cycled with '.'); it is
+	// seeded from the profile and persisted back via saveStatusMode so the user's
+	// pick becomes the default. In statusContext mode a clock tick keeps HH:MM live.
+	statusMode     statusMode
+	saveStatusMode func(int) error
+
 	// Watch-mode state (VAL-WATCH-001). watch is the on/off toggle ('w' key or
 	// --watch); watchInterval is how often a refresh tick fires; reloading guards
 	// against overlapping (slow) reloads; reload is the injected, core-agnostic
@@ -96,6 +120,32 @@ type Model struct {
 	watchInterval time.Duration
 	reload        func() (snapshot.Snapshot, error)
 	lastRefresh   time.Time
+
+	// Dev-mode auto-reload state (#37). dev is the on/off toggle (--dev or ctrl+r);
+	// devStamp is the running binary's baseline file stamp; reloadReq records that a
+	// clean re-exec was requested (read by cmd/main.go after Run returns) once the
+	// binary is rebuilt. Distinct from watch mode (which re-parses data in-process).
+	dev       bool
+	devStamp  string
+	reloadReq bool
+
+	// showReloadBanner raises the dev-mode reload banner (#37) at the top for the
+	// first ~20s of a reloaded process (--reloaded): version + build id + what
+	// changed. It auto-dismisses on a reloadBannerDoneMsg tick, or early on any
+	// keypress. See reloadbanner.go.
+	showReloadBanner bool
+
+	// PowerShell shame line (#33). shamePowerShell is set in Run when the process is
+	// launched under PowerShell; shameSeed is seeded once per session so the teasing
+	// line + its color stay stable across frames and rotate across launches. POSIX
+	// shells leave shamePowerShell false and show nothing. See shame.go.
+	shamePowerShell bool
+	shameSeed       int64
+
+	// descPanelHidden manually hides the menu's right descriptions panel (#43, 'p'
+	// key). Independent of the automatic width-based auto-hide (descPanelDims); when
+	// false the panel shows whenever the terminal is wide enough. See menu_descpanel.go.
+	descPanelHidden bool
 
 	quitting bool
 }
@@ -112,10 +162,23 @@ func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
 // the first layout. When watch mode starts on (via --watch), it also kicks off the
 // refresh heartbeat off the render path.
 func (m Model) Init() tea.Cmd {
+	var cmds []tea.Cmd
 	if m.watch {
-		return tickCmd(m.effectiveInterval())
+		cmds = append(cmds, tickCmd(m.effectiveInterval()))
 	}
-	return nil
+	if m.dev {
+		cmds = append(cmds, devPollCmd(m.devStamp))
+	}
+	if m.statusMode == statusContext {
+		cmds = append(cmds, clockTickCmd())
+	}
+	if m.showReloadBanner {
+		cmds = append(cmds, reloadBannerCmd())
+	}
+	if m.bannerColorMode.animated() {
+		cmds = append(cmds, bannerAnimCmd())
+	}
+	return tea.Batch(cmds...)
 }
 
 // Update dispatches by the current view. Quit keys are global; every other key
@@ -138,7 +201,54 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// scroll/selection/focus.
 		return m.onSnapshot(msg), nil
 
+	case clockTickMsg:
+		// Keeps the status-line clock (mode 3) live; the tick only re-schedules while
+		// that mode is active, so it costs nothing otherwise and adds no flicker (the
+		// diff renderer repaints only the HH:MM cells).
+		if m.statusMode == statusContext {
+			return m, clockTickCmd()
+		}
+		return m, nil
+
+	case reloadBannerDoneMsg:
+		// Auto-dismiss the reload banner after ~20s. If a keypress already dismissed
+		// it, this is a no-op (and skips the clear so nothing flickers).
+		if m.showReloadBanner {
+			m.showReloadBanner = false
+			return m, tea.ClearScreen
+		}
+		return m, nil
+
+	case bannerAnimTickMsg:
+		// Banner animation heartbeat (#45): advance one frame while an animated color
+		// mode is active; self-cancels otherwise. No relayout/clear — only banner cells
+		// change, so the diff repaint is flicker-free.
+		return m.onBannerAnimTick()
+
+	case devTickMsg:
+		// Dev-mode heartbeat: keep polling the binary's file stamp while dev is on.
+		return m.onDevTick()
+
+	case devReloadMsg:
+		// The binary was rebuilt: request a clean re-exec (flag + quit; main re-execs).
+		return m.onDevReload()
+
+	case devQuitMsg:
+		m.quitting = true
+		return m, tea.Quit
+
 	case tea.KeyPressMsg:
+		// The dev-mode reload banner is dismissed by ANY key (quit keys still quit);
+		// the dismissing key is swallowed so it doesn't also navigate. Geometry shrinks
+		// when it disappears, so clear once to avoid ghost rows.
+		if m.showReloadBanner {
+			if s := msg.String(); s == "q" || s == "ctrl+c" {
+				m.quitting = true
+				return m, tea.Quit
+			}
+			m.showReloadBanner = false
+			return m, tea.ClearScreen
+		}
 		switch msg.String() {
 		case "q", "ctrl+c":
 			m.quitting = true
@@ -150,31 +260,50 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.ready {
 				m.relayout()
 			}
-			return m, m.persistFontCmd()
+			// The new font may be a different height, shifting everything below the
+			// banner; clear once so the diff renderer can't leave stale rows behind.
+			return m, tea.Batch(m.persistFontCmd(), tea.ClearScreen)
 		case "w":
 			// Toggle watch mode (live refresh) — a global toggle handled before any
 			// per-view dispatch (VAL-WATCH-001).
 			return m.toggleWatch()
+		case "ctrl+r":
+			// Toggle dev-mode auto-reload (#37) — a global toggle, distinct from watch
+			// ('w' re-parses data; ctrl+r re-execs the rebuilt binary).
+			return m.toggleDev()
+		case ".":
+			// Cycle the bottom status-line mode (action → value → context) and persist
+			// the choice as the default. No geometry change (single-line band), so no
+			// clear needed; the context mode starts its clock tick.
+			return m.cycleStatusMode()
 		case "i":
 			// Toggle the banner WORDMARK between "Tokenomics" and "Tokenomïcs"
 			// (VAL-BANNER-TEXT-001) — a global toggle, distinct from the 'f' font
-			// cycle. Re-layout because the dotted variant is a different height/width.
+			// cycle. The dotted variant is taller, so clear once (see below).
 			m.dottedI = !m.dottedI
 			if m.ready {
 				m.relayout()
 			}
-			return m, nil
+			return m, tea.ClearScreen
 		case "t":
 			// Cycle the decorative banner PREFIX glyph (VAL-BANNER-PREFIX-001) — a
 			// global cycle, distinct from the 'f' font and 'i' wordmark toggles. The
-			// glyph is a raw unicode accent (never fed to go-figure), so it is
-			// crash-proof; re-layout because the accent widens the header.
+			// glyph is big block art (never fed to go-figure), so it is crash-proof.
 			m.prefixIdx = (m.prefixIdx + 1) % len(bannerPrefixes)
 			if m.ready {
 				m.relayout()
 			}
-			return m, nil
+			return m, tea.ClearScreen
+		case "C":
+			// Cycle the banner COLOR mode (static → dynamic score-band → …) and persist
+			// it (#44/#45). Color-only change (no geometry), so no relayout/clear needed.
+			return m.cycleBannerColorMode()
 		}
+		// A banner-geometry change ('f'/'i'/'t') shifts the rows below it. bubbletea's
+		// diff renderer can leave stale content when the layout height changes, so
+		// those handlers issue a one-shot tea.ClearScreen (only on the explicit
+		// keypress — the automatic watch refresh never changes geometry and stays
+		// flicker-free).
 		// Help overlay is a global modal handled before any per-view dispatch: '?'
 		// toggles it from anywhere; while it is open esc/'?' close it and every
 		// other key is swallowed so the overlay stays put (VAL-HELP-001).
@@ -283,10 +412,17 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case " ", "space":
 		// Toggle this rec's "selected to add" state → drives the Projection panel.
-		return m.toggleMenuSelection(), nil
+		// The panel appearing/disappearing is a multi-row geometry jump in the pinned
+		// bottom cluster, so clear once (like f/i/t) to avoid stale rows ghosting.
+		return m.toggleMenuSelection(), tea.ClearScreen
 	case "s":
 		// Mock submit/apply of the selected set (placeholder — nothing installs).
-		return m.submitMock(), nil
+		return m.submitMock(), tea.ClearScreen
+	case "p":
+		// Toggle the right descriptions panel (#43). Show/hide is a horizontal-geometry
+		// change, so clear once to avoid stale columns ghosting.
+		m.descPanelHidden = !m.descPanelHidden
+		return m, tea.ClearScreen
 	case "enter", "right", "l":
 		if n > 0 {
 			m.view = viewDetail
@@ -375,37 +511,29 @@ func (m *Model) relayout() {
 // sequences accordingly (VAL-UI-MODE-001 evidence: ESC[?1049h / ESC[?1049l).
 func (m Model) View() tea.View {
 	var content string
-	if m.showHelp {
+	switch {
+	case m.showHelp:
 		// The help overlay is a modal: it replaces the main body but keeps the
 		// header (banner + KPI strip), footer, and status bar so context is intact.
-		content = lipgloss.JoinVertical(lipgloss.Left, m.headerView(), m.helpView(), m.footerView(), m.statusBarView())
-		v := tea.NewView(content)
-		v.AltScreen = m.fullscreen
-		return v
-	}
-	switch m.view {
-	case viewMenu:
-		// The Projection panel sits just above the status bar, and only when the
-		// user has selected ≥1 not-yet-active rec (projectionView returns "").
-		parts := []string{m.headerView(), m.menuView(), m.footerView()}
-		if proj := m.projectionView(); proj != "" {
-			parts = append(parts, proj)
-		}
-		parts = append(parts, m.statusBarView())
-		content = lipgloss.JoinVertical(lipgloss.Left, parts...)
-	case viewDetail:
-		content = lipgloss.JoinVertical(lipgloss.Left, m.headerView(), m.detailView(), m.footerView(), m.statusBarView())
-	case viewAction:
-		content = lipgloss.JoinVertical(lipgloss.Left, m.headerView(), m.actionView(), m.footerView(), m.statusBarView())
-	case viewCompare:
-		content = lipgloss.JoinVertical(lipgloss.Left, m.headerView(), m.compareView(), m.footerView(), m.statusBarView())
-	case viewRating:
-		content = lipgloss.JoinVertical(lipgloss.Left, m.headerView(), m.ratingDrillView(), m.footerView(), m.statusBarView())
+		content = m.composeScreen(m.helpView())
+	case m.view == viewMenu:
+		// The rec list, with the color-tinted descriptions panel split to its right
+		// when the terminal is wide enough (#43). The Projection panel is NOT part of
+		// the body — composeScreen pins it full-width above the status bar.
+		content = m.composeScreen(m.menuBodyView())
+	case m.view == viewDetail:
+		content = m.composeScreen(m.detailView())
+	case m.view == viewAction:
+		content = m.composeScreen(m.actionView())
+	case m.view == viewCompare:
+		content = m.composeScreen(m.compareView())
+	case m.view == viewRating:
+		content = m.composeScreen(m.ratingDrillView())
 	default:
 		if !m.ready {
 			content = m.headerView()
 		} else {
-			content = lipgloss.JoinVertical(lipgloss.Left, m.headerView(), m.vp.View(), m.footerView(), m.statusBarView())
+			content = m.composeScreen(m.vp.View())
 		}
 	}
 	v := tea.NewView(content)
@@ -413,17 +541,186 @@ func (m Model) View() tea.View {
 	return v
 }
 
-func (m Model) headerView() string {
-	banner := BannerWithFont(m.bannerFont)
-	if m.dottedI {
-		banner = BannerWithFontDotted(m.bannerFont)
+// composeScreen lays out a full frame: the header, the given body parts, then a
+// filled gap, then the pinned bottom cluster (footer, the optional full-width
+// Projection panel, and the status bar) anchored to the terminal's bottom rows
+// (VAL-STATUSBAR-PIN-001 / VAL-PROJECTION-PIN-001). Reserving the last rows and
+// filling the vertical gap keeps the status bar on the last row for every view and
+// after every resize — never floating right after short content. When the content
+// already exceeds the height (nothing to fill), it degrades to a plain stack.
+func (m Model) composeScreen(bodyParts ...string) string {
+	// The reload banner (#37) sits ABOVE the header. It joins the clipped top region,
+	// so it eats body rows for its ~20s life but never the pinned bottom cluster.
+	topParts := make([]string, 0, len(bodyParts)+2)
+	if m.showReloadBanner {
+		topParts = append(topParts, m.reloadBannerView())
 	}
-	banner = withBannerPrefix(banner, bannerPrefixGlyph(m.prefixIdx))
-	return lipgloss.JoinVertical(lipgloss.Left,
-		banner,
+	topParts = append(topParts, m.headerView())
+	topParts = append(topParts, bodyParts...)
+	top := lipgloss.JoinVertical(lipgloss.Left, topParts...)
+
+	// Pinned bottom cluster (top→bottom): the full-width word-wrapped selected-item
+	// NOTES, a blank separator, the rotating TIPS line, the full-width Projection
+	// panel (menu only, when ≥1 rec is selected), the footer/keybinding line, and the
+	// status bar as the very last row (VAL-STATUSBAR-PIN-001 / VAL-PROJECTION-PIN-001
+	// / VAL-BOTTOM-STACK-001). The overlay hides notes/tips/projection so the modal
+	// stays clean.
+	var bottomParts []string
+	if !m.showHelp {
+		// In the menu the right descriptions panel SUPERSEDES the bottom notes (#43):
+		// when it is visible, skip the notes so the focused-rec description isn't shown
+		// twice. When it is hidden (narrow / toggled off) the notes return.
+		if notes := m.notesView(); notes != "" && !(m.view == viewMenu && m.descPanelVisible()) {
+			bottomParts = append(bottomParts, notes, "") // notes + blank separator
+		}
+		if tip := m.tipView(); tip != "" {
+			bottomParts = append(bottomParts, tip)
+		}
+		if m.view == viewMenu {
+			if proj := m.projectionView(); proj != "" {
+				bottomParts = append(bottomParts, proj)
+			}
+		}
+	}
+	bottomParts = append(bottomParts, m.footerView(), m.statusBarView())
+	bottom := lipgloss.JoinVertical(lipgloss.Left, bottomParts...)
+
+	// The bottom cluster is reserved first; the header+body get whatever rows remain
+	// and are CLIPPED if they overflow, so the pinned footer/projection/status stay
+	// on screen (status bar always the last row) even when the body is too tall.
+	availTop := m.height - lipgloss.Height(bottom)
+	if availTop < 0 {
+		availTop = 0
+	}
+	topLines := strings.Split(top, "\n")
+	if len(topLines) > availTop {
+		topLines = topLines[:availTop]
+	}
+	gap := availTop - len(topLines)
+	parts := []string{strings.Join(topLines, "\n")}
+	if gap > 0 {
+		parts = append(parts, lipgloss.NewStyle().Height(gap).Render(""))
+	}
+	parts = append(parts, bottom)
+	frame := lipgloss.JoinVertical(lipgloss.Left, parts...)
+	// Pad every row to EXACTLY the terminal width so each render fully overwrites the
+	// previous frame — otherwise switching from a wide view (dashboard) to a narrower
+	// one (rating/menu) leaves stale characters ghosting in the line tails. Padding is
+	// ANSI-aware and never wraps (long lines are truncated, short ones space-padded).
+	return padFrameToWidth(frame, m.width)
+}
+
+// padFrameToWidth makes every line of frame exactly w visible cells wide: short
+// lines are space-padded (so they overwrite any stale cells to their right on the
+// next repaint) and over-long lines are truncated (never wrapped, which would push
+// the pinned footer/status off the bottom). Width is measured ANSI-aware so the
+// gradient/color escapes don't distort it. w <= 0 (pre-size) returns frame as-is.
+func padFrameToWidth(frame string, w int) string {
+	if w <= 0 {
+		return frame
+	}
+	lines := strings.Split(frame, "\n")
+	for i, ln := range lines {
+		switch vw := ansi.StringWidth(ln); {
+		case vw > w:
+			lines[i] = ansi.Truncate(ln, w, "")
+		case vw < w:
+			lines[i] = ln + strings.Repeat(" ", w-vw)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (m Model) headerView() string {
+	parts := []string{
+		m.bannerView(),
 		subtitleStyle.Render("diagnose and optimize your AI-harness token economics"),
 		kpiStrip(m.snap, m.width),
-	)
+	}
+	// PowerShell shame line (#33): a cosmetic, good-natured nudge shown ONLY under
+	// PowerShell (POSIX shells add nothing).
+	if shame := m.shameView(); shame != "" {
+		parts = append(parts, shame)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+}
+
+// clockTickInterval is how often the status-line clock (mode 3) re-renders so the
+// HH:MM stays current; short enough to update within the minute, cheap because it
+// only runs while the context mode is active.
+const clockTickInterval = 15 * time.Second
+
+// clockTickMsg drives the status-line clock in mode 3.
+type clockTickMsg struct{}
+
+// clockTickCmd schedules the next clock re-render.
+func clockTickCmd() tea.Cmd {
+	return tea.Tick(clockTickInterval, func(time.Time) tea.Msg { return clockTickMsg{} })
+}
+
+// cycleStatusMode advances the bottom status-line mode, persists the choice as the
+// new default, and — when entering the context mode — starts its clock tick.
+func (m Model) cycleStatusMode() (tea.Model, tea.Cmd) {
+	m.statusMode = (m.statusMode + 1) % statusModeCount
+	cmds := []tea.Cmd{m.persistStatusModeCmd()}
+	if m.statusMode == statusContext {
+		cmds = append(cmds, clockTickCmd())
+	}
+	return m, tea.Batch(cmds...)
+}
+
+// persistStatusModeCmd saves the current status-line mode to the profile off the
+// render path. No-op when no persister is attached (tests / no writable profile).
+func (m Model) persistStatusModeCmd() tea.Cmd {
+	save := m.saveStatusMode
+	if save == nil {
+		return nil
+	}
+	mode := int(m.statusMode)
+	return func() tea.Msg {
+		_ = save(mode) // best-effort; a failed profile write must never disrupt the UI
+		return nil
+	}
+}
+
+// cycleBannerColorMode advances the banner color mode (static → dynamic → …,
+// wrapping) and persists the choice as the new default (#44/#45). Color-only, so no
+// relayout is needed.
+func (m Model) cycleBannerColorMode() (tea.Model, tea.Cmd) {
+	m.bannerColorMode = (m.bannerColorMode + 1) % bannerColorModeCount
+	m.animFrame = 0 // restart the animation cleanly on each entry
+	cmds := []tea.Cmd{m.persistBannerColorModeCmd()}
+	// Entering an animated mode starts the ~15fps heartbeat; a static mode leaves it
+	// stopped (the tick self-cancels — see onBannerAnimTick), so it costs nothing.
+	if m.bannerColorMode.animated() {
+		cmds = append(cmds, bannerAnimCmd())
+	}
+	return m, tea.Batch(cmds...)
+}
+
+// onBannerAnimTick advances the banner animation one frame and reschedules — but
+// ONLY while an animated mode is active, so switching to a static mode stops the
+// heartbeat on its next tick (flicker-free, zero idle cost).
+func (m Model) onBannerAnimTick() (Model, tea.Cmd) {
+	if !m.bannerColorMode.animated() {
+		return m, nil // pause: loop dies
+	}
+	m.animFrame++
+	return m, bannerAnimCmd()
+}
+
+// persistBannerColorModeCmd saves the current banner color mode to the profile off
+// the render path. No-op when no persister is attached (tests / no writable profile).
+func (m Model) persistBannerColorModeCmd() tea.Cmd {
+	save := m.saveBannerColorMode
+	if save == nil {
+		return nil
+	}
+	mode := int(m.bannerColorMode)
+	return func() tea.Msg {
+		_ = save(mode) // best-effort; a failed profile write must never disrupt the UI
+		return nil
+	}
 }
 
 // persistFontCmd returns a command that saves the current banner font to the
@@ -449,7 +746,7 @@ func (m Model) footerView() string {
 	var help string
 	switch m.view {
 	case viewMenu:
-		help = "↑/↓ move · space select · s submit (mock) · enter open · esc/b back · ? help · q quit"
+		help = "↑/↓ move · space select · p descriptions · s submit (mock) · enter open · esc/b back · ? help · q quit"
 	case viewDetail:
 		help = "↑/↓ move · enter run (mock) · esc/b back · ? help · q quit"
 	case viewAction:
@@ -459,13 +756,30 @@ func (m Model) footerView() string {
 	case viewRating:
 		help = "rating rubric drill-down · esc/b back · ? help · q quit"
 	default:
-		help = "↑/↓ scroll · enter/m recs · c compare · r rating · w watch · f font · i ï · t glyph · ? help · q quit"
+		help = "↑/↓ scroll · enter/m recs · c compare · r rating · w watch · . statusline · f font · C colors · ? help · q quit"
 	}
 	line := footerStyle.Render(help + "   ·   mode: " + mode + " · font: " + ResolveFont(m.bannerFont))
-	// The watch indicator goes at the LEFT edge (never clipped by a narrow terminal,
-	// unlike a trailing suffix), styled apart from the dim footer so it reads.
+	// Left-edge indicators (never clipped by a narrow terminal, unlike a trailing
+	// suffix): live watch, plus the active banner decorations — the ï wordmark
+	// toggle and the current prefix-glyph legend, so the user can see what's on.
+	var ind []string
+	if m.reloadReq {
+		// Brief flash while the rebuilt binary is re-exec'd (dev-mode).
+		ind = append(ind, accentStyle.Render("↻ reloading…"))
+	} else if m.dev {
+		ind = append(ind, okStyle.Render("dev ●"))
+	}
 	if m.watch {
-		return okStyle.Render("watch ● ") + line
+		ind = append(ind, okStyle.Render("watch ●"))
+	}
+	if m.dottedI {
+		ind = append(ind, accentStyle.Render("ï"))
+	}
+	if lbl := bannerPrefixLabel(m.prefixIdx); lbl != "" {
+		ind = append(ind, accentStyle.Render(lbl))
+	}
+	if len(ind) > 0 {
+		return strings.Join(ind, " ") + " " + line
 	}
 	return line
 }

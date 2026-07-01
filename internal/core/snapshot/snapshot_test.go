@@ -41,7 +41,9 @@ func sample() Snapshot {
 			Total: WindowSummary{Tokens: TokenTotals{TotalTokens: 195}, CostUSD: 1.85},
 		},
 		Savings: Savings{
-			CacheUSD: 0.9, PlanSubsidyMultiplier: 12.5, ModelSwapUSD: 0.3,
+			CacheUSD: 0.9, PlanSubsidyMultiplier: 12.5,
+			SubsidizedUSD: 7800, SubsidizedTokens: 9_750_000,
+			ModelSwapUSD:  0.3,
 			CompactionPct: 70, TotalUSD: 1.2,
 			Caveats: []string{"estimates pending usage ingestion"},
 		},
@@ -118,6 +120,9 @@ func TestSnapshotJSONShape(t *testing.T) {
 		`"schema_version"`, `"generated_at"`, `"system"`, `"harnesses"`,
 		`"windows"`, `"savings"`, `"rating"`, `"detection"`, `"catalog"`,
 		`"tokenomics_multiplier"`, `"plan_subsidy_multiplier"`, `"action_options"`,
+		`"subsidized_usd"`, `"subsidized_tokens"`,
+		`"next_best_action"`, `"rec_key"`, `"rec_name"`, `"projected_multiplier"`,
+		`"projected_monthly_usd_gain"`, `"wasted_pct"`,
 	} {
 		if !bytes.Contains(data, []byte(key)) {
 			t.Errorf("snapshot JSON missing key %s", key)

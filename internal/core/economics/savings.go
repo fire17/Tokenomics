@@ -67,6 +67,15 @@ func CompactionSavingsUSD(cfg config.Config, records []registry.UsageRecord) flo
 	if frac <= 0 {
 		return 0
 	}
+	return compactionCreationCostUSD(cfg, records) * frac
+}
+
+// compactionCreationCostUSD sums the priced cache-CREATION (context-write) cost
+// across records — the basis both compaction-savings estimators scale. It is
+// extracted (behavior-preserving) so CompactionSavingsUSD and the cap estimator
+// EstimateCompactionCapSavings share ONE creation-cost path rather than forking
+// the pricing engine.
+func compactionCreationCostUSD(cfg config.Config, records []registry.UsageRecord) float64 {
 	creationCost := 0.0
 	for _, r := range records {
 		c, err := cfg.CostUSD(r.Model, r.Timestamp, creationUsage(r), config.CostOptions{})
@@ -75,7 +84,7 @@ func CompactionSavingsUSD(cfg config.Config, records []registry.UsageRecord) flo
 		}
 		creationCost += c
 	}
-	return creationCost * frac
+	return creationCost
 }
 
 // ModelSwapSavingsUSD estimates the dollars saved by running the tokens
@@ -156,4 +165,38 @@ func PlanSubsidyMultiplier(apiListValueUSD, planCostUSD float64) float64 {
 		return 0
 	}
 	return apiListValueUSD / planCostUSD
+}
+
+// SubsidyResult is the free/subsidized value a flat subscription plan delivers
+// over a window: USD is the API list-price value of the plan-covered usage that
+// the flat fee did NOT pay for, and Tokens is the plan-covered token count that
+// free value corresponds to.
+type SubsidyResult struct {
+	USD    float64 `json:"usd"`
+	Tokens int64   `json:"tokens"`
+}
+
+// PlanSubsidy computes how much of a flat-plan user's usage is effectively FREE
+// (#27). On a subscription plan (e.g. Claude Max) the plan-covered usage would
+// cost apiListValueUSD at API list prices, but the user pays only the flat
+// planCostUSD; the value above the fee is subsidized:
+//
+//	USD    = max(0, apiListValueUSD − planCostUSD)
+//	Tokens = round(coveredTokens × USD / apiListValueUSD)
+//
+// The token figure mirrors the dollar formula: it is the share of the covered
+// tokens whose list value the flat fee did NOT cover (the "free" tokens). Both
+// are floored at 0 — when the flat fee already exceeds the usage's list value
+// (or nothing is priced) there is no subsidy yet, never a negative one. It is
+// computed from real inputs, never a hardcoded figure (VAL-CLAIMS-001).
+func PlanSubsidy(apiListValueUSD, planCostUSD float64, coveredTokens int64) SubsidyResult {
+	freeUSD := apiListValueUSD - planCostUSD
+	if freeUSD <= 0 || apiListValueUSD <= 0 {
+		return SubsidyResult{}
+	}
+	frac := freeUSD / apiListValueUSD
+	return SubsidyResult{
+		USD:    freeUSD,
+		Tokens: int64(math.Round(float64(coveredTokens) * frac)),
+	}
 }

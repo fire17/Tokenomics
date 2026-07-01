@@ -85,11 +85,39 @@ type RunOptions struct {
 	Watch         bool
 	WatchInterval time.Duration
 	Reload        func() (snapshot.Snapshot, error)
+	// Dev starts dev-mode auto-reload on (--dev); ctrl+r toggles it at runtime.
+	// ResumeView (+ ResumeMenuIdx) reopen the previous screen after a dev re-exec so
+	// the reloaded process lands where the user was (see RunResult).
+	Dev           bool
+	ResumeView    string
+	ResumeMenuIdx int
+	// Reloaded marks this process as a dev-mode re-exec (the re-exec argv carries
+	// --reloaded); it raises the ~20s reload banner (version + build id + what
+	// changed) at startup. Independent of Dev (dev-mode may be off after a manual run).
+	Reloaded bool
+	// StatusMode is the initial bottom-status-line mode (from the profile); the '.'
+	// key cycles it and SaveStatusMode persists the new default back to the profile.
+	StatusMode     int
+	SaveStatusMode func(int) error
+	// BannerColorMode is the initial banner color mode (from the profile); the 'C' key
+	// cycles it and SaveBannerColorMode persists the new default (#44/#45).
+	BannerColorMode     int
+	SaveBannerColorMode func(int) error
+}
+
+// RunResult reports what the interactive session wants next. When Reload is true
+// the caller should re-exec the (rebuilt) binary, passing ResumeView so the fresh
+// process reopens the same screen (dev-mode auto-reload, #37).
+type RunResult struct {
+	Reload        bool
+	ResumeView    string
+	ResumeMenuIdx int
 }
 
 // Run drives the interactive bubbletea dashboard to completion using one shared
-// Model. Fullscreen selects alt-screen; inline scrolls without it.
-func Run(s snapshot.Snapshot, opts RunOptions) error {
+// Model. Fullscreen selects alt-screen; inline scrolls without it. It returns a
+// RunResult describing whether a dev-mode reload (re-exec) was requested.
+func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	m := NewModel(s, opts.Fullscreen)
 	if opts.Font != "" {
 		m.bannerFont = ResolveFont(opts.Font)
@@ -98,6 +126,34 @@ func Run(s snapshot.Snapshot, opts RunOptions) error {
 	m.watch = opts.Watch
 	m.watchInterval = opts.WatchInterval
 	m.reload = opts.Reload
+	// Seed the rotating tip once per session (stable across frames, rotates across
+	// launches).
+	m.tipIdx = int(time.Now().UnixNano())
+	// Bottom status-line mode + its persister, seeded from the profile.
+	if opts.StatusMode >= 0 && opts.StatusMode < int(statusModeCount) {
+		m.statusMode = statusMode(opts.StatusMode)
+	}
+	m.saveStatusMode = opts.SaveStatusMode
+	// Banner color mode + its persister, seeded from the profile (normalized).
+	if opts.BannerColorMode >= 0 && opts.BannerColorMode < int(bannerColorModeCount) {
+		m.bannerColorMode = bannerColorMode(opts.BannerColorMode)
+	}
+	m.saveBannerColorMode = opts.SaveBannerColorMode
+	if opts.Dev {
+		m.dev = true
+		m.devStamp = exeStamp()
+	}
+	m.showReloadBanner = opts.Reloaded
+	// PowerShell shame line (#33): detect the shell once at startup and seed the
+	// rotating teasing line/color. POSIX shells leave shamePowerShell false (no line).
+	m.shamePowerShell = detectPowerShell()
+	m.shameSeed = time.Now().UnixNano()
+	if opts.ResumeView != "" {
+		m.view = viewFromKey(opts.ResumeView)
+		if m.view == viewMenu && opts.ResumeMenuIdx > 0 {
+			m.menuIdx = opts.ResumeMenuIdx
+		}
+	}
 	var progOpts []tea.ProgramOption
 	if opts.Input != nil {
 		progOpts = append(progOpts, tea.WithInput(opts.Input))
@@ -105,6 +161,14 @@ func Run(s snapshot.Snapshot, opts RunOptions) error {
 	if opts.Output != nil {
 		progOpts = append(progOpts, tea.WithOutput(opts.Output))
 	}
-	_, err := tea.NewProgram(m, progOpts...).Run()
-	return err
+	fm, err := tea.NewProgram(m, progOpts...).Run()
+	if err != nil {
+		return RunResult{}, err
+	}
+	final, _ := fm.(Model)
+	return RunResult{
+		Reload:        final.reloadReq,
+		ResumeView:    viewKey(final.view),
+		ResumeMenuIdx: final.menuIdx,
+	}, nil
 }

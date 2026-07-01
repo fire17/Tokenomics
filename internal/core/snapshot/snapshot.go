@@ -34,6 +34,40 @@ type Snapshot struct {
 	DailyDrivers  DailyDrivers   `json:"daily_drivers"`
 	DailySeries   []DailyPoint   `json:"daily_series,omitempty"`
 	Catalog       []CatalogEntry `json:"catalog"`
+	// NextBestAction and WastedPct are the two DERIVED bottom-line economics
+	// metrics the frontend's 3-mode bottom line renders. They are computed in
+	// engine.Assemble from the catalog + measured spend (never hardcoded), so a
+	// frontend only reads them. Both degrade to their honest zero state (empty
+	// action / 0% wasted) when there is no usage or nothing left to activate.
+	NextBestAction NextBestAction `json:"next_best_action"`
+	WastedPct      float64        `json:"wasted_pct"`
+}
+
+// NextBestAction is the single NOT-yet-active recommendation that, if activated
+// on top of the currently-active set, is projected to yield the largest monthly
+// dollar gain — the one lever the bottom line should nudge the user toward next.
+//
+// It is derived (VAL-ECON-002 seam): every catalog recommendation is scored as
+// "activate this on top of what is already active" through the compounding
+// tokenomics multiplier, and the winner is the candidate with the highest
+// resulting multiplier (monthly-$ gain is monotonic in that multiplier for a
+// fixed baseline). All fields are zero-valued ("" / 0) when there is no usage
+// yet or every recommendation is already active — an honest "nothing to suggest"
+// state, never a fabricated action.
+type NextBestAction struct {
+	// RecKey/RecName are the winning recommendation's catalog ID and title.
+	RecKey  string `json:"rec_key"`
+	RecName string `json:"rec_name"`
+	// ProjectedMultiplier is the compounding tokenomics multiplier of the current
+	// active set WITH this recommendation activated (baseline ×1). It is ≥ the
+	// current multiplier.
+	ProjectedMultiplier float64 `json:"projected_multiplier"`
+	// ProjectedMonthlyUSDGain is the projected reduction in monthly spend from
+	// activating this recommendation: monthly_list_price_spend × (1 −
+	// current_multiplier ÷ projected_multiplier). It is 0 when there is no
+	// measured monthly spend (the multiplier still rises, but the gain cannot be
+	// priced) and is bounded by the monthly spend.
+	ProjectedMonthlyUSDGain float64 `json:"projected_monthly_usd_gain"`
 }
 
 // DailyPoint is one calendar day of the trailing daily usage series: the day
@@ -129,9 +163,19 @@ type UsageWindows struct {
 type Savings struct {
 	CacheUSD              float64 `json:"cache_usd"`
 	PlanSubsidyMultiplier float64 `json:"plan_subsidy_multiplier"`
-	ModelSwapUSD          float64 `json:"model_swap_usd"`
-	CompactionUSD         float64 `json:"compaction_usd"`
-	CompactionPct         float64 `json:"compaction_pct"`
+	// SubsidizedUSD / SubsidizedTokens quantify the flat-plan subsidy (#27): on a
+	// subscription plan (e.g. Claude Max) the plan-covered usage would cost real $
+	// at API list prices, but is covered by the flat fee — so the value above the
+	// fee is effectively FREE. SubsidizedUSD = max(0, api_list_value_of_plan_covered_usage
+	// − prorated_plan_fee); SubsidizedTokens is the plan-covered token count scaled
+	// by that free-value share. Both are computed LIVE from real usage (never a
+	// hardcoded figure) and are 0 when no subsidized plan is detected or the usage
+	// value is still below the flat fee (VAL-CLAIMS-001).
+	SubsidizedUSD    float64 `json:"subsidized_usd"`
+	SubsidizedTokens int64   `json:"subsidized_tokens"`
+	ModelSwapUSD     float64 `json:"model_swap_usd"`
+	CompactionUSD    float64 `json:"compaction_usd"`
+	CompactionPct    float64 `json:"compaction_pct"`
 	// TokensSaved is the measured count of tokens served from cache (i.e. not
 	// reprocessed at full input price), and TokensSavedPct expresses it as a
 	// share of all processed tokens. These give the display layer the raw-number

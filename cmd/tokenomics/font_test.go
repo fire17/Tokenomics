@@ -24,8 +24,8 @@ func runPlain(t *testing.T, args ...string) string {
 }
 
 // FEATURE B: --font selects the banner font on the real binary. roman renders the
-// roman lettering (distinctive 'o' runs); the default (no flag) renders alligator2
-// (':' runs).
+// roman lettering (distinctive 'o' runs) — and is now the DEFAULT (no flag, #44);
+// --font alligator2 selects the distinct ':' lettering.
 func TestFontFlag_RendersChosenBanner(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping binary exec test in -short mode")
@@ -36,8 +36,13 @@ func TestFontFlag_RendersChosenBanner(t *testing.T) {
 	}
 
 	def := runPlain(t)
-	if !strings.Contains(def, ":::::::::::") {
-		t.Errorf("default banner should be alligator2:\n%s", firstLines(def, 8))
+	if !strings.Contains(def, "ooooooooooooo") {
+		t.Errorf("default banner should now be roman (#44):\n%s", firstLines(def, 8))
+	}
+
+	allig := runPlain(t, "--font", "alligator2")
+	if !strings.Contains(allig, ":::::::::::") {
+		t.Errorf("--font alligator2 should render the alligator2 banner:\n%s", firstLines(allig, 8))
 	}
 }
 
@@ -48,8 +53,8 @@ func TestFontFlag_UnknownFallsBack(t *testing.T) {
 		t.Skip("skipping binary exec test in -short mode")
 	}
 	out := runPlain(t, "--font", "totally-not-a-real-font")
-	if !strings.Contains(out, ":::::::::::") {
-		t.Errorf("unknown font should fall back to the default banner:\n%s", firstLines(out, 8))
+	if !strings.Contains(out, "ooooooooooooo") {
+		t.Errorf("unknown font should fall back to the default (roman) banner:\n%s", firstLines(out, 8))
 	}
 }
 

@@ -27,8 +27,8 @@ func TestFont_AvailabilityAndFallback(t *testing.T) {
 			t.Errorf("ResolveFont(%q) = %q, want safe fallback %q", bad, got, DefaultBannerFont)
 		}
 	}
-	if DefaultBannerFont != "alligator2" {
-		t.Errorf("DefaultBannerFont = %q, want alligator2 (the user's default favorite)", DefaultBannerFont)
+	if DefaultBannerFont != "roman" {
+		t.Errorf("DefaultBannerFont = %q, want roman (#44 default)", DefaultBannerFont)
 	}
 }
 
@@ -70,8 +70,8 @@ func TestFont_BannerRendersChosenFont(t *testing.T) {
 	if !strings.Contains(allig, ":::::::::::") {
 		t.Errorf("alligator2 banner missing its distinctive lettering:\n%s", allig)
 	}
-	// An unknown font falls back to the default (alligator2) rather than crashing.
-	if plain(BannerWithFont("no-such-font")) != allig {
+	// An unknown font falls back to the default (roman) rather than crashing.
+	if plain(BannerWithFont("no-such-font")) != roman {
 		t.Error("unknown font should render the default banner, not panic or blank")
 	}
 }
@@ -89,20 +89,21 @@ func TestFont_KeyTogglesAndPersists(t *testing.T) {
 
 	next, cmd := m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
 	m = next.(Model)
-	if m.bannerFont != "roman" { // nextFont("alligator2") == "roman"
-		t.Errorf("after 'f' font = %q, want roman", m.bannerFont)
+	if m.bannerFont != "alligator2" { // nextFont("roman") == "alligator2"
+		t.Errorf("after 'f' font = %q, want alligator2", m.bannerFont)
 	}
-	// The header now renders the roman banner live.
-	if !strings.Contains(plain(m.headerView()), "ooooooooooooo") {
-		t.Error("header did not re-render in the newly selected roman font")
+	// The header now renders the alligator2 banner live (its distinctive ':' runs).
+	if !strings.Contains(plain(m.headerView()), ":::::::::::") {
+		t.Error("header did not re-render in the newly selected alligator2 font")
 	}
-	// Running the returned command persists the choice.
+	// Running the returned command persists the choice. 'f' batches the persist
+	// with a one-shot screen clear (banner height may change), so unwrap the batch.
 	if cmd == nil {
 		t.Fatal("'f' should return a persist command")
 	}
-	cmd()
-	if saved != "roman" {
-		t.Errorf("saveFont got %q, want roman", saved)
+	runCmd(cmd)
+	if saved != "alligator2" {
+		t.Errorf("saveFont got %q, want alligator2", saved)
 	}
 
 	// Cycling a full lap returns to the default font.

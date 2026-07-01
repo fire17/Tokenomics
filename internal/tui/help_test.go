@@ -101,6 +101,20 @@ func TestVimMotions_DashboardScroll(t *testing.T) {
 // Model value so pointer-receiver methods (e.g. viewport.YOffset) can be called.
 func mustModel(tm tea.Model, _ tea.Cmd) Model { return tm.(Model) }
 
+// runCmd executes a command and, if it yields a tea.BatchMsg (e.g. persist + a
+// one-shot ClearScreen), runs each batched sub-command too — so tests can drive a
+// batched command as the runtime would.
+func runCmd(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	if batch, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range batch {
+			runCmd(c)
+		}
+	}
+}
+
 // VAL-HELP-001 (vim motions): j/k move the menu selection.
 func TestVimMotions_MenuSelection(t *testing.T) {
 	m := NewModel(fixtureSnapshot(), true)

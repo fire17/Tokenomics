@@ -120,11 +120,15 @@ func TestMenu_DeselectHidesProjection(t *testing.T) {
 func TestMenu_ActiveRecsDontInflateProjection(t *testing.T) {
 	s := menuFixtureSnapshot()
 
-	// Select ONLY plan-arbitrage (idx 0, already active) → nothing to add.
+	// Select ONLY plan-arbitrage (idx 0, already active) → nothing to ADD, but the
+	// panel still appears with the "already active" note (feedback for every press),
+	// and it must NOT project a compounding gain.
 	m := ckey(NewModel(s, true), "m")
 	m = ckey(m, "space") // idx 0 plan-arbitrage (present)
-	if got := m.projectionView(); got != "" {
-		t.Errorf("selecting an active rec must not create a projection, got:\n%s", plain(got))
+	note := plain(m.projectionView())
+	mustContain(t, note, "already active", "selecting an active rec shows the already-active note")
+	if strings.Contains(note, "→ ×") || strings.Contains(note, "potential vs current") {
+		t.Errorf("active-only selection must not project a compounding gain, got:\n%s", note)
 	}
 
 	// Now also select model-auto-select (idx 13, not active). Only it is added.
@@ -139,6 +143,24 @@ func TestMenu_ActiveRecsDontInflateProjection(t *testing.T) {
 	}
 	// Added factor is only ×2.0 (plan-arbitrage's ×40 is not a NEW factor).
 	mustContain(t, flat, "= ×2.0", "added compounded result is only the not-active rec")
+}
+
+// TestMenu_ActiveSelectionShowsNote: space-selecting an already-active rec still
+// shows the Projection panel — the full-width "already active" note explaining the
+// rec is already in the current ×N baseline — so every space-press gives feedback.
+func TestMenu_ActiveSelectionShowsNote(t *testing.T) {
+	m := ckey(NewModel(menuFixtureSnapshot(), true), "m")
+	m.width = 120
+	m = ckey(m, "space") // idx 0 plan-arbitrage (already active)
+
+	note := plain(m.projectionView())
+	for _, want := range []string{"already active", "Plan arbitrage", "baseline"} {
+		mustContain(t, note, want, "already-active projection note")
+	}
+	// It renders as a bordered panel (the shared projection box style).
+	if !strings.ContainsAny(note, "╭╰─") {
+		t.Errorf("active-active note should render as a bordered panel, got:\n%s", note)
+	}
 }
 
 // TestMenu_SubmitIsMock: the submit keybind is a placeholder this phase — it shows

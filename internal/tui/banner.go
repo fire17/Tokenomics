@@ -9,14 +9,14 @@ import (
 )
 
 // DefaultBannerFont is the banner FIGlet font used when none is chosen (and the
-// safe fallback for an unknown/removed font). "alligator2" is the user's default
-// favorite.
-const DefaultBannerFont = "alligator2"
+// safe fallback for an unknown/removed font). "roman" is the default (#44) — the
+// serif wordmark the curated 't' prefix glyphs are drawn to match.
+const DefaultBannerFont = "roman"
 
 // CuratedFonts is the curated cycle the live 'f' toggle walks — the user's
 // favorites plus a couple of compact fallbacks. Every entry is a bundled
 // go-figure font, so cycling can never land on an invalid one.
-var CuratedFonts = []string{"alligator2", "roman", "slant", "standard", "small"}
+var CuratedFonts = []string{"roman", "alligator2", "slant", "standard", "small"}
 
 // FontAvailable reports whether name is a bundled go-figure font. It asks the
 // embedded asset table (never touching disk) and treats any lookup error as
@@ -90,16 +90,25 @@ func figletLines(text, font string) []string {
 	return strings.Split(s, "\n")
 }
 
-// diaeresisMark is the dot placed (twice) above the "i" to render the ï best-effort
-// in the big FIGlet lettering.
-const diaeresisMark = '·' // ·
+// diaeresisMark is a fallback dot used only when a glyph has no detectable ink
+// (defensive). The real diaeresis is drawn with the FONT'S OWN densest stroke
+// glyph so it matches the wordmark's weight (see overlayDiaeresis).
+const diaeresisMark = '█'
 
-// overlayDiaeresis returns the "i" block with a diaeresis (two dots) added on a new
-// top row, centered over the glyph — turning a plain FIGlet "i" into a dotted "ï"
-// without ever passing a non-ASCII rune to go-figure. The added row keeps the
-// block one line taller; callers pad the neighbouring blocks to match.
+// overlayDiaeresis returns the "i" block with a diaeresis added ON TOP, drawn at
+// the FONT'S scale and weight so "Tokenomïcs" reads as one cohesive FIGlet wordmark
+// with a native ï — not two tiny tacked-on dots. It (1) locates the i's stem by
+// column ink-frequency (robust across fonts, ignoring serif rows), (2) draws the
+// two dots with the glyph's OWN densest stroke rune so they share the wordmark's
+// ink, sized proportionally to the stem, and (3) uses two dot rows on tall fonts
+// so the diaeresis carries the font's weight. It never passes a non-ASCII rune to
+// go-figure. The added rows keep the block taller; callers pad the neighbouring
+// blocks to match.
 func overlayDiaeresis(lines []string) []string {
-	width, minC, maxC := 0, 1<<30, -1
+	h := len(lines)
+	width := 0
+	freq := make(map[int]int)
+	ink := map[rune]int{}
 	for _, ln := range lines {
 		r := []rune(ln)
 		if len(r) > width {
@@ -107,50 +116,102 @@ func overlayDiaeresis(lines []string) []string {
 		}
 		for i, c := range r {
 			if c != ' ' {
-				if i < minC {
-					minC = i
-				}
-				if i > maxC {
-					maxC = i
-				}
+				freq[i]++
+				ink[c]++
 			}
 		}
 	}
-	if maxC < 0 { // an all-blank block (defensive) — center on the whole width
-		minC, maxC = 0, width-1
+	if h == 0 || width < 1 {
+		return lines
 	}
-	if width < 1 {
-		width = 1
-	}
-	center := (minC + maxC) / 2
-	dot := make([]rune, width)
-	for i := range dot {
-		dot[i] = ' '
-	}
-	place := func(col int) {
-		if col >= 0 && col < width {
-			dot[col] = diaeresisMark
+	// Stem = the columns inked in the most rows (persist through the glyph),
+	// ignoring the wide serif rows that only appear once or twice.
+	maxFreq := 0
+	for _, f := range freq {
+		if f > maxFreq {
+			maxFreq = f
 		}
 	}
-	place(center - 1)
-	place(center + 1)
-	return append([]string{string(dot)}, lines...)
+	minS, maxS := -1, -1
+	for c := 0; c < width; c++ {
+		if maxFreq > 0 && freq[c] >= maxFreq {
+			if minS < 0 {
+				minS = c
+			}
+			maxS = c
+		}
+	}
+	if minS < 0 {
+		minS, maxS = 0, width-1
+	}
+	center := (minS + maxS) / 2
+	stemW := maxS - minS + 1
+
+	// Draw with the glyph's own densest stroke rune → same ink/weight as the font.
+	mark := diaeresisMark
+	best := 0
+	for r, cnt := range ink {
+		if cnt > best {
+			best, mark = cnt, r
+		}
+	}
+
+	// Dot geometry scaled to the stem: two dots straddling the centre with a gap.
+	dotW := stemW / 3
+	if dotW < 1 {
+		dotW = 1
+	}
+	if dotW > 3 {
+		dotW = 3
+	}
+	gap := dotW
+	span := 2*dotW + gap
+	start := center - span/2
+	rows := 1
+	if h >= 6 { // tall fonts carry a two-row diaeresis at the wordmark's weight
+		rows = 2
+	}
+	mkRow := func() string {
+		row := make([]rune, width)
+		for i := range row {
+			row[i] = ' '
+		}
+		fill := func(s int) {
+			for c := s; c < s+dotW; c++ {
+				if c >= 0 && c < width {
+					row[c] = mark
+				}
+			}
+		}
+		fill(start)            // left dot
+		fill(start + dotW + gap) // right dot
+		return string(row)
+	}
+	out := make([]string, 0, h+rows)
+	for i := 0; i < rows; i++ {
+		out = append(out, mkRow())
+	}
+	return append(out, lines...)
 }
 
 // bannerDottedTextFont composes the "Tokenomïcs" wordmark best-effort: it renders
-// the ASCII pieces "Tokenom", "i", and "cs" through go-figure, overlays a diaeresis
-// on the "i" block, pads the neighbours to the same height, and joins them
-// horizontally. It never feeds a non-ASCII rune to go-figure, so it can never
-// crash — the whole point being to let the user SEE the ï in the banner.
+// the ASCII pieces "Tokenom", "i", and "cs" through go-figure, overlays a native
+// diaeresis on the "i" block (at the font's scale), pads the neighbours to the
+// same height, and joins them horizontally. It never feeds a non-ASCII rune to
+// go-figure, so it can never crash — the whole point being to let the user SEE the
+// ï in the banner as part of the font.
 func bannerDottedTextFont(font string) string {
 	font = ResolveFont(font)
 	left := figletLines("Tokenom", font)
-	mid := overlayDiaeresis(figletLines("i", font))
+	iLines := figletLines("i", font)
+	mid := overlayDiaeresis(iLines)
 	right := figletLines("cs", font)
-	// The diaeresis added a top row to mid; give left/right a matching blank top
-	// row so JoinHorizontal(Top) keeps the letter rows aligned.
-	left = append([]string{""}, left...)
-	right = append([]string{""}, right...)
+	// The diaeresis added one or two rows on top of "i"; give the neighbours the
+	// same number of blank top rows so JoinHorizontal(Top) keeps the letters aligned.
+	for pad := len(mid) - len(iLines); pad > 0; pad-- {
+		left = append([]string{""}, left...)
+		right = append([]string{""}, right...)
+	}
 	return lipgloss.JoinHorizontal(lipgloss.Top,
 		strings.Join(left, "\n"), strings.Join(mid, "\n"), strings.Join(right, "\n"))
 }
@@ -162,34 +223,6 @@ func BannerWithFontDotted(font string) string {
 	return gradientText(bannerDottedTextFont(font), gradFrom, gradTo)
 }
 
-// bannerPrefixes is the cycle the 't' key walks for a decorative glyph placed to
-// the LEFT of the banner. The first entry is "none". These are raw unicode glyphs
-// rendered as an accent beside the FIGlet art — they are NEVER fed to go-figure
-// (which is ASCII-only and log.Fatals on non-ASCII); withBannerPrefix composes
-// them as a side accent instead, so they can never crash the banner.
-var bannerPrefixes = []string{"", "◬", "▲", "▴", "△", "⛬", "⸫", "⁘", "✜", "❖", "◆", "⬢", "✦", "❂", "⧫", "⚡", "◉", "⌬"}
-
-// bannerPrefixGlyph returns the prefix glyph at cycle index i (wrapping), or "" for
-// the "none" state.
-func bannerPrefixGlyph(i int) string {
-	if len(bannerPrefixes) == 0 {
-		return ""
-	}
-	return bannerPrefixes[((i % len(bannerPrefixes)) + len(bannerPrefixes)) % len(bannerPrefixes)]
-}
-
-// bannerPrefixStyle colors the decorative prefix glyph in the banner's gradient
-// family (its leading teal), so the accent reads as part of the wordmark.
-var bannerPrefixStyle = lipgloss.NewStyle().Bold(true).Foreground(gradFrom)
-
-// withBannerPrefix places glyph as a decorative accent to the LEFT of an
-// already-rendered (multi-line, gradient-colored) banner, vertically centered
-// against it. An empty glyph returns the banner unchanged. The glyph is rendered
-// raw (never through go-figure), so any unicode symbol is safe.
-func withBannerPrefix(banner, glyph string) string {
-	if glyph == "" {
-		return banner
-	}
-	mark := bannerPrefixStyle.Render(glyph) + " "
-	return lipgloss.JoinHorizontal(lipgloss.Center, mark, banner)
-}
+// The decorative 't' prefix glyphs are rendered as BIG multi-line block art at the
+// banner's height and stitched under a single gradient with the wordmark — see
+// banner_art.go (bannerPrefixArts / bannerComposePlain / BannerFull).

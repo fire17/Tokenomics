@@ -79,6 +79,18 @@ type Profile struct {
 	// or the live 'f'-key toggle). Empty means "use the tool default"; the frontend
 	// validates it and falls back safely for an unknown value.
 	BannerFont string `json:"banner_font,omitempty"`
+
+	// StatusMode is the chosen bottom-status-line mode (0 next-best-action,
+	// 1 live-value, 2 context), persisted from the live cycle key so the user's
+	// favorite becomes the default across launches. Out-of-range values are
+	// normalized by the frontend.
+	StatusMode int `json:"status_mode,omitempty"`
+
+	// BannerColorMode is the chosen banner color mode (0 static cyan→purple [default],
+	// 1 dynamic score-band, 2+ animated), persisted from the live color-cycle key so
+	// the user's favorite becomes the default across launches. Out-of-range values are
+	// normalized by the frontend.
+	BannerColorMode int `json:"banner_color_mode,omitempty"`
 }
 
 // Path returns the profile's absolute path inside the tool config dir

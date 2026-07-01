@@ -95,6 +95,43 @@ func TestAssemble_PlanMultiplierRespondsToUsage(t *testing.T) {
 	}
 }
 
+// #27 (VAL-CLAIMS-001): a real assembly on a subsidized Max-20x plan populates
+// the free/subsidized-value fields live, matching the hand-computed oracle, and
+// honestly floors the subsidy at 0 while a small window has not yet exceeded the
+// flat monthly fee.
+func TestAssemble_PopulatesSubsidy(t *testing.T) {
+	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	assemble := func(scale int64) (float64, int64) {
+		snap, err := Assemble(context.Background(), Options{
+			Now:           now,
+			Provider:      stubUsageProvider{recs: claudeUsage(now, scale)},
+			DetectSources: max20xSources(),
+		})
+		if err != nil {
+			t.Fatalf("Assemble: %v", err)
+		}
+		return snap.Savings.SubsidizedUSD, snap.Savings.SubsidizedTokens
+	}
+
+	// scale 10 → list value = 315.0 (Opus profile ×10), flat fee = $200/mo prorated
+	// to 200. freeUSD = 315 − 200 = 115.0. coveredTokens = 27,000,000;
+	// frac = 115/315 → tokens = round(27,000,000 × 115/315) = 9,857,143.
+	usd, tokens := assemble(10)
+	if !approxEng(usd, 115.0) {
+		t.Errorf("subsidized USD = %v, want 115.0 (list 315 − fee 200)", usd)
+	}
+	if tokens != 9_857_143 {
+		t.Errorf("subsidized tokens = %d, want 9857143", tokens)
+	}
+
+	// scale 1 → list value 31.5 < the $200 flat fee: no subsidy yet, floored at 0
+	// (never negative) on the real assembled snapshot.
+	usd1, tokens1 := assemble(1)
+	if usd1 != 0 || tokens1 != 0 {
+		t.Errorf("small-window subsidy = %v USD / %d tokens, want 0/0 (below flat fee)", usd1, tokens1)
+	}
+}
+
 func approxEng(a, b float64) bool {
 	d := a - b
 	if d < 0 {

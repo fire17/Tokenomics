@@ -174,6 +174,38 @@ func TestPlanSubsidyMultiplier_RespondsToInputs(t *testing.T) {
 	}
 }
 
+// #27 (VAL-CLAIMS-001): the flat-plan subsidy equals its hand-computed oracle —
+// the list value above the flat fee is FREE (USD), and the free-token count is
+// the covered tokens scaled by that free-value share; both floored at 0.
+func TestPlanSubsidy_Golden(t *testing.T) {
+	// list value 8000, flat fee 200, 10,000,000 covered tokens.
+	// freeUSD = 8000 − 200 = 7800; frac = 7800/8000 = 0.975 → tokens = 9,750,000.
+	got := PlanSubsidy(8000, 200, 10_000_000)
+	if !approx(got.USD, 7800) {
+		t.Errorf("subsidized USD = %v, want 7800", got.USD)
+	}
+	if got.Tokens != 9_750_000 {
+		t.Errorf("subsidized tokens = %d, want 9750000", got.Tokens)
+	}
+
+	// Floored at 0 when the flat fee already exceeds the usage's list value:
+	// a single small window has not yet "paid off" the monthly plan.
+	if z := PlanSubsidy(50, 200, 1_000_000); z.USD != 0 || z.Tokens != 0 {
+		t.Errorf("subsidy below fee = %+v, want zero (never negative)", z)
+	}
+	// Zero (not NaN/panic) when nothing is priced — guards the divide.
+	if z := PlanSubsidy(0, 200, 1_000_000); z.USD != 0 || z.Tokens != 0 {
+		t.Errorf("subsidy with no list value = %+v, want zero", z)
+	}
+
+	// Responds to inputs (not hardcoded): more usage value → more subsidy.
+	small := PlanSubsidy(400, 200, 1_000_000)
+	big := PlanSubsidy(4000, 200, 10_000_000)
+	if !(big.USD > small.USD && big.Tokens > small.Tokens) {
+		t.Errorf("subsidy must grow with usage: small=%+v big=%+v", small, big)
+	}
+}
+
 // RatingInputsFromUsage derives sane inputs from real records: a single priced
 // model is perfectly right-sized (ratio 1) and batch is honestly 0.
 func TestRatingInputsFromUsage(t *testing.T) {

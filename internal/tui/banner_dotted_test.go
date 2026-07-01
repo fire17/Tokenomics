@@ -3,87 +3,78 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	"charm.land/lipgloss/v2"
 )
 
-// VAL-BANNER-TEXT-001: the dotted banner variant renders best-effort (no crash),
-// carries the diaeresis dots the plain banner lacks, and keeps the ASCII wordmark
-// intact — go-figure is never handed the non-ASCII ï.
-func TestBannerDotted_RendersDiaeresis(t *testing.T) {
+// VAL-BANNER-TEXT-001: the dotted "Tokenomïcs" variant renders best-effort (no
+// crash), adds a native diaeresis at the FONT'S scale — the wordmark grows taller
+// by the diaeresis rows and differs from the plain wordmark — and never feeds the
+// non-ASCII ï to go-figure.
+func TestBannerDotted_NativeDiaeresis(t *testing.T) {
 	for _, font := range CuratedFonts {
-		plainB := plain(BannerWithFont(font))
-		dottedB := plain(BannerWithFontDotted(font))
+		plainB := BannerWithFont(font)
+		dottedB := BannerWithFontDotted(font)
 
-		if dottedB == plainB {
+		if plain(dottedB) == plain(plainB) {
 			t.Errorf("font %q: dotted banner should differ from the plain banner", font)
 		}
-		if !strings.ContainsRune(dottedB, diaeresisMark) {
-			t.Errorf("font %q: dotted banner should contain the diaeresis mark %q, got:\n%s", font, string(diaeresisMark), dottedB)
-		}
-		// The plain banner must NOT carry the mark (so the toggle is a real change).
-		if strings.ContainsRune(plainB, diaeresisMark) {
-			t.Errorf("font %q: plain banner unexpectedly contains the diaeresis mark", font)
+		// The diaeresis is drawn as extra top row(s) at the font's height, so the
+		// dotted wordmark is taller than the plain one.
+		if lipgloss.Height(dottedB) <= lipgloss.Height(plainB) {
+			t.Errorf("font %q: dotted wordmark should be taller (diaeresis rows): plain=%d dotted=%d",
+				font, lipgloss.Height(plainB), lipgloss.Height(dottedB))
 		}
 	}
-	// Eyeball the default font's dotted banner in verbose runs.
 	t.Logf("dotted banner (alligator2):\n%s", plain(BannerWithFontDotted(DefaultBannerFont)))
+	t.Logf("dotted banner (standard):\n%s", plain(BannerWithFontDotted("standard")))
 }
 
-// VAL-BANNER-TEXT-001: the 'i' key toggles the banner wordmark on any screen (a
-// global toggle) and re-lays-out; a second press returns to the plain wordmark.
-// It must NOT disturb the 'f' font cycle.
+// VAL-BANNER-TEXT-001: the 'i' key toggles the wordmark on any screen (global,
+// before per-view dispatch), re-lays-out, shows the "ï" footer indicator, and does
+// not disturb the font. A second press returns to plain.
 func TestBannerDotted_ToggleKey(t *testing.T) {
 	m := NewModel(fixtureSnapshot(), true)
 	m.width, m.height = 140, 45
 	m.relayout()
 
-	// Count the diaeresis marks in the whole header: the KPI strip already uses the
-	// same mid-dot as a separator, so the toggle is proven by the banner ADDING
-	// marks, not by their bare presence.
 	before := plain(m.headerView())
-	beforeN := strings.Count(before, string(diaeresisMark))
-
 	on := mustModel(m.Update(key('i')))
 	if !on.dottedI {
 		t.Fatal("'i' should toggle the dotted wordmark on")
 	}
-	after := plain(on.headerView())
-	if after == before {
+	if plain(on.headerView()) == before {
 		t.Error("'i' should change the rendered banner")
 	}
-	if afterN := strings.Count(after, string(diaeresisMark)); afterN <= beforeN {
-		t.Errorf("dotted banner should ADD diaeresis marks: before=%d after=%d", beforeN, afterN)
+	if !strings.Contains(plain(on.footerView()), "ï") {
+		t.Errorf("footer should show the ï indicator when dotted, got:\n%s", plain(on.footerView()))
 	}
-
-	// The font is unchanged by the 'i' toggle (no collision with 'f').
 	if on.bannerFont != m.bannerFont {
 		t.Errorf("'i' must not change the banner font: %q → %q", m.bannerFont, on.bannerFont)
 	}
 
-	// A second press returns to the plain wordmark (mark count back to baseline).
 	off := mustModel(on.Update(key('i')))
 	if off.dottedI {
 		t.Error("second 'i' should toggle back to the plain wordmark")
 	}
-	if got := strings.Count(plain(off.headerView()), string(diaeresisMark)); got != beforeN {
-		t.Errorf("plain wordmark mark count = %d, want baseline %d", got, beforeN)
+	if strings.Contains(plain(off.footerView()), "ï") {
+		t.Error("plain wordmark should drop the ï indicator")
 	}
 }
 
-// VAL-BANNER-TEXT-001: the toggle works from any view (it is global) and an
-// unknown font degrades safely (never crashes) in the dotted path too.
+// VAL-BANNER-TEXT-001: the toggle works from a non-dashboard view and an unknown
+// font degrades safely (never crashes) in the dotted path.
 func TestBannerDotted_GlobalAndSafe(t *testing.T) {
 	m := NewModel(fixtureSnapshot(), true)
 	m.width, m.height = 140, 45
-	m.bannerFont = "no-such-font" // ResolveFont falls back to the default
+	m.bannerFont = "no-such-font"
 	m.view = viewMenu
 
-	baseN := strings.Count(plain(m.headerView()), string(diaeresisMark))
 	on := mustModel(m.Update(key('i')))
 	if !on.dottedI {
 		t.Fatal("'i' should toggle from a non-dashboard view too")
 	}
-	// Must not panic/crash and must still add diaeresis marks with the fallback font.
-	if got := strings.Count(plain(on.headerView()), string(diaeresisMark)); got <= baseN {
+	if h := lipgloss.Height(BannerWithFontDotted("no-such-font")); h < 1 {
 		t.Error("dotted banner should render with an unknown font (safe fallback)")
 	}
 }

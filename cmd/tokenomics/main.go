@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/term"
@@ -19,10 +21,14 @@ import (
 	"tokenomics/internal/core/profile"
 	"tokenomics/internal/core/snapshot"
 	"tokenomics/internal/tui"
+	ver "tokenomics/internal/version"
 )
 
-// version is overridable at build time: -ldflags "-X main.version=1.2.3".
-var version = "0.1.0-dev"
+// version is the release string shown by --version, in the dashboard System panel,
+// and as the reload banner's version. It defaults to the single source of truth
+// (internal/version.Version) so all three agree, and stays overridable at build
+// time: -ldflags "-X main.version=1.2.3".
+var version = ver.Version
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -42,6 +48,10 @@ func run(args []string, stdout, stderr *os.File) int {
 		provider    string
 		font        string
 		watch       bool
+		dev         bool
+		resumeView    string
+		reloaded      bool
+		dynamicColors bool
 	)
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
 	fs.BoolVar(&showHelp, "help", false, "print help and exit")
@@ -54,6 +64,10 @@ func run(args []string, stdout, stderr *os.File) int {
 	fs.StringVar(&provider, "provider", "native", "usage data provider: native (default) or ccusage")
 	fs.StringVar(&font, "font", "", "banner FIGlet font (e.g. alligator2, roman); unknown → safe fallback")
 	fs.BoolVar(&watch, "watch", false, "start the dashboard in watch mode (live refresh; toggle with 'w')")
+	fs.BoolVar(&dev, "dev", false, "dev-mode: auto-reload (re-exec) when the binary is rebuilt (toggle with ctrl+r)")
+	fs.StringVar(&resumeView, "resume-view", "", "reopen this view after a dev-mode reload (internal: dashboard|menu|compare|rating)")
+	fs.BoolVar(&reloaded, "reloaded", false, "internal: mark this process as a dev-mode reload (shows the ~20s reload banner)")
+	fs.BoolVar(&dynamicColors, "dynamic-colors", false, "start with the dynamic score-band banner gradient (toggle at runtime with 'C'; default is the static cyan→purple)")
 	fs.Usage = func() { usage(stderr, fs) }
 
 	if err := fs.Parse(args); err != nil {
@@ -135,6 +149,43 @@ func run(args []string, stdout, stderr *os.File) int {
 		return err
 	}
 
+	// Bottom status-line mode: seeded from the saved profile, and persisted back on
+	// the '.' cycle key so the user's pick becomes the default across launches.
+	statusMode := 0
+	if p, err := profile.Load(); err == nil {
+		statusMode = p.StatusMode
+	}
+	saveStatusMode := func(mode int) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.StatusMode = mode
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+
+	// Banner color mode: seeded from the profile, persisted back on the 'C' cycle key
+	// so the user's pick becomes the default across launches (#44/#45).
+	bannerColorMode := 0
+	if p, err := profile.Load(); err == nil {
+		bannerColorMode = p.BannerColorMode
+	}
+	// --dynamic-colors forces the dynamic score-band mode on for this launch (the 'C'
+	// key still cycles at runtime; the persisted profile default is otherwise honored).
+	if dynamicColors {
+		bannerColorMode = 1
+	}
+	saveBannerColorMode := func(mode int) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.BannerColorMode = mode
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+
 	// Watch-mode reloader: re-assemble the snapshot on demand. It is passed to the
 	// TUI as a plain closure so the presentation layer never imports the engine
 	// directly (VAL-ARCH-001); the TUI calls it off the render path (VAL-WATCH-001).
@@ -149,22 +200,81 @@ func run(args []string, stdout, stderr *os.File) int {
 	// Dual-mode dashboard (VAL-UI-MODE-001): one model, fullscreen (alt-screen)
 	// or inline (scrolling), selectable by flag with TTY/height auto-detection.
 	// A non-interactive output (pipe/file) prints the static dashboard once.
+	base := tui.RunOptions{
+		Input: os.Stdin, Output: stdout, Font: bannerFont, SaveFont: saveFont,
+		Watch: watch, Reload: reload, Dev: dev, ResumeView: resumeView, Reloaded: reloaded,
+		StatusMode: statusMode, SaveStatusMode: saveStatusMode,
+		BannerColorMode: bannerColorMode, SaveBannerColorMode: saveBannerColorMode,
+	}
 	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
 	case tui.ModePlain:
 		fmt.Fprintln(stdout, tui.RenderPlain(snap, bannerFont))
 		return 0
 	case tui.ModeFullscreen:
-		if err := tui.Run(snap, tui.RunOptions{Fullscreen: true, Input: os.Stdin, Output: stdout, Font: bannerFont, SaveFont: saveFont, Watch: watch, Reload: reload}); err != nil {
+		base.Fullscreen = true
+		res, err := tui.Run(snap, base)
+		if err != nil {
 			fmt.Fprintf(stderr, "tokenomics: tui: %v\n", err)
 			return 1
 		}
+		if code, did := maybeReload(res, stderr); did {
+			return code
+		}
 	default: // ModeInline
-		if err := tui.Run(snap, tui.RunOptions{Fullscreen: false, Input: os.Stdin, Output: stdout, Font: bannerFont, SaveFont: saveFont, Watch: watch, Reload: reload}); err != nil {
+		base.Fullscreen = false
+		res, err := tui.Run(snap, base)
+		if err != nil {
 			fmt.Fprintf(stderr, "tokenomics: tui: %v\n", err)
 			return 1
+		}
+		if code, did := maybeReload(res, stderr); did {
+			return code
 		}
 	}
 	return 0
+}
+
+// maybeReload performs the dev-mode re-exec when the interactive session requested
+// it: it replaces the current process image with the freshly-rebuilt binary in the
+// SAME terminal (syscall.Exec), passing --resume-view so it reopens where the user
+// was. On success Exec never returns; a failure falls back to a normal exit. It
+// returns did=false when no reload was requested.
+func maybeReload(res tui.RunResult, stderr *os.File) (int, bool) {
+	if !res.Reload {
+		return 0, false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "tokenomics: reload: %v\n", err)
+		return 1, true
+	}
+	argv := reloadArgs(os.Args, res.ResumeView)
+	if err := syscall.Exec(exe, argv, os.Environ()); err != nil {
+		fmt.Fprintf(stderr, "tokenomics: reload exec: %v\n", err)
+		return 1, true
+	}
+	return 0, true // unreachable on success (Exec replaced the image)
+}
+
+// reloadArgs builds the argv for the dev-mode re-exec: the original args with any
+// prior --resume-view/--dev/--reloaded removed, then --dev, --reloaded and
+// --resume-view=<view> appended — so the reloaded process stays in dev-mode, raises
+// the reload banner, and reopens the same screen (with no flag accumulation across
+// successive reloads).
+func reloadArgs(orig []string, view string) []string {
+	out := make([]string, 0, len(orig)+3)
+	if len(orig) > 0 {
+		out = append(out, orig[0])
+	}
+	for _, a := range orig[1:] {
+		if a == "--dev" || a == "-dev" ||
+			a == "--reloaded" || a == "-reloaded" ||
+			strings.HasPrefix(a, "--resume-view") || strings.HasPrefix(a, "-resume-view") {
+			continue
+		}
+		out = append(out, a)
+	}
+	return append(out, "--dev", "--reloaded", "--resume-view="+view)
 }
 
 // resolveBannerFont picks the banner font: the --font flag when given, else the
@@ -207,6 +317,8 @@ Flags:
   --provider NAME  usage data provider: native (default) or ccusage
   --font NAME      banner FIGlet font (e.g. alligator2, roman); unknown → fallback
   --watch          start in watch mode (live refresh; toggle at runtime with 'w')
+  --dynamic-colors start with the dynamic score-band banner (toggle at runtime with 'C')
+  --dev            dev-mode: auto-reload (re-exec) when the binary is rebuilt (toggle: ctrl+r)
 
 On first run (no saved profile) tokenomics launches a short setup questionnaire
 and writes ~/.config/tokenomics/profile.json; later runs skip it. With no flags

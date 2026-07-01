@@ -4,11 +4,36 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"tokenomics/internal/core/snapshot"
 )
+
+// statusMode is the bottom-status-line candidate: three modes the user cycles
+// through (the '.' key) to pick a favorite default, persisted to the profile.
+type statusMode int
+
+const (
+	statusNextAction statusMode = iota // the single highest-leverage move + $/mo
+	statusLiveValue                    // live tokenomics ×, projection, % wasted
+	statusContext                      // harness/plan/model + watch/dev + clock
+	statusModeCount
+)
+
+// statusModeName is the short label for a mode (footer hint / tests).
+func statusModeName(m statusMode) string {
+	switch m {
+	case statusLiveValue:
+		return "value"
+	case statusContext:
+		return "context"
+	default:
+		return "action"
+	}
+}
 
 // statusBarStyle is the persistent bottom bar: a subtle full-width band that
 // carries contextual detail about whatever item is currently focused.
@@ -57,56 +82,131 @@ func (m Model) focusedEntry() (snapshot.CatalogEntry, bool) {
 	return m.snap.Catalog[idx], true
 }
 
-// statusBarView renders the persistent bottom status bar. For a focused
-// recommendation it surfaces the saved economics — effective multiplier,
-// confidence, and the rationale (falling back to the formula) — so selecting a
-// different item updates the bar to that item's "why". On the dashboard (no
-// focused item) it shows a one-line summary. The line is always a single row,
-// truncated to the terminal width so it never wraps or overflows.
+// statusBarView renders the persistent bottom status band pinned as the very last
+// line — a cyclable 3-mode candidate ('.' cycles; the choice persists as the
+// default). The band always spans the full terminal width and is a single row
+// (content is truncated ANSI-aware, never wrapped).
 func (m Model) statusBarView() string {
 	w := m.width
 	if w <= 0 {
 		w = 80
 	}
+	var content string
+	switch m.statusMode {
+	case statusLiveValue:
+		content = m.statusLiveValue()
+	case statusContext:
+		content = m.statusContext()
+	default:
+		content = m.statusNextAction()
+	}
+	line := " " + content
+	if ansi.StringWidth(line) > w {
+		line = ansi.Truncate(line, w, "")
+	}
+	if pad := w - ansi.StringWidth(line); pad > 0 {
+		line += strings.Repeat(" ", pad)
+	}
+	return statusBarStyle.Render(line)
+}
 
-	var label, body string
-	if e, ok := m.focusedEntry(); ok {
-		conf := e.Confidence
-		if conf == "" {
-			conf = "—"
+// statusNextAction (mode 1) surfaces the single highest-leverage move: the core-
+// derived snapshot.NextBestAction (the not-yet-active recommendation projected to
+// yield the largest monthly $ gain). It shows the compounding × the user would
+// reach by activating it and the $/mo that frees. Both fields come straight from
+// the snapshot (engine.Assemble computes them from real spend), so this line never
+// re-derives economics the core already owns. Empty RecName is the honest
+// "nothing left to activate / no usage yet" state.
+func (m Model) statusNextAction() string {
+	nba := m.snap.NextBestAction
+	if nba.RecName == "" {
+		return dimStyle.Render("next best action: top methods already active — nicely optimized")
+	}
+	// Frame the × as the PROJECTED COMPOUNDING TOTAL you'd reach by ADDING this rec —
+	// "+Rec → ×N total" — so it never misreads as the rec's standalone multiplier
+	// (#46; e.g. auto-compaction is ×3.67 alone but takes the compounding total to
+	// ×542.57).
+	line := "💡 " + statusBarKeyStyle.Render("Biggest win") + dimStyle.Render(": ") +
+		valueStyle.Render("+"+nba.RecName) +
+		dimStyle.Render(" → ") +
+		accentStyle.Render("×"+fmtMult(nba.ProjectedMultiplier)) + dimStyle.Render(" total")
+	// $/mo gain is 0 when there is no measured monthly spend (the multiplier still
+	// rises but the gain can't be priced) — show the lift alone rather than "~$0/mo".
+	if nba.ProjectedMonthlyUSDGain > 0 {
+		line += okStyle.Render(" (~" + fmtUSD(nba.ProjectedMonthlyUSDGain) + "/mo)")
+	}
+	return line + dimStyle.Render("  ·  press m to explore")
+}
+
+// statusLiveValue (mode 2) is a live value summary: current compounding ×, the
+// projected × for the selected set, its $/mo potential, and the % "wasted"
+// (optimization headroom = 100 − rating score).
+func (m Model) statusLiveValue() string {
+	cur := m.snap.Rating.TokenomicsMultiplier
+	parts := []string{dimStyle.Render("tokenomics ") + accentStyle.Render("×"+fmtMult(cur))}
+	// The projected × and $/mo potential come from the SHARED projectionDelta, so this
+	// line and the pinned Projection panel always agree (they previously diverged by
+	// computing $/mo against different current-multiplier bases).
+	if _, proj, sav, ok := m.projectionDelta(); ok {
+		parts = append(parts, dimStyle.Render("selected → ")+projTitleStyle.Render("×"+fmtMult(proj)))
+		if sav > 0 {
+			parts = append(parts, okStyle.Render("≈ "+fmtUSD(sav)+"/mo potential"))
 		}
-		why := strings.TrimSpace(e.Rationale)
-		if why == "" {
-			why = strings.TrimSpace(e.Formula)
-		}
-		label = " " + e.Title + " "
-		body = fmt.Sprintf("×%s · conf %s", fmtMult(e.EffectiveMult()), conf)
-		if pot := potentialSavingsUSD(m.snap, e.EffectiveMult()); pot > 0 {
-			body += " · ≈" + fmtUSD(pot) + "/mo (est)"
-		}
-		if why != "" {
-			body += " · " + why
-		}
+	}
+	if m.snap.Rating.Grade == "" || m.snap.Rating.Grade == "N/A" {
+		parts = append(parts, dimStyle.Render("no usage yet"))
 	} else {
-		grade := m.snap.Rating.Grade
-		if grade == "" {
-			grade = "N/A"
+		// Optimization headroom = snapshot.WastedPct — the SAME derived metric that
+		// drives next-best-action (mode 1), so mode 2 aligns with it rather than using
+		// a separate "100 − rating.Score" figure.
+		wasted := int(m.snap.WastedPct + 0.5)
+		if wasted < 0 {
+			wasted = 0
+		} else if wasted > 100 {
+			wasted = 100
 		}
-		label = " tokenomics "
-		body = fmt.Sprintf("rating %s · overall ×%s · %d recommendations · press m for details",
-			grade, fmtMult(m.snap.Rating.TokenomicsMultiplier), len(m.snap.Catalog))
+		parts = append(parts, warnStyle.Render(fmt.Sprintf("%d%% wasted", wasted)))
 	}
+	return strings.Join(parts, dimStyle.Render("  ·  "))
+}
 
-	// Keep the label intact and cut the body to the remaining width, then pad the
-	// band to full width so the background spans the whole row.
-	labelRunes := len([]rune(label))
-	room := w - labelRunes - 1
-	if room < 0 {
-		room = 0
+// statusContext (mode 3) is a context strip: the primary harness + version, plan,
+// active model, the watch/dev indicators, and a clock (HH:MM). The clock ticks only
+// while this mode is active (see the clock tick in Update).
+func (m Model) statusContext() string {
+	var parts []string
+	if h, ok := claudeHarness(m.snap); ok && h.Present {
+		ver := h.Version
+		if ver == "" {
+			ver = "—"
+		}
+		parts = append(parts, dimStyle.Render("Claude Code ")+valueStyle.Render(ver))
+		if h.Plan != "" {
+			parts = append(parts, valueStyle.Render(h.Plan+" plan"))
+		}
 	}
-	rest := " " + truncate(body, room)
-	if pad := w - labelRunes - len([]rune(rest)); pad > 0 {
-		rest += strings.Repeat(" ", pad)
+	if len(m.snap.DailyDrivers.Models) > 0 {
+		parts = append(parts, accentStyle.Render(m.snap.DailyDrivers.Models[0].Key))
 	}
-	return statusBarKeyStyle.Render(label) + statusBarStyle.Render(rest)
+	parts = append(parts, statusIndicator("watch", m.watch), statusIndicator("dev", m.dev))
+	parts = append(parts, dimStyle.Render(time.Now().Format("15:04")))
+	return strings.Join(parts, dimStyle.Render(" · "))
+}
+
+// statusIndicator renders a labelled on/off dot for the context strip.
+func statusIndicator(label string, on bool) string {
+	if on {
+		return dimStyle.Render(label+" ") + okStyle.Render("●")
+	}
+	return dimStyle.Render(label+" ") + dimStyle.Render("○")
+}
+
+// claudeHarness finds the Claude harness in the snapshot.
+func claudeHarness(s snapshot.Snapshot) (snapshot.HarnessUsage, bool) {
+	for _, h := range s.Harnesses {
+		if h.Name == "claude" {
+			return h, true
+		}
+	}
+	return snapshot.HarnessUsage{}, false
 }

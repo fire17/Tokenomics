@@ -33,6 +33,13 @@ func kpiStrip(s snapshot.Snapshot, width int) string {
 		kpiSeg("rating", grade, gradeStyle(grade)),
 		kpiSeg("saved", fmtUSD(s.Savings.TotalUSD), okStyle),
 	}
+	// The flat-plan subsidy (#27): plan-covered usage that would cost real $ at API
+	// list prices but is effectively FREE under a subscription (e.g. Claude Max). Shown
+	// only when a subsidized plan is actually detected (SubsidizedUSD > 0), and appended
+	// at the trailing end so it is among the first to drop on a narrow terminal.
+	if s.Savings.SubsidizedUSD > 0 {
+		segs = append(segs, kpiSeg("subsidized", fmtUSD(s.Savings.SubsidizedUSD), okStyle))
+	}
 
 	const sep = "  ·  "
 	var plainParts, styledParts []string
