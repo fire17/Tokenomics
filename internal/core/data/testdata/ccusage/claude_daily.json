@@ -1,0 +1,20 @@
+{
+  "daily": [
+    {
+      "period": "2026-06-30",
+      "inputTokens": 300,
+      "outputTokens": 30,
+      "cacheCreationTokens": 20,
+      "cacheReadTokens": 50,
+      "totalTokens": 400,
+      "totalCost": 1.23,
+      "modelsUsed": ["claude-opus-4-8", "claude-sonnet-5"],
+      "modelBreakdowns": [
+        {"modelName": "claude-opus-4-8", "inputTokens": 100, "outputTokens": 10, "cacheCreationTokens": 20, "cacheReadTokens": 50},
+        {"modelName": "claude-sonnet-5", "inputTokens": 200, "outputTokens": 20, "cacheCreationTokens": 0, "cacheReadTokens": 0}
+      ],
+      "metadata": {}
+    }
+  ],
+  "totals": {"inputTokens": 300, "outputTokens": 30, "cacheCreationTokens": 20, "cacheReadTokens": 50, "totalTokens": 400, "totalCost": 1.23}
+}

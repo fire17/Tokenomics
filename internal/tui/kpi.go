@@ -1,0 +1,73 @@
+package tui
+
+import (
+	"strings"
+
+	"charm.land/lipgloss/v2"
+
+	"tokenomics/internal/core/snapshot"
+)
+
+// kpiSepStyle draws the thin separator between KPI segments so the strip reads as
+// one compact band of headline numbers rather than a list.
+var kpiSepStyle = dimStyle
+
+// kpiStrip renders the always-visible top-bar KPI strip: the handful of numbers
+// that matter most from the snapshot (recent + lifetime spend, the compounding
+// tokenomics multiplier, the rating grade, and the dollar value of tokens saved).
+// It is a pure function of the snapshot so both the interactive header and the
+// static dashboard render the identical strip. It is width-responsive: with a
+// positive width it greedily keeps the leading segments that fit (dropping the
+// trailing ones on a narrow terminal) and truncates a lone oversized segment;
+// width <= 0 means "no constraint" (the static/piped surface).
+func kpiStrip(s snapshot.Snapshot, width int) string {
+	grade := s.Rating.Grade
+	if grade == "" {
+		grade = "N/A"
+	}
+
+	segs := []kpiSegment{
+		kpiSeg("1M", fmtUSD(monthlySpendUSD(s)), accentStyle),
+		kpiSeg("total", fmtUSD(s.Windows.Total.CostUSD), valueStyle),
+		kpiSeg("tokenomics", "×"+fmtMult(s.Rating.TokenomicsMultiplier), accentStyle),
+		kpiSeg("rating", grade, gradeStyle(grade)),
+		kpiSeg("saved", fmtUSD(s.Savings.TotalUSD), okStyle),
+	}
+
+	const sep = "  ·  "
+	var plainParts, styledParts []string
+	plainLen := 0
+	for i, sg := range segs {
+		add := len([]rune(sg.plain))
+		if i > 0 {
+			add += len([]rune(sep))
+		}
+		// Once at least one segment is placed, stop before a segment that would
+		// overflow the terminal width (the trailing KPIs are the least critical).
+		if width > 0 && plainLen+add > width && len(plainParts) > 0 {
+			break
+		}
+		plainParts = append(plainParts, sg.plain)
+		styledParts = append(styledParts, sg.styled)
+		plainLen += add
+	}
+
+	// A single segment wider than the whole terminal: fall back to a plain,
+	// truncated line so the strip never wraps or overflows.
+	if width > 0 && plainLen > width {
+		return dimStyle.Render(truncate(strings.Join(plainParts, sep), width))
+	}
+	return strings.Join(styledParts, kpiSepStyle.Render(sep))
+}
+
+// kpiSegment is one KPI in both a plain form (for width measurement/truncation)
+// and a styled form (dim label + colored value).
+type kpiSegment struct{ plain, styled string }
+
+// kpiSeg builds one "label value" KPI segment.
+func kpiSeg(label, value string, valStyle lipgloss.Style) kpiSegment {
+	return kpiSegment{
+		plain:  label + " " + value,
+		styled: dimStyle.Render(label+" ") + valStyle.Render(value),
+	}
+}

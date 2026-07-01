@@ -1,0 +1,120 @@
+{
+  "schema_version": "1",
+  "provenance": {
+    "claude_source": "https://platform.claude.com/docs/about-claude/models/overview + /pricing",
+    "codex_source": "https://developers.openai.com/codex/pricing",
+    "access_date": "2026-07-01",
+    "notes": "Per-MTok USD list prices. Cache-read ≈ 0.1× input; cache-write-5m ≈ 1.25× input; cache-write-1h ≈ 2× input. Codex credits: 100 credits = $1. Figures are configurable estimates; edit this file (or ~/.config/tokenomics/economics.json) to override."
+  },
+  "tokenizer_ratio": 1.3,
+  "credits_per_usd": 100,
+  "compaction_savings_fraction": 0.7,
+  "plan_util_target": 10,
+  "modifiers": {
+    "batch": 0.5,
+    "data_residency_us": 1.1,
+    "fast_mode": 2.0
+  },
+  "plans": {
+    "claude_pro": 20,
+    "claude_max5x": 100,
+    "claude_max20x": 200,
+    "codex_plus": 20,
+    "codex_pro": 100,
+    "codex_business_seat": 20
+  },
+  "rating_weights": {
+    "cache_hit": 30,
+    "model_right_size": 20,
+    "context_hygiene": 20,
+    "batch": 15,
+    "plan_utilization": 15
+  },
+  "rating_thresholds": {
+    "A": 90,
+    "B": 80,
+    "C": 70,
+    "D": 60
+  },
+  "models": [
+    {
+      "name": "claude-opus-4-8",
+      "provider": "claude",
+      "prices": [
+        {
+          "effective": "2026-01-01",
+          "input_per_mtok": 5,
+          "output_per_mtok": 25,
+          "cache_read_per_mtok": 0.5,
+          "cache_write_5m_per_mtok": 6.25,
+          "cache_write_1h_per_mtok": 10
+        }
+      ]
+    },
+    {
+      "name": "claude-sonnet-5",
+      "provider": "claude",
+      "prices": [
+        {
+          "effective": "2026-02-01",
+          "input_per_mtok": 2,
+          "output_per_mtok": 10,
+          "cache_read_per_mtok": 0.2,
+          "cache_write_5m_per_mtok": 2.5,
+          "cache_write_1h_per_mtok": 4
+        },
+        {
+          "effective": "2026-09-01",
+          "input_per_mtok": 3,
+          "output_per_mtok": 15,
+          "cache_read_per_mtok": 0.3,
+          "cache_write_5m_per_mtok": 3.75,
+          "cache_write_1h_per_mtok": 6
+        }
+      ]
+    },
+    {
+      "name": "claude-haiku-4-5",
+      "provider": "claude",
+      "prices": [
+        {
+          "effective": "2026-01-01",
+          "input_per_mtok": 1,
+          "output_per_mtok": 5,
+          "cache_read_per_mtok": 0.1,
+          "cache_write_5m_per_mtok": 1.25,
+          "cache_write_1h_per_mtok": 2
+        }
+      ]
+    },
+    {
+      "name": "claude-fable-5",
+      "provider": "claude",
+      "prices": [
+        {
+          "effective": "2026-01-01",
+          "input_per_mtok": 10,
+          "output_per_mtok": 50,
+          "cache_read_per_mtok": 1.0,
+          "cache_write_5m_per_mtok": 12.5,
+          "cache_write_1h_per_mtok": 20
+        }
+      ]
+    },
+    {
+      "name": "gpt-5.5",
+      "provider": "codex",
+      "credit_priced": true,
+      "prices": [
+        {
+          "effective": "2026-01-01",
+          "input_per_mtok": 125,
+          "output_per_mtok": 750,
+          "cache_read_per_mtok": 12.5,
+          "cache_write_5m_per_mtok": 0,
+          "cache_write_1h_per_mtok": 0
+        }
+      ]
+    }
+  ]
+}

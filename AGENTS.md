@@ -1,0 +1,1 @@
+/Users/magic/.zenith/projects/20260630T213614Z-tokenomics-a-suite-of-tools-and-skills-for-ai-harnesses-that-max/.zenith/AGENTS.md

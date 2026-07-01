@@ -1,0 +1,294 @@
+// Package config holds the editable, effective-dated economics configuration
+// (per-model prices, modifiers, plan costs, rating weights/thresholds,
+// tokenizer ratio, provenance + access date) and the date-aware cost logic
+// that reads it.
+//
+// Per AGENTS.md hard rule #5, no pricing magic numbers live in computation
+// code: cost/rating logic reads this table. Defaults are embedded via
+// go:embed (economics.json); an operator may override them with an editable
+// file at the path returned by UserConfigPath (e.g. ~/.config/tokenomics/
+// economics.json) loaded by LoadOrDefault.
+//
+// This is a core engine package (VAL-ARCH-001): it imports only the standard
+// library and never a presentation/TUI package.
+package config
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"time"
+)
+
+//go:embed economics.json
+var defaultEconomicsJSON []byte
+
+// dateLayout is the calendar-date form used for effective/access dates.
+const dateLayout = "2006-01-02"
+
+// Date is a calendar date (no time-of-day, UTC) used for price effective
+// dates and provenance access dates. It (un)marshals as "YYYY-MM-DD".
+type Date struct{ time.Time }
+
+// NewDate builds a Date at UTC midnight.
+func NewDate(year int, month time.Month, day int) Date {
+	return Date{time.Date(year, month, day, 0, 0, 0, 0, time.UTC)}
+}
+
+// MarshalJSON renders the date as "YYYY-MM-DD".
+func (d Date) MarshalJSON() ([]byte, error) {
+	return json.Marshal(d.Format(dateLayout))
+}
+
+// UnmarshalJSON parses a "YYYY-MM-DD" string into a UTC Date.
+func (d *Date) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	t, err := time.Parse(dateLayout, s)
+	if err != nil {
+		return fmt.Errorf("config: invalid date %q (want YYYY-MM-DD): %w", s, err)
+	}
+	d.Time = t
+	return nil
+}
+
+// ModelPrice is one effective-dated per-MTok price row for a model.
+type ModelPrice struct {
+	Effective           Date    `json:"effective"`
+	InputPerMTok        float64 `json:"input_per_mtok"`
+	OutputPerMTok       float64 `json:"output_per_mtok"`
+	CacheReadPerMTok    float64 `json:"cache_read_per_mtok"`
+	CacheWrite5mPerMTok float64 `json:"cache_write_5m_per_mtok"`
+	CacheWrite1hPerMTok float64 `json:"cache_write_1h_per_mtok"`
+}
+
+// Model is one harness/provider model with an effective-dated price history.
+//
+// When CreditPriced is true the per-MTok figures in Prices are denominated in
+// provider CREDITS (e.g. Codex/GPT: 100 credits = $1), not USD; CostUSD divides
+// the credit-denominated cost by CreditsPerUSD to reach USD. USD-priced models
+// (Claude) leave it false. This keeps the cost logic a single formula while
+// honoring each provider's native pricing unit (VAL-COST-002).
+type Model struct {
+	Name         string       `json:"name"`
+	Provider     string       `json:"provider"`
+	CreditPriced bool         `json:"credit_priced,omitempty"`
+	Prices       []ModelPrice `json:"prices"`
+}
+
+// PriceAt returns the price effective at time t: the row with the latest
+// Effective date that is not after t. If t precedes every row, the earliest
+// row is returned (best-effort, never panics). ok is false only when the
+// model has no price rows at all.
+func (m Model) PriceAt(t time.Time) (ModelPrice, bool) {
+	if len(m.Prices) == 0 {
+		return ModelPrice{}, false
+	}
+	rows := make([]ModelPrice, len(m.Prices))
+	copy(rows, m.Prices)
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Effective.Before(rows[j].Effective.Time) })
+	chosen := rows[0]
+	for _, p := range rows {
+		if !p.Effective.After(t) { // Effective <= t
+			chosen = p
+		} else {
+			break
+		}
+	}
+	return chosen, true
+}
+
+// Provenance records where the numbers came from and when they were accessed.
+type Provenance struct {
+	ClaudeSource string `json:"claude_source"`
+	CodexSource  string `json:"codex_source"`
+	AccessDate   Date   `json:"access_date"`
+	Notes        string `json:"notes,omitempty"`
+}
+
+// Modifiers are global cost multipliers applied on top of base prices.
+type Modifiers struct {
+	Batch           float64 `json:"batch"`             // batch API discount, e.g. 0.5 (−50%)
+	DataResidencyUS float64 `json:"data_residency_us"` // e.g. 1.1 (+10%)
+	FastMode        float64 `json:"fast_mode"`         // e.g. 2.0 for Opus-4.8 fast tier
+}
+
+// Config is the full editable economics table.
+type Config struct {
+	SchemaVersion    string             `json:"schema_version"`
+	Provenance       Provenance         `json:"provenance"`
+	TokenizerRatio   float64            `json:"tokenizer_ratio"`
+	CreditsPerUSD    float64            `json:"credits_per_usd"`
+	// CompactionSavingsFraction is the configurable estimate of the share of
+	// context/cache-creation cost avoided when auto-compaction is enabled. It is
+	// an ESTIMATE surfaced with a caveat, never an asserted claim (VAL-CLAIMS-001).
+	CompactionSavingsFraction float64 `json:"compaction_savings_fraction"`
+	// PlanUtilTarget is the plan-subsidy multiplier at which the plan-utilization
+	// rating component is considered fully earned (score 100).
+	PlanUtilTarget   float64            `json:"plan_util_target"`
+	Modifiers        Modifiers          `json:"modifiers"`
+	Plans            map[string]float64 `json:"plans"`
+	RatingWeights    map[string]float64 `json:"rating_weights"`
+	RatingThresholds map[string]float64 `json:"rating_thresholds"`
+	Models           []Model            `json:"models"`
+}
+
+// Usage is a per-type token tally for one cost computation.
+type Usage struct {
+	InputTokens        int64
+	OutputTokens       int64
+	CacheReadTokens    int64
+	CacheWrite5mTokens int64
+	CacheWrite1hTokens int64
+}
+
+// CostOptions toggles the global modifiers for one cost computation.
+type CostOptions struct {
+	Batch           bool
+	DataResidencyUS bool
+	FastMode        bool
+}
+
+// Parse decodes a Config from its JSON form.
+func Parse(data []byte) (Config, error) {
+	var c Config
+	if err := json.Unmarshal(data, &c); err != nil {
+		return Config{}, fmt.Errorf("config: parse: %w", err)
+	}
+	return c, nil
+}
+
+// Default returns the embedded default economics table.
+func Default() (Config, error) { return Parse(defaultEconomicsJSON) }
+
+// MustDefault returns the embedded default table or panics — for callers that
+// treat a malformed embedded default as a build error.
+func MustDefault() Config {
+	c, err := Default()
+	if err != nil {
+		panic(err)
+	}
+	return c
+}
+
+// DefaultJSON returns a copy of the raw embedded economics.json bytes.
+func DefaultJSON() []byte {
+	out := make([]byte, len(defaultEconomicsJSON))
+	copy(out, defaultEconomicsJSON)
+	return out
+}
+
+// UserConfigPath returns the editable override path for the economics table:
+// $XDG_CONFIG_HOME/tokenomics/economics.json, defaulting to
+// ~/.config/tokenomics/economics.json. The file need not exist; LoadOrDefault
+// falls back to the embedded default when it is absent.
+func UserConfigPath() string {
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		base = home + string(os.PathSeparator) + ".config"
+	}
+	return base + string(os.PathSeparator) + "tokenomics" + string(os.PathSeparator) + "economics.json"
+}
+
+// Load reads and parses an economics table from a file on disk.
+func Load(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: load %s: %w", path, err)
+	}
+	return Parse(data)
+}
+
+// LoadOrDefault returns the table from path if the file exists, otherwise the
+// embedded default. source describes which was used (the path, or "embedded
+// default").
+func LoadOrDefault(path string) (cfg Config, source string, err error) {
+	if path != "" {
+		if _, statErr := os.Stat(path); statErr == nil {
+			c, loadErr := Load(path)
+			if loadErr != nil {
+				return Config{}, path, loadErr
+			}
+			return c, path, nil
+		}
+	}
+	c, defErr := Default()
+	return c, "embedded default", defErr
+}
+
+// Model looks up a model by name.
+func (c Config) Model(name string) (Model, bool) {
+	for _, m := range c.Models {
+		if m.Name == name {
+			return m, true
+		}
+	}
+	return Model{}, false
+}
+
+// PriceAt returns the price for model at time t (date-aware).
+func (c Config) PriceAt(model string, t time.Time) (ModelPrice, bool) {
+	m, ok := c.Model(model)
+	if !ok {
+		return ModelPrice{}, false
+	}
+	return m.PriceAt(t)
+}
+
+// CostUSD computes the USD cost of usage for model at time t, reading prices
+// from the table (date-aware) and applying the requested global modifiers.
+// It returns an error when the model or a price for t is unknown.
+//
+// For a CreditPriced model the per-MTok figures are credits; the credit cost is
+// scaled to USD via CreditsPerUSD (default 100 credits = $1). USD-priced models
+// return the figure unchanged. Modifiers apply after unit conversion so a
+// −50% batch discount halves the final USD either way.
+func (c Config) CostUSD(model string, t time.Time, u Usage, opt CostOptions) (float64, error) {
+	m, ok := c.Model(model)
+	if !ok {
+		return 0, fmt.Errorf("config: no price for model %q at %s", model, t.Format(time.RFC3339))
+	}
+	p, ok := m.PriceAt(t)
+	if !ok {
+		return 0, fmt.Errorf("config: no price for model %q at %s", model, t.Format(time.RFC3339))
+	}
+	const perMTok = 1.0 / 1_000_000.0
+	cost := float64(u.InputTokens)*perMTok*p.InputPerMTok +
+		float64(u.OutputTokens)*perMTok*p.OutputPerMTok +
+		float64(u.CacheReadTokens)*perMTok*p.CacheReadPerMTok +
+		float64(u.CacheWrite5mTokens)*perMTok*p.CacheWrite5mPerMTok +
+		float64(u.CacheWrite1hTokens)*perMTok*p.CacheWrite1hPerMTok
+
+	if m.CreditPriced {
+		cost = c.CreditsToUSD(cost) // credits → USD (VAL-COST-002)
+	}
+
+	mod := 1.0
+	if opt.FastMode && c.Modifiers.FastMode > 0 {
+		mod *= c.Modifiers.FastMode
+	}
+	if opt.Batch && c.Modifiers.Batch > 0 {
+		mod *= c.Modifiers.Batch
+	}
+	if opt.DataResidencyUS && c.Modifiers.DataResidencyUS > 0 {
+		mod *= c.Modifiers.DataResidencyUS
+	}
+	return cost * mod, nil
+}
+
+// CreditsToUSD converts provider credits (e.g. Codex, 100 credits = $1) to USD
+// using the configured rate. Returns 0 if the rate is unset.
+func (c Config) CreditsToUSD(credits float64) float64 {
+	if c.CreditsPerUSD <= 0 {
+		return 0
+	}
+	return credits / c.CreditsPerUSD
+}

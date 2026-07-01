@@ -1,0 +1,217 @@
+// Command tokenomics is the single static-binary entrypoint. It assembles the
+// core snapshot and renders it through one of two frontends that consume the
+// same value (VAL-ARCH-002/003): the Charm TUI (default) or headless JSON
+// (--json). It owns flag parsing only; all economics live in the core engine.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"runtime"
+	"time"
+
+	"github.com/charmbracelet/x/term"
+
+	"tokenomics/internal/core/config"
+	"tokenomics/internal/core/engine"
+	"tokenomics/internal/core/profile"
+	"tokenomics/internal/core/snapshot"
+	"tokenomics/internal/tui"
+)
+
+// version is overridable at build time: -ldflags "-X main.version=1.2.3".
+var version = "0.1.0-dev"
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr *os.File) int {
+	fs := flag.NewFlagSet("tokenomics", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var (
+		showVersion bool
+		showHelp    bool
+		asJSON      bool
+		tuiMode     bool
+		inlineMode  bool
+		reconfigure bool
+		provider    string
+		font        string
+		watch       bool
+	)
+	fs.BoolVar(&showVersion, "version", false, "print version and exit")
+	fs.BoolVar(&showHelp, "help", false, "print help and exit")
+	fs.BoolVar(&showHelp, "h", false, "print help and exit (shorthand)")
+	fs.BoolVar(&asJSON, "json", false, "print the snapshot as JSON (headless contract) and exit")
+	fs.BoolVar(&tuiMode, "tui", false, "force the fullscreen (alt-screen) dashboard")
+	fs.BoolVar(&inlineMode, "inline", false, "force the inline (scrolling) dashboard")
+	fs.BoolVar(&reconfigure, "reconfigure", false, "re-run the first-run setup questionnaire")
+	fs.BoolVar(&reconfigure, "init", false, "re-run the first-run setup questionnaire (alias)")
+	fs.StringVar(&provider, "provider", "native", "usage data provider: native (default) or ccusage")
+	fs.StringVar(&font, "font", "", "banner FIGlet font (e.g. alligator2, roman); unknown → safe fallback")
+	fs.BoolVar(&watch, "watch", false, "start the dashboard in watch mode (live refresh; toggle with 'w')")
+	fs.Usage = func() { usage(stderr, fs) }
+
+	if err := fs.Parse(args); err != nil {
+		// flag already printed the error + usage.
+		return 2
+	}
+
+	if tuiMode && inlineMode {
+		fmt.Fprintln(stderr, "tokenomics: --tui and --inline are mutually exclusive")
+		return 2
+	}
+
+	if showHelp {
+		usage(stdout, fs)
+		return 0
+	}
+	if showVersion {
+		fmt.Fprintf(stdout, "tokenomics %s (%s %s/%s)\n", version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+		return 0
+	}
+
+	cfg, _, err := config.LoadOrDefault(config.UserConfigPath())
+	if err != nil {
+		fmt.Fprintf(stderr, "tokenomics: config error: %v\n", err)
+		return 1
+	}
+
+	snap, err := engine.Assemble(context.Background(), engine.Options{
+		ToolVersion:    version,
+		Config:         cfg,
+		DataProviderID: provider,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "tokenomics: %v\n", err)
+		return 1
+	}
+
+	if asJSON {
+		data, err := snap.JSON()
+		if err != nil {
+			fmt.Fprintf(stderr, "tokenomics: encode: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, string(data))
+		return 0
+	}
+
+	// First-run setup questionnaire (VAL-QA-FLOW-001): launch it when no profile
+	// exists yet, or when --reconfigure/--init is passed, but only when we can
+	// actually prompt (interactive TTY — piped/non-TTY runs skip it and show the
+	// dashboard). After setup the tool exits; the next run shows the dashboard.
+	if shouldRunQuestionnaire(profile.Exists(), reconfigure, term.IsTerminal(stdout.Fd())) {
+		save := func(p profile.Profile) (string, error) { return profile.Save(p, time.Now()) }
+		res, err := tui.RunQuestionnaire(snap, save, os.Stdin, stdout)
+		if err != nil {
+			fmt.Fprintf(stderr, "tokenomics: questionnaire: %v\n", err)
+			return 1
+		}
+		if res.Aborted {
+			fmt.Fprintln(stdout, "setup canceled — no profile saved")
+			return 0
+		}
+		fmt.Fprintf(stdout, "profile saved to %s\nrun `tokenomics` again to see your dashboard\n", res.SavedPath)
+		return 0
+	}
+
+	// Banner font: the --font flag wins; otherwise the saved profile preference;
+	// otherwise the tool default. The frontend validates the name and falls back
+	// safely, so an unknown value never crashes. saveFont persists a live font
+	// change (the 'f' key) back to the profile under the tool's own config dir.
+	bannerFont := resolveBannerFont(font)
+	saveFont := func(name string) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{} // no profile yet → start a minimal one
+		}
+		p.BannerFont = name
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+
+	// Watch-mode reloader: re-assemble the snapshot on demand. It is passed to the
+	// TUI as a plain closure so the presentation layer never imports the engine
+	// directly (VAL-ARCH-001); the TUI calls it off the render path (VAL-WATCH-001).
+	reload := func() (snapshot.Snapshot, error) {
+		return engine.Assemble(context.Background(), engine.Options{
+			ToolVersion:    version,
+			Config:         cfg,
+			DataProviderID: provider,
+		})
+	}
+
+	// Dual-mode dashboard (VAL-UI-MODE-001): one model, fullscreen (alt-screen)
+	// or inline (scrolling), selectable by flag with TTY/height auto-detection.
+	// A non-interactive output (pipe/file) prints the static dashboard once.
+	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
+	case tui.ModePlain:
+		fmt.Fprintln(stdout, tui.RenderPlain(snap, bannerFont))
+		return 0
+	case tui.ModeFullscreen:
+		if err := tui.Run(snap, tui.RunOptions{Fullscreen: true, Input: os.Stdin, Output: stdout, Font: bannerFont, SaveFont: saveFont, Watch: watch, Reload: reload}); err != nil {
+			fmt.Fprintf(stderr, "tokenomics: tui: %v\n", err)
+			return 1
+		}
+	default: // ModeInline
+		if err := tui.Run(snap, tui.RunOptions{Fullscreen: false, Input: os.Stdin, Output: stdout, Font: bannerFont, SaveFont: saveFont, Watch: watch, Reload: reload}); err != nil {
+			fmt.Fprintf(stderr, "tokenomics: tui: %v\n", err)
+			return 1
+		}
+	}
+	return 0
+}
+
+// resolveBannerFont picks the banner font: the --font flag when given, else the
+// saved profile preference, else "" (the frontend's default). Validation/fallback
+// for an unknown name happens in the frontend (tui.ResolveFont).
+func resolveBannerFont(flagFont string) string {
+	if flagFont != "" {
+		return flagFont
+	}
+	if p, err := profile.Load(); err == nil && p.BannerFont != "" {
+		return p.BannerFont
+	}
+	return ""
+}
+
+// shouldRunQuestionnaire decides whether to launch the first-run setup. It runs
+// only on an interactive TTY (we cannot prompt on a pipe), and then only when
+// there is no saved profile yet (first run) or the user forced it with
+// --reconfigure. Once a profile exists, subsequent runs skip it (VAL-QA-FLOW-001).
+func shouldRunQuestionnaire(profileExists, reconfigure, interactive bool) bool {
+	if !interactive {
+		return false
+	}
+	return reconfigure || !profileExists
+}
+
+func usage(w *os.File, fs *flag.FlagSet) {
+	fmt.Fprintf(w, `tokenomics %s — diagnose and optimize your AI-harness token economics
+
+Usage:
+  tokenomics [flags]
+
+Flags:
+  --version        print version and exit
+  -h, --help       print this help and exit
+  --json           print the snapshot as JSON (the headless/frontend contract)
+  --tui            force the fullscreen (alt-screen) dashboard
+  --inline         force the inline (scrolling) dashboard
+  --reconfigure    re-run the first-run setup questionnaire (alias: --init)
+  --provider NAME  usage data provider: native (default) or ccusage
+  --font NAME      banner FIGlet font (e.g. alligator2, roman); unknown → fallback
+  --watch          start in watch mode (live refresh; toggle at runtime with 'w')
+
+On first run (no saved profile) tokenomics launches a short setup questionnaire
+and writes ~/.config/tokenomics/profile.json; later runs skip it. With no flags
+it renders the dashboard for the current machine, auto-selecting fullscreen or
+inline by terminal, or static text when piped.
+`, version)
+	_ = fs
+}

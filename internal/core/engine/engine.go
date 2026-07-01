@@ -1,0 +1,277 @@
+// Package engine assembles the single typed Snapshot that every frontend (the
+// Charm TUI and the headless JSON entrypoint) consumes (VAL-ARCH-002). It wires
+// the core sub-engines — config, providers/registries, detection, economics —
+// into one value. This milestone populates system info, the catalog projection,
+// real detection (installed harnesses + versions, recommendation-tool presence,
+// auth mode, plan/account tier, method-item presence rules), and seam-level
+// rating; and ingests real usage into the windows and per-harness token totals.
+//
+// This is a core engine package (VAL-ARCH-001): it imports config, data,
+// detect, providers, registry, economics, and snapshot — all core — and never
+// a presentation/TUI package.
+package engine
+
+import (
+	"context"
+	"os"
+	"runtime"
+	"time"
+
+	"tokenomics/internal/core/config"
+	"tokenomics/internal/core/data"
+	"tokenomics/internal/core/detect"
+	"tokenomics/internal/core/economics"
+	"tokenomics/internal/core/providers"
+	"tokenomics/internal/core/registry"
+	"tokenomics/internal/core/snapshot"
+)
+
+// Options configures snapshot assembly.
+type Options struct {
+	ToolVersion string
+	// Now lets callers inject the timestamp (tests/determinism). Zero → time.Now.
+	Now time.Time
+	// Config is the economics table to use. If empty, the embedded default is loaded.
+	Config config.Config
+	// DetectSources overrides the detection seams (PATH/exec/filesystem/keychain/
+	// account/rollout). Nil → detect.DefaultSources() (the real machine). Tests
+	// and deterministic snapshots inject stub sources here.
+	DetectSources *detect.Sources
+	// DataProviderID selects the usage source ("native" default, "ccusage").
+	// Ignored when Provider is set; an unavailable selection falls back to native.
+	DataProviderID string
+	// Provider injects a DataProvider directly (tests/fixtures). When nil the
+	// engine selects from the default registry using DataProviderID.
+	Provider registry.DataProvider
+	// CatalogPath is the user-editable recommendation catalog source
+	// (VAL-MENU-REG-001). Empty → providers.CatalogPath() (the real
+	// ~/.config/tokenomics/catalog.json); tests inject a temp file. A missing
+	// file yields the embedded defaults; a malformed one degrades to the
+	// defaults without failing snapshot assembly.
+	CatalogPath string
+}
+
+// Assemble builds the snapshot. It never panics on missing data: absent
+// harnesses, empty usage, blocked credentials, and unknown auth all degrade to
+// friendly zero/unknown states.
+func Assemble(ctx context.Context, opts Options) (snapshot.Snapshot, error) {
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	cfg := opts.Config
+	if len(cfg.Models) == 0 {
+		c, err := config.Default()
+		if err != nil {
+			return snapshot.Snapshot{}, err
+		}
+		cfg = c
+	}
+
+	srcs := detect.DefaultSources()
+	if opts.DetectSources != nil {
+		srcs = *opts.DetectSources
+	}
+
+	// The harness registry enumerates WHICH harnesses exist (open-closed seam,
+	// VAL-ARCH-004); the detect package decides HOW to detect each. Adding a
+	// harness provider makes it detected without editing detection logic.
+	reg := providers.DefaultHarnesses()
+	// The recommendation catalog is a data-driven registry seeded from the
+	// embedded defaults and merged with the user-editable source (VAL-MENU-REG-001).
+	// A malformed user file degrades to the embedded defaults rather than failing
+	// the whole snapshot.
+	catPath := opts.CatalogPath
+	if catPath == "" {
+		catPath = providers.CatalogPath()
+	}
+	cat, err := providers.LoadCatalog(catPath)
+	if err != nil {
+		cat = providers.DefaultCatalog()
+	}
+
+	specs := make([]detect.HarnessSpec, 0, reg.Len())
+	for _, p := range reg.List() {
+		specs = append(specs, detect.SpecForID(p.ID(), p.DisplayName()))
+	}
+	var toolIDs []string
+	for _, rec := range cat.List() {
+		if rec.Category != "method" { // method entries use rules, not signatures
+			toolIDs = append(toolIDs, rec.ID)
+		}
+	}
+
+	det := detect.Detect(ctx, srcs, detect.Request{HarnessSpecs: specs, ToolIDs: toolIDs})
+
+	// Usage ingestion: parse the machine's Claude/Codex logs (or the selected
+	// provider) into normalized records, then roll them into windows and
+	// per-harness totals.
+	records := ingest(ctx, opts)
+
+	sav := savings(cfg, records, det, now)
+	s := snapshot.Snapshot{
+		SchemaVersion: snapshot.SchemaVersion,
+		GeneratedAt:   now.UTC(),
+		System:        systemInfo(opts.ToolVersion),
+		Harnesses:     harnesses(reg, det, records, cfg),
+		Windows:       windows(cfg, records, now),
+		Savings:       sav,
+		Detection:     detection(cat, det),
+		DailyDrivers:  dailyDrivers(records),
+		DailySeries:   dailySeries(cfg, records, now, dailySeriesDays),
+		Catalog:       catalog(cat, det),
+	}
+	s.Rating = rating(cfg, cat, s.Detection.Methods, records, sav.PlanSubsidyMultiplier)
+	return s, nil
+}
+
+func systemInfo(toolVersion string) snapshot.SystemInfo {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		host = "unknown"
+	}
+	if toolVersion == "" {
+		toolVersion = "dev"
+	}
+	return snapshot.SystemInfo{
+		OS:          runtime.GOOS,
+		Arch:        runtime.GOARCH,
+		Hostname:    host,
+		ToolVersion: toolVersion,
+		GoVersion:   runtime.Version(),
+	}
+}
+
+// harnesses projects the detected harnesses (present, version, resolved path,
+// plan, auth mode) onto the snapshot, enumerated in registry order. Plan and
+// auth are attached when known regardless of presence (Codex plan is readable
+// from rollout data even if the binary is not on PATH).
+func harnesses(reg *registry.HarnessRegistry, det detect.Result, records []registry.UsageRecord, cfg config.Config) []snapshot.HarnessUsage {
+	byHarness := map[string][]registry.UsageRecord{}
+	for _, r := range records {
+		byHarness[r.Harness] = append(byHarness[r.Harness], r)
+	}
+	out := make([]snapshot.HarnessUsage, 0, reg.Len())
+	for _, p := range reg.List() {
+		id := p.ID()
+		hr := det.HarnessByID(id)
+		plan := det.PlanFor(id)
+		auth := det.AuthFor(id)
+		usage := byHarness[id]
+		h := snapshot.HarnessUsage{
+			Name:    id,
+			Present: hr.Present,
+			Version: hr.Version,
+			Path:    hr.Path,
+			Models:  usageModels(cfg, usage),
+			Totals:  harnessTotals(usage),
+			CostUSD: economics.CostOfRecords(cfg, usage, config.CostOptions{}).TotalUSD,
+		}
+		if plan.Tier != detect.PlanUnknown {
+			h.Plan = plan.Tier
+		}
+		if auth.Mode != detect.AuthUnknown {
+			h.AuthMode = auth.Mode
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+// dailyDrivers projects the core-ranked "daily driver" models and effort levels
+// (VAL-RANK-CORE-001) onto the snapshot so the first-run questionnaire can
+// present them in the order actually found (VAL-QA-RANK-001). Ranking order and
+// tiebreaks are owned by economics.Rank* — this only projects the result.
+func dailyDrivers(records []registry.UsageRecord) snapshot.DailyDrivers {
+	agg := data.Summarize(records)
+	project := func(r []economics.Ranked) []snapshot.RankedDriver {
+		if len(r) == 0 {
+			return nil
+		}
+		out := make([]snapshot.RankedDriver, 0, len(r))
+		for _, e := range r {
+			out = append(out, snapshot.RankedDriver{Key: e.Key, TotalTokens: e.TotalTokens, Rank: e.Rank})
+		}
+		return out
+	}
+	return snapshot.DailyDrivers{
+		Models:  project(economics.RankModels(agg)),
+		Efforts: project(economics.RankEfforts(agg)),
+	}
+}
+
+// detection surfaces the auth/plan summary (Claude as the primary harness) and
+// the method-item presence results. Presence is detection-driven; a method the
+// rules could not confirm stays false with an "unknown"/"na" confidence — never
+// falsely green.
+func detection(cat *registry.CatalogRegistry, det detect.Result) snapshot.Detection {
+	labels := map[string]string{}
+	for _, rec := range cat.List() {
+		labels[rec.ID] = rec.Title
+	}
+	methods := make([]snapshot.MethodStatus, 0, len(det.Methods))
+	for _, m := range det.Methods {
+		label := labels[m.ID]
+		if label == "" {
+			label = m.ID
+		}
+		methods = append(methods, snapshot.MethodStatus{
+			ID:         m.ID,
+			Label:      label,
+			Present:    m.Present,
+			Confidence: m.Confidence,
+			Note:       m.Note,
+		})
+	}
+	claudeAuth := det.AuthFor("claude")
+	claudePlan := det.PlanFor("claude")
+	return snapshot.Detection{
+		AuthMode:       claudeAuth.Mode,
+		PlanConfidence: claudePlan.Confidence,
+		Methods:        methods,
+	}
+}
+
+// catalog projects the recommendation catalog into the snapshot with each
+// entry's detection-driven Present flag: method entries from the method rules,
+// all other entries from their distribution-signature detection. The static
+// Confidence field keeps its meaning (how grounded the multiplier estimate is),
+// while Present drives green rendering.
+func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.CatalogEntry {
+	tools := map[string]detect.ToolResult{}
+	for _, t := range det.Tools {
+		tools[t.ID] = t
+	}
+	methods := map[string]detect.MethodResult{}
+	for _, m := range det.Methods {
+		methods[m.ID] = m
+	}
+
+	list := cat.List()
+	out := make([]snapshot.CatalogEntry, 0, len(list))
+	for _, rec := range list {
+		present := false
+		if rec.Category == "method" {
+			present = methods[rec.ID].Present
+		} else {
+			present = tools[rec.ID].Present
+		}
+		out = append(out, snapshot.CatalogEntry{
+			ID:                  rec.ID,
+			Title:               rec.Title,
+			Category:            rec.Category,
+			Present:             present,
+			Confidence:          rec.Confidence,
+			EffectiveMultiplier: rec.EffectiveMultiplier,
+			Formula:             rec.Formula,
+			Rationale:           rec.Rationale,
+			TokenMultiplier:     rec.TokenMultiplier,
+			CostMultiplier:      rec.CostMultiplier,
+			ActionOptions:       rec.ActionOptions,
+			Blurb:               rec.Blurb,
+			Placeholder:         rec.Placeholder,
+			IncompatibleWith:    rec.IncompatibleWith,
+		})
+	}
+	return out
+}

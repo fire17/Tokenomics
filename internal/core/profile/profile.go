@@ -1,0 +1,154 @@
+// Package profile defines the user preferences the first-run questionnaire
+// collects and the load/save policy for the tool's own profile file.
+//
+// The profile persists ONLY under the tool's config dir
+// (~/.config/tokenomics or $XDG_CONFIG_HOME/tokenomics) — never into a harness
+// data directory. All writes route through the safeio guard so that invariant
+// is structural (AGENTS.md hard rule #1, VAL-SAFETY-001). No credential/secret
+// VALUES are ever stored: only auth MODE labels ("oauth"/"api"/"unknown") and
+// plan tier names.
+//
+// This is a core engine package (VAL-ARCH-001): it imports only the standard
+// library and core safeio, never a presentation/TUI package. The Charm
+// questionnaire (presentation) depends on this; the reverse never happens.
+package profile
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"time"
+
+	"tokenomics/internal/core/safeio"
+)
+
+// SchemaVersion identifies the profile JSON contract version. Bump it when the
+// shape changes in a way a reader must notice.
+const SchemaVersion = "1"
+
+// FileName is the profile's fixed name inside the tool config dir.
+const FileName = "profile.json"
+
+// Source records whether a per-harness auth/plan value was auto-detected or
+// selected manually by the user (the AUTH-001 manual fallback).
+const (
+	SourceDetected = "detected"
+	SourceManual   = "manual"
+)
+
+// HarnessAuth captures one harness's auth mode + plan as surfaced/answered in
+// the questionnaire (VAL-QA-AUTH-001). Source distinguishes auto-detected values
+// from manually selected ones. No secret value is ever stored here.
+type HarnessAuth struct {
+	Name     string `json:"name"`
+	AuthMode string `json:"auth_mode"`
+	Plan     string `json:"plan"`
+	Source   string `json:"source"`
+}
+
+// Profile is the persisted answers of the first-run questionnaire. It is the
+// handoff schema other milestones (headless policy, dashboard personalization)
+// read. Field order is fixed for stable, deterministic JSON.
+type Profile struct {
+	SchemaVersion string    `json:"schema_version"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+
+	// BaselineModel and BaselineEffort are the user's usual model + effort
+	// (VAL-QA-SELECT-001), single-selected from the core-ranked daily drivers.
+	BaselineModel  string `json:"baseline_model"`
+	BaselineEffort string `json:"baseline_effort"`
+
+	// PreferredStack is the user's preferred model/tool stack in their chosen
+	// priority order (VAL-QA-REORDER-001) — persisted in the reordered order,
+	// not the input/default order.
+	PreferredStack []string `json:"preferred_stack"`
+
+	// PrimaryDriver is the harness the user reaches for first ("claude" or
+	// "codex"). CrossHarness is the OTHER harness the conditional follow-up asks
+	// about, and CrossFrequency is how often they use it (VAL-QA-COND-001).
+	PrimaryDriver  string `json:"primary_driver"`
+	CrossHarness   string `json:"cross_harness"`
+	CrossFrequency string `json:"cross_frequency"`
+
+	// Harnesses is the per-harness auth mode + plan, auto-detected where possible
+	// and manually selected where detection returned "unknown" (VAL-QA-AUTH-001).
+	Harnesses []HarnessAuth `json:"harnesses"`
+
+	// BannerFont is the chosen FIGlet banner font (persisted from the --font flag
+	// or the live 'f'-key toggle). Empty means "use the tool default"; the frontend
+	// validates it and falls back safely for an unknown value.
+	BannerFont string `json:"banner_font,omitempty"`
+}
+
+// Path returns the profile's absolute path inside the tool config dir
+// (~/.config/tokenomics/profile.json, honoring $XDG_CONFIG_HOME). It does not
+// create anything. It errors only if the config dir cannot be resolved.
+func Path() (string, error) {
+	return safeio.ConfigPath(FileName)
+}
+
+// Exists reports whether a saved profile is present. A resolution error or a
+// missing file reports false — the caller treats that as "first run" and
+// launches the questionnaire.
+func Exists() bool {
+	path, err := Path()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+// Load reads and decodes the saved profile from the tool config dir. A missing
+// file returns fs.ErrNotExist (wrapped) so callers can branch on first-run.
+func Load() (Profile, error) {
+	path, err := Path()
+	if err != nil {
+		return Profile{}, err
+	}
+	data, err := safeio.ReadFile(path)
+	if err != nil {
+		return Profile{}, err
+	}
+	return Parse(data)
+}
+
+// Parse decodes a profile from its JSON form.
+func Parse(data []byte) (Profile, error) {
+	var p Profile
+	if err := json.Unmarshal(data, &p); err != nil {
+		return Profile{}, fmt.Errorf("profile: parse: %w", err)
+	}
+	return p, nil
+}
+
+// Save writes the profile to the tool config dir as pretty JSON (0600 — the
+// profile carries no secrets but is user-scoped), returning the absolute path
+// written. It stamps SchemaVersion and the CreatedAt/UpdatedAt timestamps from
+// now if they are unset. The write is confined to the config dir by safeio, so
+// it can never land in a harness directory.
+func Save(p Profile, now time.Time) (string, error) {
+	if p.SchemaVersion == "" {
+		p.SchemaVersion = SchemaVersion
+	}
+	if p.CreatedAt.IsZero() {
+		p.CreatedAt = now.UTC()
+	}
+	p.UpdatedAt = now.UTC()
+
+	data, err := p.JSON()
+	if err != nil {
+		return "", err
+	}
+	return safeio.WriteConfigFile(FileName, data, 0o600)
+}
+
+// JSON returns the deterministic, indented JSON encoding of the profile.
+func (p Profile) JSON() ([]byte, error) {
+	data, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("profile: encode: %w", err)
+	}
+	return data, nil
+}

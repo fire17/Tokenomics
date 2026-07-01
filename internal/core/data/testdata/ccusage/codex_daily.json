@@ -1,0 +1,18 @@
+{
+  "daily": [
+    {
+      "date": "2026-06-30",
+      "inputTokens": 150,
+      "outputTokens": 30,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 15,
+      "reasoningOutputTokens": 7,
+      "totalTokens": 180,
+      "costUSD": 0.5,
+      "models": {
+        "gpt-5.4": {"inputTokens": 150, "outputTokens": 30, "cacheCreationTokens": 0, "cacheReadTokens": 15, "reasoningOutputTokens": 7, "totalTokens": 180, "isFallback": false}
+      }
+    }
+  ],
+  "totals": {"inputTokens": 150, "outputTokens": 30, "cacheCreationTokens": 0, "cacheReadTokens": 15, "reasoningOutputTokens": 7, "totalTokens": 180, "costUSD": 0.5}
+}
