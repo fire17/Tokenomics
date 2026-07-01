@@ -77,6 +77,11 @@ var bandWidthSteps = []float64{0.03, 1.0 / 12.0, gradient.NarrowBandWidth, 0.25,
 // watchSteps is the refresh-interval ladder.
 var watchSteps = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second, 60 * time.Second}
 
+// settingsSliderCells is the track width (in cells) of every numeric-knob slider —
+// a single known constant so the mouse hit-test can map an X column back to a
+// ladder rung deterministically (#4 SETTINGS SLIDERS + MOUSE).
+const settingsSliderCells = 24
+
 // nearestFloatIdx returns the index of the ladder rung closest to v.
 func nearestFloatIdx(steps []float64, v float64) int {
 	best, bestD := 0, math.MaxFloat64
@@ -119,6 +124,17 @@ func clampIdx(i, n int) int {
 	return i
 }
 
+// clamp01 clamps a fraction to [0,1] (#4 slider geometry).
+func clamp01(f float64) float64 {
+	if f < 0 {
+		return 0
+	}
+	if f > 1 {
+		return 1
+	}
+	return f
+}
+
 // toggleSettings opens the settings screen (remembering the current view so esc/S
 // returns to it) or closes it. Clear once because the panel geometry differs.
 func (m Model) toggleSettings() (tea.Model, tea.Cmd) {
@@ -130,6 +146,7 @@ func (m Model) toggleSettings() (tea.Model, tea.Cmd) {
 	m.view = viewSettings
 	m.settingsIdx = 0
 	m.settingsNotice = ""
+	m.settingsDragRow = -1 // #4 no drag in progress on open
 	return m, tea.ClearScreen
 }
 
@@ -360,13 +377,14 @@ func (m Model) settingValue(kind settingKind) string {
 		if v <= 0 {
 			v = 1.0
 		}
-		s := fmt.Sprintf("%.2f×", v)
+		s := sliderBar(m.animSpeedFrac(), settingsSliderCells) + "  " + fmt.Sprintf("%.2f×", v)
 		if !m.bannerColorMode.animated() {
 			s += dimStyle.Render("  (static mode)")
 		}
 		return s
 	case setBandWidth:
-		return bandWidthBar(m.effectiveBandWidth())
+		readout := dimStyle.Render("narrow") + " " + fmt.Sprintf("%.0f%%", m.effectiveBandWidth()*100) + " " + dimStyle.Render("wide")
+		return sliderBar(m.bandWidthFrac(), settingsSliderCells) + "  " + readout
 	case setStatusMode:
 		return statusModeName(m.statusMode)
 	case setTips:
@@ -375,7 +393,7 @@ func (m Model) settingValue(kind settingKind) string {
 		}
 		return "shown"
 	case setWatchInterval:
-		return m.effectiveInterval().String()
+		return sliderBar(m.watchFrac(), settingsSliderCells) + "  " + m.effectiveInterval().String()
 	case setReset:
 		return dimStyle.Render("press enter / R")
 	}
@@ -390,28 +408,142 @@ func onOff(b bool) string {
 	return "off"
 }
 
-// bandWidthBar renders the band width as narrow ◂——●——▸ wide over the ladder range,
-// so the relative spread reads at a glance.
-func bandWidthBar(w float64) string {
-	const cells = 12
-	lo, hi := bandWidthSteps[0], bandWidthSteps[len(bandWidthSteps)-1]
-	frac := (w - lo) / (hi - lo)
-	if frac < 0 {
-		frac = 0
-	}
-	if frac > 1 {
-		frac = 1
-	}
+// sliderBar renders a horizontal slider TRACK of `cells` cells: the portion left of
+// the handle is filled (━), the handle marks the current rung (●), and the rest is an
+// empty track (─). The returned string has NO surrounding padding, so its first cell
+// is column 0 of the value slot — the anchor the mouse hit-test relies on (#4).
+func sliderBar(frac float64, cells int) string {
+	frac = clamp01(frac)
 	pos := int(frac*float64(cells-1) + 0.5)
+	pos = clampIdx(pos, cells)
 	var b strings.Builder
-	for i := 0; i < cells; i++ {
-		if i == pos {
-			b.WriteString("●")
-		} else {
-			b.WriteString("─")
+	if pos > 0 {
+		b.WriteString(accentStyle.Render(strings.Repeat("━", pos)))
+	}
+	b.WriteString(accentStyle.Render("●"))
+	if rest := cells - 1 - pos; rest > 0 {
+		b.WriteString(dimStyle.Render(strings.Repeat("─", rest)))
+	}
+	return b.String()
+}
+
+// animSpeedFrac / bandWidthFrac / watchFrac map the current value of each numeric
+// knob onto its ladder as a [0,1] fraction, so the slider handle marks the live rung.
+func (m Model) animSpeedFrac() float64 {
+	return float64(nearestFloatIdx(animSpeedSteps, m.animSpeed)) / float64(len(animSpeedSteps)-1)
+}
+
+func (m Model) bandWidthFrac() float64 {
+	return float64(nearestFloatIdx(bandWidthSteps, m.effectiveBandWidth())) / float64(len(bandWidthSteps)-1)
+}
+
+func (m Model) watchFrac() float64 {
+	return float64(nearestDurIdx(watchSteps, m.effectiveInterval())) / float64(len(watchSteps)-1)
+}
+
+// numericSetting reports whether a row is a slider-backed numeric knob (the three
+// controls that support click/drag on their track).
+func numericSetting(kind settingKind) bool {
+	switch kind {
+	case setAnimSpeed, setBandWidth, setWatchInterval:
+		return true
+	}
+	return false
+}
+
+// settingsLabelW is the shared max-label width used both to render the aligned rows
+// and to compute the slider track's absolute column for the mouse hit-test (#4).
+func settingsLabelW() int {
+	w := 0
+	for _, r := range settingsRows() {
+		if n := lipgloss.Width(r.label); n > w {
+			w = n
 		}
 	}
-	return dimStyle.Render("narrow ") + accentStyle.Render(b.String()) + dimStyle.Render(" wide")
+	return w
+}
+
+// ---- #4 SETTINGS MOUSE hit-test (deterministic from the composeScreen geometry) ----
+
+// settingsContentY0 is the Y of the settings box's FIRST content line (the title):
+// the rows drawn above the box (optional reload banner + header) plus the box's top
+// border. panelBoxStyle has no vertical padding, so this is exact.
+func (m Model) settingsContentY0() int {
+	topOffset := 0
+	if m.showReloadBanner {
+		topOffset += lipgloss.Height(m.reloadBannerView())
+	}
+	topOffset += lipgloss.Height(m.headerView())
+	return topOffset + 1 // +1 = box top border
+}
+
+// settingsRowY is the terminal Y of row i's line, given the focused row. The +2 skips
+// the title+blank; a focus help line is inserted AFTER the focused row, so every row
+// past the cursor shifts down by one.
+func (m Model) settingsRowY(i int) int {
+	y := m.settingsContentY0() + 2 + i
+	if i > m.settingsIdx {
+		y++
+	}
+	return y
+}
+
+// settingsRowAt maps a click Y back to a settings row index (false when the click
+// misses every row line).
+func (m Model) settingsRowAt(y int) (int, bool) {
+	for i := range settingsRows() {
+		if m.settingsRowY(i) == y {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// settingsTrackX0 is the absolute column of the slider track's FIRST cell:
+// box border+pad (2) + cursor (2) + label (labelW) + the "   " gap (3). The cursor is
+// always 2 cells (focused "▸ " / unfocused "  "), so the track never shifts on focus.
+func settingsTrackX0() int {
+	return settingsLabelW() + 7
+}
+
+// settingsSliderIdxAt maps a mouse column x to the nearest ladder rung for a numeric
+// row of length n rungs.
+func settingsSliderIdxAt(x, n int) int {
+	frac := clamp01(float64(x-settingsTrackX0()) / float64(settingsSliderCells-1))
+	return clampIdx(int(frac*float64(n-1)+0.5), n)
+}
+
+// settingsApplySliderX sets the numeric knob `kind` from the mouse column x and returns
+// the persist Cmd. When the resulting rung equals the current value it is a no-op (nil
+// Cmd) — a natural debounce so a drag doesn't write to disk on every pixel (#4).
+func (m Model) settingsApplySliderX(kind settingKind, x int) (Model, tea.Cmd) {
+	switch kind {
+	case setAnimSpeed:
+		v := animSpeedSteps[settingsSliderIdxAt(x, len(animSpeedSteps))]
+		if v == m.animSpeed {
+			return m, nil
+		}
+		m.animSpeed = v
+		m.settingsNotice = "saved ✓"
+		return m, m.persistAnimSpeedCmd()
+	case setBandWidth:
+		v := bandWidthSteps[settingsSliderIdxAt(x, len(bandWidthSteps))]
+		if v == m.effectiveBandWidth() {
+			return m, nil
+		}
+		m.bandWidth = v
+		m.settingsNotice = "saved ✓"
+		return m, m.persistBandWidthCmd()
+	case setWatchInterval:
+		v := watchSteps[settingsSliderIdxAt(x, len(watchSteps))]
+		if v == m.effectiveInterval() {
+			return m, nil
+		}
+		m.watchInterval = v
+		m.settingsNotice = "saved ✓"
+		return m, m.persistWatchIntervalCmd()
+	}
+	return m, nil
 }
 
 // settingsView renders the bordered, self-documenting settings panel: one row per
@@ -423,12 +555,7 @@ func (m Model) settingsView() string {
 	if m.settingsIdx >= len(rows) {
 		m.settingsIdx = len(rows) - 1
 	}
-	labelW := 0
-	for _, r := range rows {
-		if n := lipgloss.Width(r.label); n > labelW {
-			labelW = n
-		}
-	}
+	labelW := settingsLabelW()
 
 	var lines []string
 	lines = append(lines, panelTitleStyle.Render("Settings")+dimStyle.Render("  — every preference persists as your default"), "")
@@ -451,7 +578,7 @@ func (m Model) settingsView() string {
 	if m.settingsNotice != "" {
 		indicator = okStyle.Render(m.settingsNotice)
 	}
-	legend := dimStyle.Render("↑/↓ move · ←/→ or -/+ adjust · enter toggle · R reset · esc/S close · ? help")
+	legend := dimStyle.Render("↑/↓ move · ←/→ / -/+ / mouse adjust · enter toggle · R reset · esc/S close · ? help")
 	lines = append(lines, "", indicator+"   "+legend)
 
 	return panelBoxStyle.Render(strings.Join(lines, "\n"))

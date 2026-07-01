@@ -479,7 +479,7 @@ Flags:
   --font NAME      banner FIGlet font (e.g. alligator2, roman); unknown → fallback
   --watch          start in watch mode (live refresh; toggle at runtime with 'w')
   --dynamic-colors start with the dynamic score-band banner (toggle at runtime with 'C')
-  --dev            dev-mode: auto-reload (re-exec) when the binary is rebuilt (toggle: ctrl+r)
+  --dev[=false]    dev-mode auto-reload (re-exec on rebuild) — ON by default; pass --dev=false to disable (ctrl+r toggles at runtime)
   --author         author a new local recommendation (also 'a' in the recs menu)
 
 On first run (no saved profile) tokenomics launches a short setup questionnaire

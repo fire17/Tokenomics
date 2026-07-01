@@ -175,6 +175,10 @@ type Model struct {
 	settingsIdx    int
 	prevView       viewState
 	settingsNotice string
+	// settingsDragRow is the row whose slider is being dragged with the mouse (#4),
+	// or -1 when no drag is in progress. Set on a left-click of a numeric row, updated
+	// on motion, cleared on release — so a drag is locked to the row it started on.
+	settingsDragRow int
 	// animSpeed scales the banner animation heartbeat (1.0 = default ~15fps); bandWidth
 	// is the gradient score-band width on the 0..1 rainbow axis (default gradient
 	// .NarrowBandWidth). Both are seeded from the profile and persisted live. Zero/unset
@@ -253,6 +257,7 @@ func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
 		snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{},
 		// #52 settings defaults
 		animSpeed: 1.0, bandWidth: gradient.NarrowBandWidth,
+		settingsDragRow: -1, // #4 no slider drag in progress
 		// #1 seed the jump target list from the snapshot; #13 seed the odometer sweep.
 		jumpTargets: BuildJumpTargets(s),
 		odometer:    NewOdometer(s.Savings.TotalUSD, s.Savings.TokensSaved),
@@ -374,6 +379,55 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.menuWheel(msg), nil
 		}
 		return m, nil
+
+	// ---- #4 SETTINGS SLIDERS + MOUSE — ADDITIVE (guarded to viewSettings). ----
+	// Mouse events only ever arrive in fullscreen (View sets MouseMode only then). For
+	// every non-settings view these three cases fall through to (m, nil), so the
+	// wheel-only behavior elsewhere is unchanged.
+	case tea.MouseClickMsg:
+		if m.view != viewSettings {
+			return m, nil
+		}
+		e := msg.Mouse()
+		if e.Button != tea.MouseLeft {
+			return m, nil
+		}
+		if row, ok := m.settingsRowAt(e.Y); ok {
+			m.settingsIdx = row
+			kind := settingsRows()[row].kind
+			if numericSetting(kind) {
+				// A numeric row: set the value from the click's X on the track and start a
+				// drag locked to this row (motion updates it, release ends it).
+				m.settingsDragRow = row
+				nm, cmd := m.settingsApplySliderX(kind, e.X)
+				return nm, cmd
+			}
+			// A bool/enum/reset row: reuse the keyboard activation (toggle / cycle / reset).
+			return m.activateSetting(kind)
+		}
+		return m, nil
+
+	case tea.MouseMotionMsg:
+		if m.view != viewSettings || m.settingsDragRow < 0 {
+			return m, nil
+		}
+		e := msg.Mouse()
+		if e.Button != tea.MouseLeft {
+			return m, nil
+		}
+		kind := settingsRows()[m.settingsDragRow].kind
+		if !numericSetting(kind) {
+			return m, nil
+		}
+		// Ignore e.Y so the grab stays locked to the row the drag started on; recompute
+		// the rung from e.X (debounced to rung crossings inside settingsApplySliderX).
+		nm, cmd := m.settingsApplySliderX(kind, e.X)
+		return nm, cmd
+
+	case tea.MouseReleaseMsg:
+		m.settingsDragRow = -1
+		return m, nil
+	// ---- end #4 SETTINGS MOUSE ----
 
 	case devTickMsg:
 		// Dev-mode heartbeat: keep polling the binary's file stamp while dev is on.
@@ -581,14 +635,9 @@ func (m Model) updateDashboard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// OSC 52 and flash a transient "copied" toast.
 		m.shareNotice = ShareConfirmation()
 		return m, CopySummaryCmd(m.snap)
-	case "S":
-		// #4/#19 cycle the daily trend sparkline metric ($/day → tokens/day →
-		// cache-read-share/day). The metric lives in a package singleton; re-render.
-		CycleSparkMetric()
-		if m.ready {
-			m.vp.SetContent(m.dashboardBody())
-		}
-		return m, nil
+	// NOTE: the dashboard 'S' sparkline-cycle case was removed — the global 'S' opens
+	// Settings (handled before per-view dispatch in Update), so this case was dead. The
+	// dashboard trend table has no sparkline-cycle key. (#5 keybindings audit.)
 	case "x":
 		// #11/#15/#16/#17/#20 toggle the extra read-only insight panels in the
 		// scrollable dashboard body. Height changes, so clear once.
@@ -1252,9 +1301,12 @@ func (m Model) footerView() string {
 	case viewRating:
 		help = "rating rubric drill-down · esc/b back · ? help · q quit"
 	case viewSettings:
-		help = "↑/↓ move · ←/→ or -/+ adjust · enter toggle · R reset · esc/S close · ? help · q quit"
+		help = "↑/↓ move · ←/→ / -/+ / mouse adjust · enter toggle · R reset · esc/S close · ? help · q quit"
 	default:
-		help = "↑/↓ scroll · m recs · c compare · r rating · n/N jump · x insights · y yank · w watch · S settings · ? help · q quit"
+		// Trimmed to fit a ~120-col footer without truncating "quit": drops the "enter/"
+		// prefix (enter also opens) and the "S settings" hint (S is a documented global
+		// in the '?' overlay). All the audit's newer keys stay (n/N · x · y · /).
+		help = "↑/↓ scroll · m recs · c compare · r rating · n/N jump · x insights · y yank · / spotlight · w watch · ? help · q quit"
 	}
 	// The font stays in the trailing metadata so the keybindings keep priority on a
 	// narrow terminal. The active glyph reads out by NAME (#50) — "glyph: ❖ diamond"

@@ -62,7 +62,11 @@ func globalGroups() []bindingGroup {
 		}},
 		{"settings", []keyBinding{
 			{"S / ,", "open the settings screen (all persisted prefs)"},
-			{"←/→ or -/+", "in settings: adjust anim speed · band width · etc."},
+			{"←/→ · -/+ · mouse", "in settings: click/drag a slider or adjust with keys"},
+		}},
+		{"mouse (fullscreen only)", []keyBinding{
+			{"wheel", "scroll the dashboard / move-or-scroll the recs list"},
+			{"click / drag", "in settings: set a slider row; toggle a bool/enum row"},
 		}},
 		{"help & quit", []keyBinding{
 			{"?", "toggle this help"},
@@ -128,6 +132,7 @@ func (m Model) viewBindings() []keyBinding {
 		return []keyBinding{
 			{"j / k · ↓/↑", "move between settings"},
 			{"h / l · ←/→ · -/+", "adjust the focused setting"},
+			{"mouse", "click/drag a slider; click a bool/enum row to toggle/cycle"},
 			{"enter / space", "toggle / cycle the focused setting"},
 			{"R", "reset all to defaults"},
 			{"esc / S", "close settings"},
@@ -147,6 +152,11 @@ func (m Model) viewBindings() []keyBinding {
 			{"enter / m / l / →", "open recommendations"},
 			{"c", "compare side by side"},
 			{"r", "rating drill-down"},
+			{"n / N", "jump to next / prev actionable"},
+			{"x", "toggle insights panels"},
+			{"y", "yank / export summary"},
+			{"/", "spotlight (model filter)"},
+			{"wheel", "scroll"},
 			{"esc", "quit"},
 		}
 	}
