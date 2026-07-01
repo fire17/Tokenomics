@@ -92,3 +92,43 @@ func WriteConfigFile(name string, data []byte, perm os.FileMode) (string, error)
 	}
 	return full, nil
 }
+
+// WriteConfigFileAtomic writes data to name inside the config dir like
+// WriteConfigFile, but durably: it writes a temp file in the SAME directory and
+// os.Renames it into place, so a crash mid-write can never leave a truncated or
+// corrupt file (the durability invariant for the authored-recs store). Same
+// escape guard applies. It returns the absolute path written.
+func WriteConfigFileAtomic(name string, data []byte, perm os.FileMode) (string, error) {
+	full, err := ConfigPath(name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := EnsureConfigDir(); err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(full)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("safeio: create dir for %s: %w", name, err)
+	}
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(full)+".tmp-*")
+	if err != nil {
+		return "", fmt.Errorf("safeio: temp for %s: %w", name, err)
+	}
+	tmpName := tmp.Name()
+	// Best-effort cleanup if we bail before the rename succeeds.
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return "", fmt.Errorf("safeio: write temp %s: %w", tmpName, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return "", fmt.Errorf("safeio: close temp %s: %w", tmpName, err)
+	}
+	if err := os.Chmod(tmpName, perm); err != nil {
+		return "", fmt.Errorf("safeio: chmod temp %s: %w", tmpName, err)
+	}
+	if err := os.Rename(tmpName, full); err != nil {
+		return "", fmt.Errorf("safeio: rename %s -> %s: %w", tmpName, full, err)
+	}
+	return full, nil
+}

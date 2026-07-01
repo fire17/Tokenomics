@@ -11,7 +11,10 @@ package registry
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -253,6 +256,138 @@ type Recommendation struct {
 	Placeholder         string   `json:"placeholder,omitempty"`
 	Confidence          string   `json:"confidence,omitempty"`
 	IncompatibleWith    []string `json:"incompatible_with,omitempty"`
+
+	// --- Authored-recommendation fields (LOCAL RECOMMENDATION AUTHORING) ------
+	// These extend the pure-data recommendation so a dev can draft a full new rec
+	// that flows through the whole pipeline (recs/compare/projection) with no
+	// engine change. They are all JSON-optional so existing/seeded entries and
+	// user catalog.json files are unaffected.
+
+	// URL is the rec's home/docs link (validated with net/url when set).
+	URL string `json:"url,omitempty"`
+	// UseCase is the "when to reach for this" note surfaced alongside Description.
+	UseCase string `json:"use_case,omitempty"`
+	// MultiplierMin/MultiplierMax are the low/high uncertainty BAND around the point
+	// EffectiveMultiplier (mirrors "range ×1.1–×1.7" prose, now structured). The band
+	// is DISPLAY/uncertainty only — compounding NEVER uses it, only EffectiveMultiplier
+	// — so the economics stay deterministic. A single value leaves both unset (or
+	// ==Effective); a range requires Min<=Effective<=Max.
+	MultiplierMin float64 `json:"multiplier_min,omitempty"`
+	MultiplierMax float64 `json:"multiplier_max,omitempty"`
+	// Setup is the per-harness install/prep/activate scripts + skills, keyed by
+	// harness id ("claude","codex" — the providers.DefaultHarnesses vocabulary).
+	// Scripts are stored as DATA/text only and are NOT executed this mission
+	// (AGENTS.md hard rule #3); this is the seam real actions plug into later.
+	Setup map[string]HarnessSetup `json:"setup,omitempty"`
+	// Source is the provenance badge: "authored" for user-drafted recs (vs
+	// empty/"default" for the shipped catalog), so the UI can badge them and a
+	// future enterprise-suggestion feeder can filter them.
+	Source string `json:"source,omitempty"`
+}
+
+// HarnessSetup carries a recommendation's per-harness setup as DATA/text only.
+// It is NOT executed this mission (AGENTS.md hard rule #3, descriptive text
+// only) — it is the seam a real install/prep/activate plugs into later.
+type HarnessSetup struct {
+	Install  string   `json:"install,omitempty"`
+	Prep     string   `json:"prep,omitempty"`
+	Activate string   `json:"activate,omitempty"`
+	Skills   []string `json:"skills,omitempty"`
+}
+
+// slugRe matches a well-formed id slug: lowercase alphanumerics separated by
+// single dashes (no leading/trailing/double dashes).
+var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// confidenceLevels is the closed set of allowed Confidence values.
+var confidenceLevels = map[string]bool{"low": true, "medium": true, "high": true}
+
+// Slugify derives an id slug from a title: lowercase, non-alphanumerics folded to
+// dashes, collapsed and trimmed. It is the ID an authored recommendation gets
+// from its Title.
+func Slugify(s string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			prevDash = false
+		default:
+			if !prevDash {
+				b.WriteByte('-')
+				prevDash = true
+			}
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// NormalizeAuthored fills the defaults an authored recommendation may omit: a
+// slug ID derived from the Title, Category "authored", Confidence "low" (an
+// authored estimate is low-confidence until calibrated), and a high Rank (100)
+// so authored recs sort AFTER the seeded biggest-savings-first block. It never
+// overwrites a value the author set. It runs before Validate.
+func (r *Recommendation) NormalizeAuthored() {
+	if r.ID == "" {
+		r.ID = Slugify(r.Title)
+	}
+	if r.Category == "" {
+		r.Category = "authored"
+	}
+	if r.Confidence == "" {
+		r.Confidence = "low"
+	}
+	if r.Rank == 0 {
+		r.Rank = 100
+	}
+}
+
+// Validate checks that a recommendation is well-formed enough to persist and
+// merge (the cheap gate run BEFORE any write). It is core, stdlib-only. Rules:
+// ID non-empty + slug-shaped; Title/Description required; EffectiveMultiplier>0;
+// a given range requires Min>0, Max>0 and Min<=Effective<=Max (rejecting Min>Max
+// or a band that excludes the point); a set URL must parse; Confidence in
+// {low,medium,high}. IncompatibleWith existence is intentionally NOT hard-failed
+// here (it is a warn, checked against the live catalog by the caller).
+func (r Recommendation) Validate() error {
+	if r.ID == "" {
+		return fmt.Errorf("recommendation: id is required")
+	}
+	if !slugRe.MatchString(r.ID) {
+		return fmt.Errorf("recommendation: id %q must be slug-shaped (lowercase letters, digits, dashes)", r.ID)
+	}
+	if strings.TrimSpace(r.Title) == "" {
+		return fmt.Errorf("recommendation %q: title is required", r.ID)
+	}
+	if strings.TrimSpace(r.Description) == "" {
+		return fmt.Errorf("recommendation %q: description is required", r.ID)
+	}
+	if r.EffectiveMultiplier <= 0 {
+		return fmt.Errorf("recommendation %q: effective multiplier must be > 0", r.ID)
+	}
+	// A range is "given" when either bound is set; then both must be valid and the
+	// point must fall inside the band. Compounding still uses only the point value.
+	if r.MultiplierMin != 0 || r.MultiplierMax != 0 {
+		if r.MultiplierMin <= 0 || r.MultiplierMax <= 0 {
+			return fmt.Errorf("recommendation %q: multiplier range needs both min and max > 0", r.ID)
+		}
+		if r.MultiplierMin > r.MultiplierMax {
+			return fmt.Errorf("recommendation %q: multiplier min (%.3g) exceeds max (%.3g)", r.ID, r.MultiplierMin, r.MultiplierMax)
+		}
+		if r.EffectiveMultiplier < r.MultiplierMin || r.EffectiveMultiplier > r.MultiplierMax {
+			return fmt.Errorf("recommendation %q: effective multiplier %.3g must fall within [%.3g, %.3g]", r.ID, r.EffectiveMultiplier, r.MultiplierMin, r.MultiplierMax)
+		}
+	}
+	if r.URL != "" {
+		if _, err := url.Parse(r.URL); err != nil {
+			return fmt.Errorf("recommendation %q: invalid url: %w", r.ID, err)
+		}
+	}
+	if r.Confidence != "" && !confidenceLevels[r.Confidence] {
+		return fmt.Errorf("recommendation %q: confidence %q must be one of low/medium/high", r.ID, r.Confidence)
+	}
+	return nil
 }
 
 // EffectiveMult returns the per-recommendation tokenomics multiplier used for

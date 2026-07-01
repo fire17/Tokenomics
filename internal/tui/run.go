@@ -111,6 +111,10 @@ type RunOptions struct {
 	SaveTipIndex     func(int) error
 	TipsDisabled     bool
 	SaveTipsDisabled func(bool) error
+	// AuthorSave persists a locally-authored recommendation (LOCAL RECOMMENDATION
+	// AUTHORING) through the safeio/usercatalog store; the menu 'a' key opens the
+	// authoring form. nil disables authoring (the 'a' key becomes a no-op).
+	AuthorSave AuthorSaveFunc
 }
 
 // RunResult reports what the interactive session wants next. When Reload is true
@@ -141,6 +145,7 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	m.tipsDisabled = opts.TipsDisabled
 	m.saveTipIndex = opts.SaveTipIndex
 	m.saveTipsDisabled = opts.SaveTipsDisabled
+	m.authorSave = opts.AuthorSave
 	// Bottom status-line mode + its persister, seeded from the profile.
 	if opts.StatusMode >= 0 && opts.StatusMode < int(statusModeCount) {
 		m.statusMode = statusMode(opts.StatusMode)

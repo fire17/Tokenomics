@@ -19,10 +19,28 @@ import (
 	"tokenomics/internal/core/config"
 	"tokenomics/internal/core/engine"
 	"tokenomics/internal/core/profile"
+	"tokenomics/internal/core/registry"
 	"tokenomics/internal/core/snapshot"
+	"tokenomics/internal/core/usercatalog"
 	"tokenomics/internal/tui"
 	ver "tokenomics/internal/version"
 )
+
+// authorSave persists a locally-authored recommendation through the
+// safeio/usercatalog store (LOCAL RECOMMENDATION AUTHORING): load the authored
+// store, Add the new rec (validated + collision-guarded), and write it back
+// atomically, returning the absolute path. It is the seam both the --author flag
+// and the in-TUI 'a'-key form persist through.
+func authorSave(rec registry.Recommendation) (string, error) {
+	s, err := usercatalog.Load()
+	if err != nil {
+		return "", err
+	}
+	if err := s.Add(rec); err != nil {
+		return "", err
+	}
+	return usercatalog.Save(s)
+}
 
 // version is the release string shown by --version, in the dashboard System panel,
 // and as the reload banner's version. It defaults to the single source of truth
@@ -52,6 +70,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		resumeView    string
 		reloaded      bool
 		dynamicColors bool
+		authorRec     bool
 	)
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
 	fs.BoolVar(&showHelp, "help", false, "print help and exit")
@@ -68,6 +87,8 @@ func run(args []string, stdout, stderr *os.File) int {
 	fs.StringVar(&resumeView, "resume-view", "", "reopen this view after a dev-mode reload (internal: dashboard|menu|compare|rating)")
 	fs.BoolVar(&reloaded, "reloaded", false, "internal: mark this process as a dev-mode reload (shows the ~20s reload banner)")
 	fs.BoolVar(&dynamicColors, "dynamic-colors", false, "start with the dynamic score-band banner gradient (toggle at runtime with 'C'; default is the static cyan→purple)")
+	fs.BoolVar(&authorRec, "author", false, "author a new local recommendation (also reachable with 'a' in the recs menu)")
+	fs.BoolVar(&authorRec, "author-rec", false, "author a new local recommendation (alias)")
 	fs.Usage = func() { usage(stderr, fs) }
 
 	if err := fs.Parse(args); err != nil {
@@ -112,6 +133,29 @@ func run(args []string, stdout, stderr *os.File) int {
 			return 1
 		}
 		fmt.Fprintln(stdout, string(data))
+		return 0
+	}
+
+	// LOCAL RECOMMENDATION AUTHORING (--author / --author-rec): run the standalone
+	// authoring form and exit. It needs an interactive TTY (we cannot drive a form
+	// on a pipe); the drafted rec is validated and persisted to the safeio-guarded
+	// authored-recs store, then it shows up in recs/compare/projection on the next
+	// run through the existing open-closed catalog seam.
+	if authorRec {
+		if !term.IsTerminal(stdout.Fd()) {
+			fmt.Fprintln(stderr, "tokenomics: --author needs an interactive terminal")
+			return 2
+		}
+		res, err := tui.RunRecAuthor(authorSave, os.Stdin, stdout)
+		if err != nil {
+			fmt.Fprintf(stderr, "tokenomics: author: %v\n", err)
+			return 1
+		}
+		if res.Aborted() {
+			fmt.Fprintln(stdout, "authoring canceled — nothing saved")
+			return 0
+		}
+		fmt.Fprintf(stdout, "recommendation saved to %s\nrun `tokenomics` to see it in the recommendations menu\n", res.SavedPath())
 		return 0
 	}
 
@@ -235,6 +279,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		BannerColorMode: bannerColorMode, SaveBannerColorMode: saveBannerColorMode,
 		TipIndex: tipIndex, SaveTipIndex: saveTipIndex,
 		TipsDisabled: tipsDisabled, SaveTipsDisabled: saveTipsDisabled,
+		AuthorSave: authorSave,
 	}
 	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
 	case tui.ModePlain:
@@ -349,6 +394,7 @@ Flags:
   --watch          start in watch mode (live refresh; toggle at runtime with 'w')
   --dynamic-colors start with the dynamic score-band banner (toggle at runtime with 'C')
   --dev            dev-mode: auto-reload (re-exec) when the binary is rebuilt (toggle: ctrl+r)
+  --author         author a new local recommendation (also 'a' in the recs menu)
 
 On first run (no saved profile) tokenomics launches a short setup questionnaire
 and writes ~/.config/tokenomics/profile.json; later runs skip it. With no flags

@@ -33,6 +33,8 @@ func viewName(v viewState) string {
 		return "compare (side by side)"
 	case viewRating:
 		return "rating drill-down"
+	case viewAuthoring:
+		return "author a recommendation"
 	default:
 		return "dashboard"
 	}
@@ -83,6 +85,7 @@ func (m Model) viewBindings() []keyBinding {
 			{"j / k · ↓/↑", "move selection"},
 			{"g / G", "first / last"},
 			{"space", "select to add (projection)"},
+			{"a", "author a new recommendation"},
 			{"p", "toggle descriptions panel"},
 			{"s", "submit selected (mock)"},
 			{"enter / l / →", "open recommendation"},
@@ -112,6 +115,14 @@ func (m Model) viewBindings() []keyBinding {
 	case viewRating:
 		return []keyBinding{
 			{"esc / b", "back to dashboard"},
+		}
+	case viewAuthoring:
+		return []keyBinding{
+			{"tab / shift+tab", "move between fields"},
+			{"enter", "newline (in a text area)"},
+			{"backspace", "delete a character"},
+			{"ctrl+s", "save the recommendation"},
+			{"esc", "cancel (nothing saved)"},
 		}
 	default: // dashboard
 		return []keyBinding{

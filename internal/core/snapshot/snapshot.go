@@ -255,6 +255,29 @@ type CatalogEntry struct {
 	// (VAL-COMPARE-002) honoring flagged pairs. It is catalog data, so it stays
 	// user-editable without any logic change.
 	IncompatibleWith []string `json:"incompatible_with,omitempty"`
+
+	// --- Authored-recommendation fields (LOCAL RECOMMENDATION AUTHORING) ------
+	// These mirror the new registry.Recommendation fields so a locally-authored rec
+	// carries its full detail into the snapshot for any frontend to render. Source
+	// badges provenance ("authored"); the multiplier BAND (Min/Max) is display/
+	// uncertainty only and is NEVER used by the compounding engine.
+	URL           string                  `json:"url,omitempty"`
+	UseCase       string                  `json:"use_case,omitempty"`
+	MultiplierMin float64                 `json:"multiplier_min,omitempty"`
+	MultiplierMax float64                 `json:"multiplier_max,omitempty"`
+	Setup         map[string]HarnessSetup `json:"setup,omitempty"`
+	Source        string                  `json:"source,omitempty"`
+}
+
+// HarnessSetup mirrors registry.HarnessSetup in the snapshot contract: a rec's
+// per-harness install/prep/activate scripts + skills, carried as DATA/text only
+// (NOT executed this mission — AGENTS.md hard rule #3). snapshot is a leaf
+// package (VAL-ARCH-001), so it mirrors the type rather than importing registry.
+type HarnessSetup struct {
+	Install  string   `json:"install,omitempty"`
+	Prep     string   `json:"prep,omitempty"`
+	Activate string   `json:"activate,omitempty"`
+	Skills   []string `json:"skills,omitempty"`
 }
 
 // EffectiveMult returns the per-recommendation tokenomics multiplier used for

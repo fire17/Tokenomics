@@ -5,10 +5,22 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"tokenomics/internal/core/registry"
+	"tokenomics/internal/core/safeio"
+	"tokenomics/internal/core/usercatalog"
 )
+
+// init wires the seeded/shipped-ID guard into the authored-recs store so
+// usercatalog.Add refuses IDs that would shadow a shipped recommendation. It is
+// dependency inversion (usercatalog stays free of any import of these defaults),
+// so there is no import cycle.
+func init() {
+	usercatalog.Reserved = func(id string) bool {
+		_, ok := DefaultCatalog().Get(id)
+		return ok
+	}
+}
 
 // commonActions are the placeholder action-options every recommendation
 // exposes this mission. Selecting any of these shows descriptive text only —
@@ -231,11 +243,11 @@ func defaultRecommendations() []registry.Recommendation {
 			Formula:             "1/(1 − share×reduction) = 1/(1 − 0.35×0.667) ≈ 1.30; range ×1.15–×1.7 — ×3.36 is codex-utilization's PER-WORK figure, so the honest whole-session value is the slice-diluted ×3.36 (~35% of dollars deferred at ~×3 per-work); Overlap with codex-utilization / model-auto-select",
 			Rationale:           "Deferring suitable Claude subagent work to Codex (GPT-5.5) is genuinely cheaper on that work — but ×3.36 is codex-utilization's PER-WORK figure (base price × tokenizer compression × agentic efficiency: the value of Codex on the work you actually give it), and deferral is by definition PARTIAL: a Claude-first driver offloads only some token-heavy, routine sub-work. Applying the full per-work ×3.36 as a whole-session multiplier double-counts the same routing lever — and if codex-utilization (×3.36) were also active, the naive product ×11.3 would come from one underlying mechanism. The honest whole-session value is the slice-diluted ×3.36: 1/(1−0.35×0.667) ≈ ×1.3 (~35% of dollars deferred at ~×3 per-work after coordination overhead), a real ~23% blended cut. It helps most when a Claude-first stack fans out many routine sub-tasks that do not need the top model's quality; it does NOT touch the main Claude orchestrator or the harder work where Opus's SWE-bench-Pro lead matters. Flagged as an Overlap with codex-utilization (and model-auto-select) so the compounding engine counts only the strongest routing lever. Range ×1.15–×1.7; confidence low — it inherits codex-utilization's medium-confidence base economics, but the deferred share and Claude-first coordination overhead are workload-dependent and unmeasured (clearly cheaper vs Sonnet, weaker vs Opus) (confidence: low).",
 			TokenMultiplier:     1.3, CostMultiplier: 0.5, Confidence: "low",
-			IncompatibleWith:    []string{"codex-utilization", "model-auto-select"},
-			Blurb:         "Defer Claude subagents to Codex as cheaper, more token-efficient workers.",
-			Description:   "Defer suitable Claude subagent work to Codex as efficient workers — more token-efficient and cheaper for comparable quality — so routine sub-work runs cheaper without changing your primary agent. ×3.36 is codex-utilization's per-work figure; deferral is partial, so the honest whole-session value is the slice-diluted ~×1.3 (~35% deferred). Overlaps codex-utilization / model-auto-select (same routing lever), so it does not compound with them. Low-confidence, range ×1.15–×1.7.",
-			Placeholder:   "**Defer Claude subagents to Codex** as efficient workers: Codex is more token-efficient and cheaper for comparable quality, so routine sub-work is cheaper without changing your main driver.\n\nThe per-*work* edge is codex-utilization's **×3.36**, but deferral is **partial** — only a slice of dollars is offloaded — so the honest **whole-session** value is the slice-diluted **~×1.3** (~35% deferred at ~×3 per-work; range ×1.15–×1.7). Carrying the full ×3.36 would **double-count** the Codex lever, so this entry is flagged **Overlap** with Codex utilization (and model auto-select) and does not compound with them.\n\n**Caveat:** the cheaper / more-efficient framing is a **low-confidence, caveated estimate** (clearly cheaper vs Sonnet, weaker vs Opus per SWE-bench Pro; see also Codex utilization).",
-			ActionOptions: commonActions(),
+			IncompatibleWith: []string{"codex-utilization", "model-auto-select"},
+			Blurb:            "Defer Claude subagents to Codex as cheaper, more token-efficient workers.",
+			Description:      "Defer suitable Claude subagent work to Codex as efficient workers — more token-efficient and cheaper for comparable quality — so routine sub-work runs cheaper without changing your primary agent. ×3.36 is codex-utilization's per-work figure; deferral is partial, so the honest whole-session value is the slice-diluted ~×1.3 (~35% deferred). Overlaps codex-utilization / model-auto-select (same routing lever), so it does not compound with them. Low-confidence, range ×1.15–×1.7.",
+			Placeholder:      "**Defer Claude subagents to Codex** as efficient workers: Codex is more token-efficient and cheaper for comparable quality, so routine sub-work is cheaper without changing your main driver.\n\nThe per-*work* edge is codex-utilization's **×3.36**, but deferral is **partial** — only a slice of dollars is offloaded — so the honest **whole-session** value is the slice-diluted **~×1.3** (~35% deferred at ~×3 per-work; range ×1.15–×1.7). Carrying the full ×3.36 would **double-count** the Codex lever, so this entry is flagged **Overlap** with Codex utilization (and model auto-select) and does not compound with them.\n\n**Caveat:** the cheaper / more-efficient framing is a **low-confidence, caveated estimate** (clearly cheaper vs Sonnet, weaker vs Opus per SWE-bench Pro; see also Codex utilization).",
+			ActionOptions:    commonActions(),
 		},
 	}
 }
@@ -248,15 +260,13 @@ func defaultRecommendations() []registry.Recommendation {
 // (VAL-MENU-REG-001), and it lives under the tool's own config dir — never a
 // harness directory (AGENTS.md hard rule #1).
 func CatalogPath() string {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		base = filepath.Join(home, ".config")
+	// Route through safeio.ConfigPath for consistency with the rest of the tool's
+	// config-dir policy (functionally identical to the old os.Getenv path).
+	path, err := safeio.ConfigPath("catalog.json")
+	if err != nil {
+		return ""
 	}
-	return filepath.Join(base, "tokenomics", "catalog.json")
+	return path
 }
 
 // DefaultCatalog returns a registry pre-populated with the embedded default
@@ -283,10 +293,22 @@ func DefaultCatalog() *registry.CatalogRegistry {
 // degrade gracefully rather than lose the whole catalog.
 func LoadCatalog(path string) (*registry.CatalogRegistry, error) {
 	r := DefaultCatalog()
+
+	// LOCALLY AUTHORED recommendations merge FIRST, through the same neutral Upsert
+	// seam catalog.json uses: a new authored ID is ADDED, and a power user's
+	// catalog.json (merged below) can still OVERRIDE it. So authored recs simply
+	// appear downstream (recs/compare/projection) with no engine change
+	// (VAL-MENU-REG-001). A malformed store is skipped, never failing the catalog.
+	if store, err := usercatalog.Load(); err == nil {
+		for _, rec := range store.Recommendations {
+			_ = r.Upsert(rec)
+		}
+	}
+
 	if path == "" {
 		return r, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return r, nil
