@@ -259,7 +259,7 @@ func (m Model) toggleDottedISetting() (tea.Model, tea.Cmd) {
 // starting the heartbeat when entering an animated mode) and persists it.
 func (m Model) setColorMode(mode bannerColorMode) (tea.Model, tea.Cmd) {
 	m.bannerColorMode = mode
-	m.animFrame = 0
+	m.animPhaseAcc = 0.0
 	cmds := []tea.Cmd{m.persistBannerColorModeCmd()}
 	if m.bannerColorMode.animated() {
 		cmds = append(cmds, m.bannerAnimCmd())
@@ -285,7 +285,7 @@ func (m Model) resetSettings() (tea.Model, tea.Cmd) {
 	m.dottedI = false
 	m.prefixIdx = 0
 	m.bannerColorMode = colorStatic
-	m.animFrame = 0
+	m.animPhaseAcc = 0.0
 	m.animSpeed = 1.0
 	m.bandWidth = gradient.NarrowBandWidth
 	m.statusMode = statusNextAction

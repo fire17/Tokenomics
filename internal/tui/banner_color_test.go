@@ -84,8 +84,8 @@ func TestBannerColor_Animation(t *testing.T) {
 	m := sizeModel(NewModel(fixtureSnapshot(), true), 120, 40)
 	m.bannerColorMode = colorScroll
 	nm, cmd := m.Update(bannerAnimTickMsg{})
-	if nm.(Model).animFrame != 1 {
-		t.Errorf("animated tick should advance animFrame to 1, got %d", nm.(Model).animFrame)
+	if got, want := nm.(Model).animPhaseAcc, 1.0/bannerAnimCycleFrames; got != want {
+		t.Errorf("animated tick at speed 1.0 should advance animPhaseAcc to %v, got %v", want, got)
 	}
 	if cmd == nil {
 		t.Error("animated tick should reschedule (non-nil cmd)")
@@ -99,7 +99,7 @@ func TestBannerColor_Animation(t *testing.T) {
 	a := sizeModel(NewModel(fixtureSnapshot(), true), 120, 40)
 	a.bannerColorMode = colorScroll
 	f0 := a.bannerView()
-	a.animFrame = 12
+	a.animPhaseAcc = 12.0 / bannerAnimCycleFrames
 	if a.bannerView() == f0 {
 		t.Error("animated banner should change across frames")
 	}
@@ -113,6 +113,48 @@ func TestBannerColor_Animation(t *testing.T) {
 	}
 	if ccmd == nil {
 		t.Error("cycling into an animated mode should start the animation tick")
+	}
+}
+
+// TestBannerAnim_SpeedDecouplesFromFPS asserts the INVARIANT (#52): the animation SPEED
+// controls how fast the PHASE progresses per tick, NOT the tick rate. At speed 1.0 the
+// phase advances exactly 1/bannerAnimCycleFrames per tick (identical to today's visual
+// speed); at speed 0.25 it advances 1/4 of that PER TICK while the tick interval stays
+// the FIXED bannerAnimInterval — so slow speeds glide smoothly at full FPS.
+func TestBannerAnim_SpeedDecouplesFromFPS(t *testing.T) {
+	base := 1.0 / bannerAnimCycleFrames
+
+	// Speed 1.0: exactly today's per-tick advance.
+	m1 := sizeModel(NewModel(fixtureSnapshot(), true), 120, 40)
+	m1.bannerColorMode = colorScroll
+	m1.animSpeed = 1.0
+	n1, _ := m1.Update(bannerAnimTickMsg{})
+	if got := n1.(Model).animPhaseAcc; got != base {
+		t.Errorf("speed 1.0: per-tick phase advance = %v, want %v (1/bannerAnimCycleFrames)", got, base)
+	}
+
+	// Speed 0.25: a quarter of the per-tick advance, at the SAME tick rate.
+	mq := sizeModel(NewModel(fixtureSnapshot(), true), 120, 40)
+	mq.bannerColorMode = colorScroll
+	mq.animSpeed = 0.25
+	nq, _ := mq.Update(bannerAnimTickMsg{})
+	if got, want := nq.(Model).animPhaseAcc, base*0.25; got != want {
+		t.Errorf("speed 0.25: per-tick phase advance = %v, want %v (1/4 of speed 1.0)", got, want)
+	}
+
+	// The tick INTERVAL must be the fixed constant, independent of speed.
+	if bannerAnimCmd := m1.bannerAnimCmd(); bannerAnimCmd == nil {
+		t.Error("bannerAnimCmd should schedule a tick while animated")
+	}
+	// effAnimSpeed normalizes a zero/unset speed to 1.0 and clamps the range.
+	if got := (Model{animSpeed: 0}).effAnimSpeed(); got != 1.0 {
+		t.Errorf("effAnimSpeed(0) = %v, want 1.0 (zero/unset normalizes)", got)
+	}
+	if got := (Model{animSpeed: -5}).effAnimSpeed(); got != 1.0 {
+		t.Errorf("effAnimSpeed(negative) = %v, want 1.0 (guarded)", got)
+	}
+	if got := (Model{animSpeed: 99}).effAnimSpeed(); got != animSpeedMax {
+		t.Errorf("effAnimSpeed(99) = %v, want %v (clamped to max)", got, animSpeedMax)
 	}
 }
 

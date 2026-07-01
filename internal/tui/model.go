@@ -64,10 +64,12 @@ type Model struct {
 	// banner_color.go.
 	bannerColorMode     bannerColorMode
 	saveBannerColorMode func(int) error
-	// animFrame is the banner animation counter (#45), advanced by a ~15fps tick that
-	// runs ONLY while an animated color mode is active; animPhase derives the seamless
-	// loop position from it.
-	animFrame int
+	// animPhaseAcc is the banner animation phase accumulator (#45/#52), a continuous
+	// float advanced by effAnimSpeed()/bannerAnimCycleFrames each fixed-rate tick that
+	// runs ONLY while an animated color mode is active. The speed setting changes how
+	// fast the phase PROGRESSES (not the tick rate), so slow speeds glide smoothly.
+	// animPhase() exposes it; the color math wraps it (HueColor) for a seamless loop.
+	animPhaseAcc float64
 
 	width  int
 	height int
@@ -179,10 +181,11 @@ type Model struct {
 	// or -1 when no drag is in progress. Set on a left-click of a numeric row, updated
 	// on motion, cleared on release — so a drag is locked to the row it started on.
 	settingsDragRow int
-	// animSpeed scales the banner animation heartbeat (1.0 = default ~15fps); bandWidth
-	// is the gradient score-band width on the 0..1 rainbow axis (default gradient
-	// .NarrowBandWidth). Both are seeded from the profile and persisted live. Zero/unset
-	// normalizes to the default (see animInterval / effectiveBandWidth).
+	// animSpeed scales how fast the banner animation PROGRESSES (1.0 = default speed),
+	// advancing the phase per fixed-rate tick — NOT the frame rate, so it stays smooth;
+	// bandWidth is the gradient score-band width on the 0..1 rainbow axis (default
+	// gradient.NarrowBandWidth). Both are seeded from the profile and persisted live.
+	// Zero/unset normalizes to the default (see effAnimSpeed / effectiveBandWidth).
 	animSpeed float64
 	bandWidth float64
 	// Persisters for the settings-only knobs that previously lived only in memory
@@ -1105,7 +1108,7 @@ func (m Model) persistStatusModeCmd() tea.Cmd {
 // relayout is needed.
 func (m Model) cycleBannerColorMode() (tea.Model, tea.Cmd) {
 	m.bannerColorMode = (m.bannerColorMode + 1) % bannerColorModeCount
-	m.animFrame = 0 // restart the animation cleanly on each entry
+	m.animPhaseAcc = 0.0 // restart the animation cleanly on each entry
 	cmds := []tea.Cmd{m.persistBannerColorModeCmd()}
 	// Entering an animated mode starts the ~15fps heartbeat; a static mode leaves it
 	// stopped (the tick self-cancels — see onBannerAnimTick), so it costs nothing.
@@ -1122,7 +1125,11 @@ func (m Model) onBannerAnimTick() (Model, tea.Cmd) {
 	if !m.bannerColorMode.animated() {
 		return m, nil // pause: loop dies
 	}
-	m.animFrame++
+	// Advance the FLOAT phase by the effective speed (not the tick rate): at speed 1.0
+	// the phase gains 1/bannerAnimCycleFrames per fixed-rate tick — exactly today's
+	// visual speed; slower speeds advance proportionally less per tick at the SAME FPS,
+	// so the animation stays smooth instead of stepping.
+	m.animPhaseAcc += m.effAnimSpeed() / bannerAnimCycleFrames
 	return m, m.bannerAnimCmd()
 }
 

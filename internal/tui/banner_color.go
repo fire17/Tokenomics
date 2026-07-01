@@ -55,49 +55,52 @@ func bannerColorModeName(m bannerColorMode) string {
 	}
 }
 
-// Animation heartbeat (#45): ~15fps, flicker-free. The tick only reschedules while an
-// animated mode is active (see onBannerAnimTick), so a static mode costs nothing and
-// the bubbletea diff repaints only the banner's colored cells (no clears, no glitch).
+// Animation heartbeat (#45): a CONSTANT high frame rate, flicker-free. The tick period
+// is FIXED (never scaled by animSpeed) so the animation is always SMOOTH — the speed
+// setting advances the phase per tick instead (see onBannerAnimTick), so even a very
+// slow speed glides at full FPS rather than stepping choppily. The tick only reschedules
+// while an animated mode is active (see onBannerAnimTick), so a static mode costs nothing
+// and the bubbletea diff repaints only the banner's colored cells (no clears, no glitch).
 const (
-	bannerAnimInterval    = 66 * time.Millisecond // ~15fps
-	bannerAnimCycleFrames = 45.0                  // frames per seamless loop (~3s)
+	bannerAnimInterval    = 66 * time.Millisecond // ~15fps, fixed refresh rate (speed-independent)
+	bannerAnimCycleFrames = 45.0                  // phase units per seamless loop (~3s at speed 1.0)
 )
 
 type bannerAnimTickMsg struct{}
 
 // animSpeedMin / animSpeedMax clamp the settings #52 animation SPEED multiplier so
-// a fast speed can't run the repaint away (30fps cap) and a slow one still ticks
-// (~2.5fps floor).
+// a fast speed can't run the phase away and a slow one still advances (a zero/unset
+// speed normalizes to 1.0; a negative is impossible after the clamp).
 const (
-	animSpeedFloorInterval = 33 * time.Millisecond  // 30fps cap
-	animSpeedCeilInterval  = 400 * time.Millisecond // ~2.5fps floor
+	animSpeedMin = 0.25
+	animSpeedMax = 4.0
 )
 
-// animInterval is the banner animation tick period scaled by the persisted
-// animation SPEED (settings #52): interval = clamp(bannerAnimInterval / speed).
-// Faster speed → shorter interval → animFrame advances more often → every animated
-// mode animates faster in wall-clock while the 45-frame seamless loop is preserved.
-// A zero/unset speed normalizes to 1.0 so a zero-value Model is safe.
-func (m Model) animInterval() time.Duration {
+// effAnimSpeed is the EFFECTIVE animation speed used to advance the phase each tick:
+// the persisted animation SPEED (settings #52) clamped to [animSpeedMin, animSpeedMax],
+// with a zero/unset (or negative) value normalized to 1.0 so a zero-value Model animates
+// at exactly today's speed. This scales how fast the phase PROGRESSES, NOT the tick rate,
+// so the frame rate stays constant and smooth at every speed.
+func (m Model) effAnimSpeed() float64 {
 	sp := m.animSpeed
 	if sp <= 0 {
-		sp = 1.0
+		return 1.0
 	}
-	d := time.Duration(float64(bannerAnimInterval) / sp)
-	if d < animSpeedFloorInterval {
-		d = animSpeedFloorInterval
+	if sp < animSpeedMin {
+		return animSpeedMin
 	}
-	if d > animSpeedCeilInterval {
-		d = animSpeedCeilInterval
+	if sp > animSpeedMax {
+		return animSpeedMax
 	}
-	return d
+	return sp
 }
 
-// bannerAnimCmd schedules the next banner animation tick at the speed-scaled
-// interval (settings #52). It is a Model method (not a package func) so the tick
-// cadence tracks the live m.animSpeed.
+// bannerAnimCmd schedules the next banner animation tick at the FIXED refresh interval
+// (bannerAnimInterval). The interval is deliberately independent of m.animSpeed: speed
+// changes the per-tick phase advance (onBannerAnimTick), not the cadence, so the banner
+// stays smooth at every speed.
 func (m Model) bannerAnimCmd() tea.Cmd {
-	return tea.Tick(m.animInterval(), func(time.Time) tea.Msg { return bannerAnimTickMsg{} })
+	return tea.Tick(bannerAnimInterval, func(time.Time) tea.Msg { return bannerAnimTickMsg{} })
 }
 
 // effectiveBandWidth is the persisted gradient BAND-WIDTH (settings #52), or the
@@ -110,9 +113,11 @@ func (m Model) effectiveBandWidth() float64 {
 	return m.bandWidth
 }
 
-// animPhase grows ~1.0 per loop; the color math wraps it (HueColor) so animations
-// loop seamlessly.
-func (m Model) animPhase() float64 { return float64(m.animFrame) / bannerAnimCycleFrames }
+// animPhase is the continuous FLOAT phase accumulator (grows ~1.0 per loop at speed
+// 1.0); the color math wraps it (HueColor) so animations loop seamlessly. It advances
+// by effAnimSpeed()/bannerAnimCycleFrames each fixed-rate tick, giving a smooth glide
+// at every speed.
+func (m Model) animPhase() float64 { return m.animPhaseAcc }
 
 // bannerView renders the decorated banner (font + ï + prefix art) in the current
 // color mode. Static/dynamic are steady; the animated modes fold in animPhase.
