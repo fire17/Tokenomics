@@ -256,6 +256,45 @@ func TestAnimationPrimitives(t *testing.T) {
 		}
 	})
 
+	t.Run("FlowRampW span 1.0 is byte-identical to FlowRamp", func(t *testing.T) {
+		for _, phase := range []float64{0, 0.5, -0.3, 1.7} {
+			for _, n := range []int{1, 5, 12, 37} {
+				a := FlowRamp(n, phase)
+				b := FlowRampW(n, phase, 1.0)
+				if len(a) != len(b) {
+					t.Fatalf("len mismatch n=%d phase=%g: %d vs %d", n, phase, len(a), len(b))
+				}
+				for i := range a {
+					if a[i] != b[i] {
+						t.Errorf("FlowRampW(%d,%g,1.0)[%d]=%q != FlowRamp=%q", n, phase, i, b[i], a[i])
+					}
+				}
+			}
+		}
+		if got := FlowRampW(0, 0, 1.0); len(got) != 0 {
+			t.Errorf("FlowRampW(0) = %v, want empty", got)
+		}
+	})
+
+	t.Run("FlowRampW span changes the swept hue-arc", func(t *testing.T) {
+		base := FlowRampW(12, 0, 1.0)
+		narrow := FlowRampW(12, 0, 0.25) // 2^-2
+		wide := FlowRampW(12, 0, 4.0)    // 2^+2
+		if len(narrow) != 12 || len(wide) != 12 {
+			t.Fatalf("unexpected lens %d %d", len(narrow), len(wide))
+		}
+		// Cell 0 is fraction 0 → identical regardless of span; later cells must differ.
+		if narrow[0] != base[0] || wide[0] != base[0] {
+			t.Error("cell 0 (fraction 0) should be span-invariant")
+		}
+		if equalRamp(base, narrow) {
+			t.Error("narrow span should compress hues (differ from full arc)")
+		}
+		if equalRamp(base, wide) {
+			t.Error("wide span should spread hues past 360 (differ from full arc)")
+		}
+	})
+
 	t.Run("Dim darkens, lightens (clamped), and passes malformed through", func(t *testing.T) {
 		if got := Dim("#ffffff", 0); got != "#000000" {
 			t.Errorf("Dim(white, 0) = %q, want #000000", got)
@@ -314,4 +353,17 @@ func TestOffsetWidthMapping(t *testing.T) {
 			}
 		}
 	})
+}
+
+// equalRamp reports whether two color ramps are element-wise identical.
+func equalRamp(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

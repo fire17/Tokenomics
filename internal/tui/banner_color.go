@@ -113,6 +113,17 @@ func (m Model) effectiveBandWidth() float64 {
 	return gradient.WidthForOffset(m.bandOff)
 }
 
+// flowSpan is the hue-arc SPAN the SCROLL/WAVE flows sweep (#10), derived from the signed
+// band-width offset so those animated modes respond to the band-width knob like the
+// static/dynamic/pulse modes already do. span = 2^bandOffset: offset 0 → span 1.0 = the
+// FULL 360° rainbow = byte-exact identity with today's FlowRamp; offset<0 → span<1
+// (narrower arc, hues closer together); offset>0 → span>1 (flow wraps past 360° into a
+// denser multi-cycle rainbow). At offset 0, math.Pow(2, 0) == 1.0 exactly, so a
+// zero-value Model's scroll/wave banners are unchanged.
+func (m Model) flowSpan() float64 {
+	return math.Pow(2, m.bandOffset())
+}
+
 // bandOffset is the SIGNED, CENTERED band-width offset (#8), the persisted SOURCE OF
 // TRUTH held live on the Model over the full [-3,+3] (±300%) range. f=0 is the
 // default/center (+0%); f<0 pulls the gradient colors closer together, f>0 spreads
@@ -161,8 +172,9 @@ func (m Model) bannerView() string {
 		// nothing is selected.
 		return gradientTextRamp(plain, rotateRamp(gradient.NarrowBandW(m.previewScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()), shift))
 	case colorScroll:
-		// The full rainbow spread across the banner, flowing left — seamless loop.
-		return gradientTextRamp(plain, rotateRamp(gradient.FlowRamp(w, -phase), shift))
+		// The full rainbow spread across the banner, flowing left — seamless loop. The
+		// band-width offset (#10) bends the swept hue-arc via flowSpan (identity at 0).
+		return gradientTextRamp(plain, rotateRamp(gradient.FlowRampW(w, -phase, m.flowSpan()), shift))
 	case colorHueCycle:
 		// The whole wordmark is one hue that rotates smoothly through the rainbow.
 		return gradientTextRamp(plain, rotateRamp(uniformRamp(w, gradient.HueColor(phase)), shift))
@@ -172,8 +184,9 @@ func (m Model) bannerView() string {
 		f := 0.45 + 0.55*(0.5+0.5*math.Sin(2*math.Pi*phase))
 		return gradientTextRamp(plain, rotateRamp(dimRamp(gradient.NarrowBandW(m.currentScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()), f), shift))
 	case colorWave:
-		// A rainbow with a bright shimmer band sweeping across it.
-		return gradientTextRamp(plain, rotateRamp(shimmerRamp(gradient.FlowRamp(w, -phase*0.3), phase, w), shift))
+		// A rainbow with a bright shimmer band sweeping across it. The band-width offset
+		// (#10) bends the underlying flow's hue-arc via flowSpan (identity at 0).
+		return gradientTextRamp(plain, rotateRamp(shimmerRamp(gradient.FlowRampW(w, -phase*0.3, m.flowSpan()), phase, w), shift))
 	default:
 		return m.bannerStatic(plain)
 	}

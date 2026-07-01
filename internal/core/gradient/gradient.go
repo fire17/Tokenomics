@@ -278,6 +278,25 @@ func FlowRamp(n int, phase float64) []string {
 	return out
 }
 
+// FlowRampW is FlowRamp with an explicit hue-arc SPAN (settings #8/#10: the band-width
+// offset now bends the scroll/wave flows too). span scales how much of the hue wheel the
+// flow sweeps across the width: span=1.0 sweeps the FULL 360° rainbow exactly once (and
+// is BYTE-IDENTICAL to FlowRamp(n, phase), since multiplying the per-cell fraction by
+// 1.0 is an exact float identity); span<1 sweeps a NARROWER arc (adjacent cells land on
+// closer hues); span>1 wraps past 360° into a denser multi-cycle rainbow. phase still
+// shifts the whole flow (wrapping via HueColor) so the animation loops seamlessly. n<=0
+// → empty.
+func FlowRampW(n int, phase, span float64) []string {
+	out := make([]string, 0, max(n, 0))
+	if n <= 0 {
+		return out
+	}
+	for i := 0; i < n; i++ {
+		out = append(out, HueColor(float64(i)/float64(n)*span+phase))
+	}
+	return out
+}
+
 // Dim scales a "#rrggbb" color's brightness by f (per channel, rounded and clamped
 // to [0,255]) — f<1 darkens (breathing/pulse troughs), f>1 lightens (shimmer
 // highlights). A malformed input is returned unchanged.
