@@ -67,20 +67,34 @@ func settingsRows() []settingRow {
 
 // ---- value ladders for the numeric knobs (preset steps, #52 MVP) ----
 
-// animSpeedSteps is the clamped ~0.25×–4× ladder the anim-speed knob walks.
-var animSpeedSteps = []float64{0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0}
+// animSpeedSteps is the FINER ~0.25×–4× ladder the anim-speed knob walks (#52: more
+// granular, longer track). 16 rungs at ~0.25 spacing.
+var animSpeedSteps = []float64{0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0}
 
-// bandWidthSteps is the clamped ~0.03–0.6 ladder the band-width knob walks (the
-// gradient default 1/6 is one of the rungs).
-var bandWidthSteps = []float64{0.03, 1.0 / 12.0, gradient.NarrowBandWidth, 0.25, 1.0 / 3.0, 0.45, 0.6}
+// bandOffsetSteps is the SIGNED, CENTERED offset ladder the band-width knob walks
+// (#52): 41 symmetric rungs from -1.00 to +1.00 in 0.05 steps, so the CENTER rung
+// (index 20) is EXACTLY 0.00 = +0% = the default (gradient.WidthForOffset(0) ==
+// NarrowBandWidth). The stored/adjusted value lives in offset space and is converted
+// to the persisted absolute width via gradient.WidthForOffset when written.
+var bandOffsetSteps = buildBandOffsetSteps()
+
+func buildBandOffsetSteps() []float64 {
+	const n = 41 // odd → a true center rung at index 20 (offset 0.00)
+	steps := make([]float64, n)
+	for i := range steps {
+		steps[i] = float64(i-(n-1)/2) * 0.05
+	}
+	return steps
+}
 
 // watchSteps is the refresh-interval ladder.
 var watchSteps = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second, 60 * time.Second}
 
-// settingsSliderCells is the track width (in cells) of every numeric-knob slider —
-// a single known constant so the mouse hit-test can map an X column back to a
-// ladder rung deterministically (#4 SETTINGS SLIDERS + MOUSE).
-const settingsSliderCells = 24
+// settingsSliderCells is the track width (in cells) of every numeric-knob slider — a
+// single known constant so the mouse hit-test can map an X column back to a ladder
+// rung deterministically (#4). It is LONGER and ODD (41) so the centered band-width
+// handle has a true middle cell (index 20) that sits dead-center at +0% (#52).
+const settingsSliderCells = 41
 
 // nearestFloatIdx returns the index of the ladder rung closest to v.
 func nearestFloatIdx(steps []float64, v float64) int {
@@ -214,8 +228,10 @@ func (m Model) adjustSetting(kind settingKind, dir int) (tea.Model, tea.Cmd) {
 		m.animSpeed = animSpeedSteps[i]
 		return m, m.persistAnimSpeedCmd()
 	case setBandWidth:
-		i := clampIdx(nearestFloatIdx(bandWidthSteps, m.effectiveBandWidth())+dir, len(bandWidthSteps))
-		m.bandWidth = bandWidthSteps[i]
+		// #52: step the SIGNED offset ladder, then convert the chosen offset back to the
+		// persisted absolute width (the wire value / single source of truth is unchanged).
+		i := clampIdx(nearestFloatIdx(bandOffsetSteps, m.bandOffset())+dir, len(bandOffsetSteps))
+		m.bandWidth = gradient.WidthForOffset(bandOffsetSteps[i])
 		return m, m.persistBandWidthCmd()
 	case setStatusMode:
 		n := int(statusModeCount)
@@ -383,8 +399,13 @@ func (m Model) settingValue(kind settingKind) string {
 		}
 		return s
 	case setBandWidth:
-		readout := dimStyle.Render("narrow") + " " + fmt.Sprintf("%.0f%%", m.effectiveBandWidth()*100) + " " + dimStyle.Render("wide")
-		return sliderBar(m.bandWidthFrac(), settingsSliderCells) + "  " + readout
+		// #52: a CENTERED slider — handle in the middle at +0%, fill growing LEFT for a
+		// negative (closer) offset and RIGHT for a positive (farther) one — plus a signed
+		// percent readout ("-40%", "+0%", "+65%").
+		f := m.bandOffset()
+		bar := dimStyle.Render("closer") + " " + centeredSliderBar(f, settingsSliderCells) + " " + dimStyle.Render("farther")
+		readout := fmt.Sprintf("%+d%%", int(math.Round(f*100)))
+		return bar + "  " + readout
 	case setStatusMode:
 		return statusModeName(m.statusMode)
 	case setTips:
@@ -427,14 +448,48 @@ func sliderBar(frac float64, cells int) string {
 	return b.String()
 }
 
+// centeredSliderBar renders a CENTERED slider TRACK of `cells` cells for a signed
+// value f∈[-1,+1] (#52): the untouched center cell shows a ┼ tick, the handle (●)
+// sits at the position f maps to, and the cells BETWEEN center and handle are filled
+// (━) so the fill grows LEFT for f<0 and RIGHT for f>0. At f=0 the handle sits dead
+// center. Like sliderBar, it emits no surrounding padding.
+func centeredSliderBar(f float64, cells int) string {
+	if cells < 1 {
+		cells = 1
+	}
+	c := (cells - 1) / 2 // center index
+	pos := clampIdx(c+int(math.Round(f*float64(c))), cells)
+	lo, hi := c, pos
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	var b strings.Builder
+	for i := 0; i < cells; i++ {
+		switch {
+		case i == pos:
+			b.WriteString(accentStyle.Render("●"))
+		case i >= lo && i <= hi:
+			b.WriteString(accentStyle.Render("━"))
+		case i == c:
+			b.WriteString(dimStyle.Render("┼"))
+		default:
+			b.WriteString(dimStyle.Render("─"))
+		}
+	}
+	return b.String()
+}
+
 // animSpeedFrac / bandWidthFrac / watchFrac map the current value of each numeric
 // knob onto its ladder as a [0,1] fraction, so the slider handle marks the live rung.
 func (m Model) animSpeedFrac() float64 {
 	return float64(nearestFloatIdx(animSpeedSteps, m.animSpeed)) / float64(len(animSpeedSteps)-1)
 }
 
+// bandWidthFrac maps the signed band-width offset f∈[-1,+1] onto a [0,1] fraction
+// ((f+1)/2), so the 41-cell track maps linearly to the offset with the center cell =
+// +0% (#52). It backs the mouse hit-test's frac↔column geometry.
 func (m Model) bandWidthFrac() float64 {
-	return float64(nearestFloatIdx(bandWidthSteps, m.effectiveBandWidth())) / float64(len(bandWidthSteps)-1)
+	return (m.bandOffset() + 1) / 2
 }
 
 func (m Model) watchFrac() float64 {
@@ -527,7 +582,10 @@ func (m Model) settingsApplySliderX(kind settingKind, x int) (Model, tea.Cmd) {
 		m.settingsNotice = "saved ✓"
 		return m, m.persistAnimSpeedCmd()
 	case setBandWidth:
-		v := bandWidthSteps[settingsSliderIdxAt(x, len(bandWidthSteps))]
+		// #52: the click column maps to the nearest SIGNED offset rung; convert back to
+		// the persisted absolute width. No-op (nil Cmd) when the width is unchanged.
+		off := bandOffsetSteps[settingsSliderIdxAt(x, len(bandOffsetSteps))]
+		v := gradient.WidthForOffset(off)
 		if v == m.effectiveBandWidth() {
 			return m, nil
 		}

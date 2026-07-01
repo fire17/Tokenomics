@@ -110,6 +110,24 @@ func (m Model) effectiveBandWidth() float64 {
 	return m.bandWidth
 }
 
+// bandOffset is the SIGNED, CENTERED band-width offset f∈[-1,+1] derived from the
+// persisted absolute width (#52). f=0 is the default/center (+0%); f<0 pulls the
+// gradient colors closer together, f>0 spreads them farther apart. It is the single
+// control value the settings slider and the static-banner spread both read, kept
+// bijective with m.bandWidth so no new persisted field/migration is needed.
+func (m Model) bandOffset() float64 {
+	return gradient.OffsetForWidth(m.effectiveBandWidth())
+}
+
+// bannerStatic renders the classic static cyan→purple banner with its endpoint hues
+// spread/compressed by the signed band-width offset (#52). At +0% the endpoints are
+// the literal gradFrom/gradTo, so the output is byte-identical to the legacy
+// gradientText(plain, gradFrom, gradTo); moving the band-width slider recolors it live.
+func (m Model) bannerStatic(plain string) string {
+	from, to := spreadEndpoints(m.bandOffset())
+	return gradientText(plain, from, to)
+}
+
 // animPhase grows ~1.0 per loop; the color math wraps it (HueColor) so animations
 // loop seamlessly.
 func (m Model) animPhase() float64 { return float64(m.animFrame) / bannerAnimCycleFrames }
@@ -120,7 +138,7 @@ func (m Model) bannerView() string {
 	plain := bannerComposePlain(m.bannerFont, m.dottedI, m.prefixIdx)
 	w := bannerRuneWidth(plain)
 	if w < 1 {
-		return gradientText(plain, gradFrom, gradTo)
+		return m.bannerStatic(plain)
 	}
 	phase := m.animPhase()
 	switch m.bannerColorMode {
@@ -145,7 +163,7 @@ func (m Model) bannerView() string {
 		// A rainbow with a bright shimmer band sweeping across it.
 		return gradientTextRamp(plain, shimmerRamp(gradient.FlowRamp(w, -phase*0.3), phase, w))
 	default:
-		return gradientText(plain, gradFrom, gradTo)
+		return m.bannerStatic(plain)
 	}
 }
 

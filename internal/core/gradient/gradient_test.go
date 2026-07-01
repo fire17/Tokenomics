@@ -268,3 +268,50 @@ func TestAnimationPrimitives(t *testing.T) {
 		}
 	})
 }
+
+// #52: the signed CENTERED band-width offset ↔ absolute width mapping is an exact,
+// invertible reframing anchored at the default: offset 0 ↔ NarrowBandWidth (1/6),
+// negative → narrower window (colors closer), positive → wider (farther), clamped.
+func TestOffsetWidthMapping(t *testing.T) {
+	t.Run("width at offset 0 is exactly NarrowBandWidth", func(t *testing.T) {
+		if got := WidthForOffset(0); got != NarrowBandWidth {
+			t.Fatalf("WidthForOffset(0) = %v, want exactly NarrowBandWidth %v", got, NarrowBandWidth)
+		}
+		if got := OffsetForWidth(NarrowBandWidth); got != 0 {
+			t.Fatalf("OffsetForWidth(NarrowBandWidth) = %v, want exactly 0", got)
+		}
+	})
+
+	t.Run("endpoints and monotonicity", func(t *testing.T) {
+		if got := WidthForOffset(+1); got != 1.0 {
+			t.Errorf("WidthForOffset(+1) = %v, want 1.0 (full spectrum)", got)
+		}
+		if lo, hi := WidthForOffset(-0.5), WidthForOffset(0); !(lo < hi) {
+			t.Errorf("negative offset must be NARROWER: %v !< %v", lo, hi)
+		}
+		if hi, mid := WidthForOffset(+0.5), WidthForOffset(0); !(hi > mid) {
+			t.Errorf("positive offset must be WIDER: %v !> %v", hi, mid)
+		}
+	})
+
+	t.Run("clamped to (0,1] and [-1,+1]", func(t *testing.T) {
+		if w := WidthForOffset(+5); w > 1 || w <= 0 {
+			t.Errorf("width out of (0,1]: %v", w)
+		}
+		if f := OffsetForWidth(0.6); f <= 0 || f > 1 {
+			t.Errorf("old wide width 0.6 should map to a bounded positive offset, got %v", f)
+		}
+		if f := OffsetForWidth(0.03); f >= 0 || f < -1 {
+			t.Errorf("old narrow width 0.03 should map to a bounded negative offset, got %v", f)
+		}
+	})
+
+	t.Run("round-trip through the ladder", func(t *testing.T) {
+		for _, w := range []float64{1.0 / 12.0, 0.25, 1.0 / 3.0, 0.45, 0.6} {
+			f := OffsetForWidth(w)
+			if back := WidthForOffset(f); math.Abs(back-w) > 1e-9 {
+				t.Errorf("round-trip w=%v → f=%v → %v", w, f, back)
+			}
+		}
+	})
+}
