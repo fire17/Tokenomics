@@ -6,6 +6,10 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.11 — 2026-07-02 · hue-shift slider
+
+- **Hue-shift slider** — a new Settings control that rotates the **entire banner gradient around the color wheel** (`−180°` · `+0°` center/default · `+180°`), applied to the static cyan→purple gradient **and** every dynamic/animated mode; `+0°` is **pixel-identical** to the current colors. Aligned + mouse click/drag like the other sliders, persisted, reset→0°. (#9)
+
 ## v0.1.10 — 2026-07-01 · slider tuning: ±300% band-width · 0.01×–10× speed · fixed mouse + aligned
 
 - **Band-width range ±300%** — the slider now spans **−300% … +0% (default/center) … +300%**, ~15% per notch, so each tick visibly spreads/compresses the banner. The signed offset is the persisted source of truth; **+0% stays pixel-identical** to the classic look. (Past +100% the dynamic score-band is already full-spectrum, so beyond that it's the static banner that keeps spreading.)
