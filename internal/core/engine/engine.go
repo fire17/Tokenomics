@@ -276,7 +276,33 @@ func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.Catalo
 			Blurb:               rec.Blurb,
 			Placeholder:         rec.Placeholder,
 			IncompatibleWith:    rec.IncompatibleWith,
+			// Authored-recommendation fields flow through automatically.
+			URL:           rec.URL,
+			UseCase:       rec.UseCase,
+			MultiplierMin: rec.MultiplierMin,
+			MultiplierMax: rec.MultiplierMax,
+			Setup:         projectSetup(rec.Setup),
+			Source:        rec.Source,
 		})
+	}
+	return out
+}
+
+// projectSetup maps a registry rec's per-harness Setup into the snapshot's
+// mirror type (snapshot is a leaf package and does not import registry). A nil
+// map projects to nil so omitempty keeps the JSON clean for non-authored recs.
+func projectSetup(in map[string]registry.HarnessSetup) map[string]snapshot.HarnessSetup {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]snapshot.HarnessSetup, len(in))
+	for id, hs := range in {
+		out[id] = snapshot.HarnessSetup{
+			Install:  hs.Install,
+			Prep:     hs.Prep,
+			Activate: hs.Activate,
+			Skills:   hs.Skills,
+		}
 	}
 	return out
 }

@@ -180,3 +180,139 @@ func (f *noteField) view(bool) string       { return f.body }
 // update is inert: a note is read-only and never holds focus, so it consumes
 // nothing and stays put.
 func (f *noteField) update(tea.KeyPressMsg) fieldStatus { return stayField }
+
+// ---------------------------------------------------------------------------
+// textField: single-line free-text input. This is the ONE primitive the
+// questionnaire idiom was missing (it had only select + read-only note), added
+// so the recommendation-authoring form (recauthor.go) can collect names, URLs,
+// numbers, and comma-lists on the same single-screen stacked-form machinery.
+//
+// Its set closure takes just the typed string (no *profile.Profile), so the same
+// widget serves any shared draft: apply/enter ignore the profile pointer, letting
+// it slot into the existing field interface while writing into a rec draft.
+// ---------------------------------------------------------------------------
+
+type textField struct {
+	prompt string
+	hint   string
+	value  string
+	// set persists the current text into the shared draft (captured by the caller).
+	set func(string)
+}
+
+func (f *textField) title() string          { return f.prompt }
+func (f *textField) focusable() bool        { return true }
+func (f *textField) enter(*profile.Profile) {}
+func (f *textField) apply(*profile.Profile) {
+	if f.set != nil {
+		f.set(f.value)
+	}
+}
+
+func (f *textField) help() string {
+	if f.hint != "" {
+		return f.hint
+	}
+	return "type · backspace deletes"
+}
+
+// update edits the buffer: backspace removes the last rune; any printable text
+// (including a literal space) is appended. Navigation/submit keys (tab, enter,
+// esc, ctrl+s) are handled by the form model before delegation, so they never
+// reach here.
+func (f *textField) update(msg tea.KeyPressMsg) fieldStatus {
+	if msg.Code == tea.KeyBackspace {
+		if r := []rune(f.value); len(r) > 0 {
+			f.value = string(r[:len(r)-1])
+		}
+		return stayField
+	}
+	// Insert only genuine printable text; ignore keys that carry no text (arrows,
+	// function keys) so they don't corrupt the buffer.
+	if msg.Text != "" {
+		f.value += msg.Text
+	}
+	return stayField
+}
+
+// view shows the current value (accented when focused) with a caret, or a dim
+// placeholder hint when empty.
+func (f *textField) view(focused bool) string {
+	body := f.value
+	if focused {
+		body = valueStyle.Render(f.value) + accentStyle.Render("▎")
+	} else if f.value == "" {
+		body = dimStyle.Render("(empty)")
+	} else {
+		body = labelStyle.Render(f.value)
+	}
+	return "  " + body
+}
+
+// ---------------------------------------------------------------------------
+// textareaField: multi-line free-text input (description, use-case, per-harness
+// scripts). Enter inserts a newline (the authoring form submits with ctrl+s
+// ONLY, so enter is free for line breaks here), backspace deletes across lines.
+// ---------------------------------------------------------------------------
+
+type textareaField struct {
+	prompt string
+	hint   string
+	value  string
+	set    func(string)
+}
+
+func (f *textareaField) title() string          { return f.prompt }
+func (f *textareaField) focusable() bool        { return true }
+func (f *textareaField) enter(*profile.Profile) {}
+func (f *textareaField) apply(*profile.Profile) {
+	if f.set != nil {
+		f.set(f.value)
+	}
+}
+
+func (f *textareaField) help() string {
+	if f.hint != "" {
+		return f.hint
+	}
+	return "type · enter newline · backspace deletes"
+}
+
+func (f *textareaField) update(msg tea.KeyPressMsg) fieldStatus {
+	if msg.Code == tea.KeyBackspace {
+		if r := []rune(f.value); len(r) > 0 {
+			f.value = string(r[:len(r)-1])
+		}
+		return stayField
+	}
+	if msg.Code == tea.KeyEnter || keyName(msg) == "enter" {
+		f.value += "\n"
+		return stayField
+	}
+	if msg.Text != "" {
+		f.value += msg.Text
+	}
+	return stayField
+}
+
+func (f *textareaField) view(focused bool) string {
+	if f.value == "" {
+		if focused {
+			return "  " + accentStyle.Render("▎")
+		}
+		return "  " + dimStyle.Render("(empty)")
+	}
+	lines := strings.Split(f.value, "\n")
+	styled := make([]string, len(lines))
+	for i, ln := range lines {
+		if focused {
+			styled[i] = "  " + valueStyle.Render(ln)
+		} else {
+			styled[i] = "  " + labelStyle.Render(ln)
+		}
+	}
+	if focused {
+		styled[len(styled)-1] += accentStyle.Render("▎")
+	}
+	return strings.Join(styled, "\n")
+}

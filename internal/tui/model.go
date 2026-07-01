@@ -27,6 +27,7 @@ const (
 	viewCompare                    // the side-by-side comparison view (VAL-COMPARE-001)
 	viewRating                     // the rating rubric drill-down (VAL-RATING-DRILL-001)
 	viewSettings                   // the in-CLI Settings screen (#52) — SETTINGS ADDITIVE
+	viewAuthoring                  // the local recommendation-authoring form (LOCAL RECOMMENDATION AUTHORING)
 )
 
 // Model is the single bubbletea root model that backs BOTH presentation modes
@@ -180,6 +181,12 @@ type Model struct {
 	saveBandWidth       func(float64) error
 	saveWatchInterval   func(int) error
 	// ---- end SETTINGS SCREEN ----
+	// LOCAL RECOMMENDATION AUTHORING (additive): authoring holds the in-TUI rec
+	// authoring form while viewAuthoring is active (nil otherwise); authorSave is
+	// the injected safeio/usercatalog-guarded persister. The 'a' key in the menu
+	// opens the form; it is nil in tests / non-writable runs, where 'a' is a no-op.
+	authoring  *RecAuthor
+	authorSave AuthorSaveFunc
 
 	quitting bool
 }
@@ -294,6 +301,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.showReloadBanner = false
 			return m, tea.ClearScreen
+		}
+		// LOCAL RECOMMENDATION AUTHORING (additive): while the authoring form is open
+		// every key is routed to it FIRST, so typed text (including 'q', 'f', space, …)
+		// edits the form instead of firing a global shortcut. updateAuthoring owns esc
+		// (cancel) / ctrl+s (save) / ctrl+c (quit).
+		if m.view == viewAuthoring {
+			return m.updateAuthoring(msg)
 		}
 		switch msg.String() {
 		case "q", "ctrl+c":
@@ -502,6 +516,17 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// change, so clear once to avoid stale columns ghosting.
 		m.descPanelHidden = !m.descPanelHidden
 		return m, tea.ClearScreen
+	case "a":
+		// LOCAL RECOMMENDATION AUTHORING (additive): open the in-TUI authoring form so
+		// the user can draft a new recommendation. No-op when no persister is attached
+		// (tests / non-writable run). The full-screen form replaces the body, so clear.
+		if m.authorSave != nil {
+			a := NewRecAuthor(m.authorSave)
+			m.authoring = &a
+			m.view = viewAuthoring
+			return m, tea.ClearScreen
+		}
+		return m, nil
 	case "enter", "right", "l":
 		if n > 0 {
 			m.view = viewDetail
@@ -548,6 +573,33 @@ func (m Model) updateAction(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc", "b", "left", "h", "enter":
 		m.view = viewDetail
 		return m, nil
+	}
+	return m, nil
+}
+
+// updateAuthoring handles the in-TUI recommendation-authoring form (LOCAL
+// RECOMMENDATION AUTHORING). ctrl+c quits the whole app; every other key is
+// delegated to the form (which owns esc-cancel / ctrl+s-save and free text
+// entry). When the form finishes it returns to the menu — showing the saved
+// path as the submit notice on success, nothing on cancel. The authored rec
+// lands in the store immediately; it appears in the menu on the next reload
+// ('w' watch, --dev re-exec, or relaunch), since the current snapshot is fixed.
+func (m Model) updateAuthoring(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.authoring == nil {
+		m.view = viewMenu
+		return m, nil
+	}
+	if msg.String() == "ctrl+c" {
+		m.quitting = true
+		return m, tea.Quit
+	}
+	if m.authoring.handleKey(msg) {
+		if !m.authoring.aborted && m.authoring.savedPath != "" {
+			m.submitNotice = "✓ recommendation saved " + m.authoring.savedPath + " — reload (w) to see it"
+		}
+		m.authoring = nil
+		m.view = viewMenu
+		return m, tea.ClearScreen
 	}
 	return m, nil
 }
@@ -612,6 +664,10 @@ func (m Model) View() tea.View {
 		// #52 — ADDITIVE. Goes through composeScreen so the REAL header banner draws
 		// on top: adjusting a setting re-renders the live banner preview instantly.
 		content = m.composeScreen(m.settingsView())
+	case m.view == viewAuthoring && m.authoring != nil:
+		// LOCAL RECOMMENDATION AUTHORING (additive): the authoring form body, framed
+		// like every other view.
+		content = m.composeScreen(m.authoring.bodyView())
 	default:
 		if !m.ready {
 			content = m.headerView()
@@ -889,7 +945,9 @@ func (m Model) footerView() string {
 	var help string
 	switch m.view {
 	case viewMenu:
-		help = "↑/↓ move · space select · p descriptions · s submit (mock) · enter open · esc/b back · ? help · q quit"
+		help = "↑/↓ move · space select · a author · p descriptions · s submit (mock) · enter open · esc/b back · ? help · q quit"
+	case viewAuthoring:
+		help = "author a recommendation · tab move · ctrl+s save · esc cancel · q quit"
 	case viewDetail:
 		help = "↑/↓ move · enter run (mock) · esc/b back · ? help · q quit"
 	case viewAction:
