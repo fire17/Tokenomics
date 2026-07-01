@@ -111,6 +111,22 @@ type RunOptions struct {
 	SaveTipIndex     func(int) error
 	TipsDisabled     bool
 	SaveTipsDisabled func(bool) error
+
+	// ---- Settings screen (#52) seeds + persisters ----
+	// BannerDottedI / BannerPrefixIdx were previously live-only; the Settings screen
+	// (and now the profile) persist them. AnimSpeed / BandWidth are the two new
+	// controls (0/unset → their defaults). WatchIntervalSec seeds the watch cadence in
+	// seconds (0 → the built-in default); Save* persist a change back to the profile.
+	BannerDottedI       bool
+	SaveBannerDottedI   func(bool) error
+	BannerPrefixIdx     int
+	SaveBannerPrefixIdx func(int) error
+	AnimSpeed           float64
+	SaveAnimSpeed       func(float64) error
+	BandWidth           float64
+	SaveBandWidth       func(float64) error
+	WatchIntervalSec    int
+	SaveWatchInterval   func(int) error
 }
 
 // RunResult reports what the interactive session wants next. When Reload is true
@@ -151,6 +167,27 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 		m.bannerColorMode = bannerColorMode(opts.BannerColorMode)
 	}
 	m.saveBannerColorMode = opts.SaveBannerColorMode
+	// Settings screen (#52): seed the previously live-only banner toggles + the two new
+	// controls + watch cadence from the profile, normalizing zero/unset to the defaults,
+	// and attach their persisters.
+	m.dottedI = opts.BannerDottedI
+	m.saveBannerDottedI = opts.SaveBannerDottedI
+	if opts.BannerPrefixIdx > 0 && opts.BannerPrefixIdx < len(bannerPrefixes) {
+		m.prefixIdx = opts.BannerPrefixIdx
+	}
+	m.saveBannerPrefixIdx = opts.SaveBannerPrefixIdx
+	if opts.AnimSpeed > 0 {
+		m.animSpeed = opts.AnimSpeed
+	}
+	m.saveAnimSpeed = opts.SaveAnimSpeed
+	if opts.BandWidth > 0 {
+		m.bandWidth = opts.BandWidth
+	}
+	m.saveBandWidth = opts.SaveBandWidth
+	if opts.WatchIntervalSec > 0 {
+		m.watchInterval = time.Duration(opts.WatchIntervalSec) * time.Second
+	}
+	m.saveWatchInterval = opts.SaveWatchInterval
 	if opts.Dev {
 		m.dev = true
 		m.devStamp = exeStamp()

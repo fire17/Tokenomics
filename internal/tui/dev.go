@@ -98,6 +98,8 @@ func viewKey(v viewState) string {
 		return "compare"
 	case viewRating:
 		return "rating"
+	case viewSettings:
+		return "settings"
 	default:
 		return "dashboard"
 	}
@@ -116,6 +118,8 @@ func viewFromKey(s string) viewState {
 		return viewCompare
 	case "rating":
 		return viewRating
+	case "settings":
+		return viewSettings
 	default:
 		return viewDashboard
 	}

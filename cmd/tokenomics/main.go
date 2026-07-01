@@ -214,6 +214,68 @@ func run(args []string, stdout, stderr *os.File) int {
 		return err
 	}
 
+	// Settings screen (#52): seed the previously live-only banner toggles (ï wordmark,
+	// prefix glyph) and the two new controls (anim speed, band width) + the watch
+	// interval from the profile, and persist each change back — mirroring the
+	// StatusMode/BannerColorMode seed/save pattern above.
+	bannerDottedI := false
+	bannerPrefixIdx := 0
+	animSpeed := 0.0
+	bandWidth := 0.0
+	watchIntervalSec := 0
+	if p, err := profile.Load(); err == nil {
+		bannerDottedI = p.BannerDottedI
+		bannerPrefixIdx = p.BannerPrefixIdx
+		animSpeed = p.AnimSpeed
+		bandWidth = p.BandWidth
+		watchIntervalSec = p.WatchIntervalSec
+	}
+	saveBannerDottedI := func(v bool) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.BannerDottedI = v
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+	saveBannerPrefixIdx := func(v int) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.BannerPrefixIdx = v
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+	saveAnimSpeed := func(v float64) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.AnimSpeed = v
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+	saveBandWidth := func(v float64) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.BandWidth = v
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+	saveWatchInterval := func(sec int) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.WatchIntervalSec = sec
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+
 	// Watch-mode reloader: re-assemble the snapshot on demand. It is passed to the
 	// TUI as a plain closure so the presentation layer never imports the engine
 	// directly (VAL-ARCH-001); the TUI calls it off the render path (VAL-WATCH-001).
@@ -235,6 +297,11 @@ func run(args []string, stdout, stderr *os.File) int {
 		BannerColorMode: bannerColorMode, SaveBannerColorMode: saveBannerColorMode,
 		TipIndex: tipIndex, SaveTipIndex: saveTipIndex,
 		TipsDisabled: tipsDisabled, SaveTipsDisabled: saveTipsDisabled,
+		BannerDottedI: bannerDottedI, SaveBannerDottedI: saveBannerDottedI,
+		BannerPrefixIdx: bannerPrefixIdx, SaveBannerPrefixIdx: saveBannerPrefixIdx,
+		AnimSpeed: animSpeed, SaveAnimSpeed: saveAnimSpeed,
+		BandWidth: bandWidth, SaveBandWidth: saveBandWidth,
+		WatchIntervalSec: watchIntervalSec, SaveWatchInterval: saveWatchInterval,
 	}
 	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
 	case tui.ModePlain:

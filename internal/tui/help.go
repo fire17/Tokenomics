@@ -33,6 +33,8 @@ func viewName(v viewState) string {
 		return "compare (side by side)"
 	case viewRating:
 		return "rating drill-down"
+	case viewSettings:
+		return "settings"
 	default:
 		return "dashboard"
 	}
@@ -55,6 +57,10 @@ func globalGroups() []bindingGroup {
 			{"T", "next tip (rotate the tips line)"},
 			{"H", "hide / show the tips line"},
 			{"ctrl+r", "toggle dev-mode auto-reload (re-exec on rebuild)"},
+		}},
+		{"settings", []keyBinding{
+			{"S / ,", "open the settings screen (all persisted prefs)"},
+			{"←/→ or -/+", "in settings: adjust anim speed · band width · etc."},
 		}},
 		{"help & quit", []keyBinding{
 			{"?", "toggle this help"},
@@ -112,6 +118,14 @@ func (m Model) viewBindings() []keyBinding {
 	case viewRating:
 		return []keyBinding{
 			{"esc / b", "back to dashboard"},
+		}
+	case viewSettings:
+		return []keyBinding{
+			{"j / k · ↓/↑", "move between settings"},
+			{"h / l · ←/→ · -/+", "adjust the focused setting"},
+			{"enter / space", "toggle / cycle the focused setting"},
+			{"R", "reset all to defaults"},
+			{"esc / S", "close settings"},
 		}
 	default: // dashboard
 		return []keyBinding{

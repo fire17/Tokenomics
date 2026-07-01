@@ -139,20 +139,39 @@ const NarrowBandWidth = 1.0 / 6.0
 // NarrowBandWidth-wide window centered on m's hue, clamped to stay within [0,1] at
 // the spectrum ends. n <= 0 → empty; n == 1 → the single center hue.
 func NarrowBand(m, mmax float64, n int) []string {
+	return NarrowBandW(m, mmax, n, NarrowBandWidth)
+}
+
+// NarrowBandW is NarrowBand with an explicit band WIDTH on the 0..1 rainbow axis
+// (settings #52: the gradient BAND-WIDTH knob). A smaller width samples a tinier
+// arc of the spectrum, so adjacent banner cells land on nearly the same hue
+// (colors CLOSER together); a larger width spans more of the red→violet axis, so
+// the hues spread FARTHER apart. The center = Normalize(m, mmax) and the end
+// clamping (keeping lo,hi within [0,1] at the spectrum extremes) are identical to
+// NarrowBand — only the window's width is parameterized. A non-positive width
+// falls back to NarrowBandWidth; the width is clamped to (0,1]. n <= 0 → empty;
+// n == 1 → the single center hue.
+func NarrowBandW(m, mmax float64, n int, width float64) []string {
 	out := make([]string, 0, max(n, 0))
 	if n <= 0 {
 		return out
+	}
+	if width <= 0 {
+		width = NarrowBandWidth
+	}
+	if width > 1 {
+		width = 1
 	}
 	center := Normalize(m, mmax)
 	if n == 1 {
 		return append(out, ColorForT(center))
 	}
-	lo, hi := center-NarrowBandWidth/2, center+NarrowBandWidth/2
+	lo, hi := center-width/2, center+width/2
 	switch {
 	case lo < 0:
-		lo, hi = 0, NarrowBandWidth
+		lo, hi = 0, width
 	case hi > 1:
-		lo, hi = 1-NarrowBandWidth, 1
+		lo, hi = 1-width, 1
 	}
 	for i := 0; i < n; i++ {
 		t := lo + (hi-lo)*float64(i)/float64(n-1)

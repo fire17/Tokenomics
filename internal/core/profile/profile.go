@@ -101,6 +101,28 @@ type Profile struct {
 	// (the 'H' key toggles + persists this; 'T' advances to the next tip). Off by
 	// default, so tips show for new users.
 	TipsDisabled bool `json:"tips_disabled,omitempty"`
+
+	// ---- Settings screen (#52) persisted preferences ----
+
+	// BannerDottedI persists the banner WORDMARK toggle (Tokenomics ↔ Tokenomïcs),
+	// previously live-only ('i' key). Off by default.
+	BannerDottedI bool `json:"banner_dotted_i,omitempty"`
+
+	// BannerPrefixIdx persists the decorative banner PREFIX glyph index (0 = none),
+	// previously live-only ('t' key). The frontend wraps it modulo the glyph count.
+	BannerPrefixIdx int `json:"banner_prefix_idx,omitempty"`
+
+	// AnimSpeed persists the banner animation SPEED multiplier (1.0 = default ~15fps).
+	// 0/unset is normalized to 1.0 by the frontend (like the other omitempty knobs).
+	AnimSpeed float64 `json:"anim_speed,omitempty"`
+
+	// BandWidth persists the gradient score-band WIDTH on the 0..1 rainbow axis. 0/unset
+	// is normalized to gradient.NarrowBandWidth (~1/6) by the frontend.
+	BandWidth float64 `json:"band_width,omitempty"`
+
+	// WatchIntervalSec persists how often watch mode ('w') reloads data, in seconds.
+	// 0/unset falls back to the built-in default via the frontend's effectiveInterval.
+	WatchIntervalSec int `json:"watch_interval_sec,omitempty"`
 }
 
 // Path returns the profile's absolute path inside the tool config dir

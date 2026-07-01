@@ -65,8 +65,49 @@ const (
 
 type bannerAnimTickMsg struct{}
 
-func bannerAnimCmd() tea.Cmd {
-	return tea.Tick(bannerAnimInterval, func(time.Time) tea.Msg { return bannerAnimTickMsg{} })
+// animSpeedMin / animSpeedMax clamp the settings #52 animation SPEED multiplier so
+// a fast speed can't run the repaint away (30fps cap) and a slow one still ticks
+// (~2.5fps floor).
+const (
+	animSpeedFloorInterval = 33 * time.Millisecond  // 30fps cap
+	animSpeedCeilInterval  = 400 * time.Millisecond // ~2.5fps floor
+)
+
+// animInterval is the banner animation tick period scaled by the persisted
+// animation SPEED (settings #52): interval = clamp(bannerAnimInterval / speed).
+// Faster speed → shorter interval → animFrame advances more often → every animated
+// mode animates faster in wall-clock while the 45-frame seamless loop is preserved.
+// A zero/unset speed normalizes to 1.0 so a zero-value Model is safe.
+func (m Model) animInterval() time.Duration {
+	sp := m.animSpeed
+	if sp <= 0 {
+		sp = 1.0
+	}
+	d := time.Duration(float64(bannerAnimInterval) / sp)
+	if d < animSpeedFloorInterval {
+		d = animSpeedFloorInterval
+	}
+	if d > animSpeedCeilInterval {
+		d = animSpeedCeilInterval
+	}
+	return d
+}
+
+// bannerAnimCmd schedules the next banner animation tick at the speed-scaled
+// interval (settings #52). It is a Model method (not a package func) so the tick
+// cadence tracks the live m.animSpeed.
+func (m Model) bannerAnimCmd() tea.Cmd {
+	return tea.Tick(m.animInterval(), func(time.Time) tea.Msg { return bannerAnimTickMsg{} })
+}
+
+// effectiveBandWidth is the persisted gradient BAND-WIDTH (settings #52), or the
+// gradient default when unset — so a zero-value Model renders the classic ~1/6
+// band.
+func (m Model) effectiveBandWidth() float64 {
+	if m.bandWidth <= 0 {
+		return gradient.NarrowBandWidth
+	}
+	return m.bandWidth
 }
 
 // animPhase grows ~1.0 per loop; the color math wraps it (HueColor) so animations
@@ -88,7 +129,7 @@ func (m Model) bannerView() string {
 		// space-selected (the same total the Projection panel shows), so the color
 		// slides to preview the resolution the selection would reach; current × when
 		// nothing is selected.
-		return gradientTextRamp(plain, gradient.NarrowBand(m.previewScoreMult(), gradient.DefaultMmax, w))
+		return gradientTextRamp(plain, gradient.NarrowBandW(m.previewScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()))
 	case colorScroll:
 		// The full rainbow spread across the banner, flowing left — seamless loop.
 		return gradientTextRamp(plain, gradient.FlowRamp(w, -phase))
@@ -99,7 +140,7 @@ func (m Model) bannerView() string {
 		// The score-band, breathing. Animated modes are UNAFFECTED by selection (#47),
 		// so this keys off the CURRENT × — only the steady dynamic mode previews.
 		f := 0.45 + 0.55*(0.5+0.5*math.Sin(2*math.Pi*phase))
-		return gradientTextRamp(plain, dimRamp(gradient.NarrowBand(m.currentScoreMult(), gradient.DefaultMmax, w), f))
+		return gradientTextRamp(plain, dimRamp(gradient.NarrowBandW(m.currentScoreMult(), gradient.DefaultMmax, w, m.effectiveBandWidth()), f))
 	case colorWave:
 		// A rainbow with a bright shimmer band sweeping across it.
 		return gradientTextRamp(plain, shimmerRamp(gradient.FlowRamp(w, -phase*0.3), phase, w))

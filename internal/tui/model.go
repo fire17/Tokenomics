@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"tokenomics/internal/core/gradient"
 	"tokenomics/internal/core/snapshot"
 )
 
@@ -25,6 +26,7 @@ const (
 	viewAction                     // a chosen action's placeholder/mock markdown
 	viewCompare                    // the side-by-side comparison view (VAL-COMPARE-001)
 	viewRating                     // the rating rubric drill-down (VAL-RATING-DRILL-001)
+	viewSettings                   // the in-CLI Settings screen (#52) — SETTINGS ADDITIVE
 )
 
 // Model is the single bubbletea root model that backs BOTH presentation modes
@@ -156,6 +158,29 @@ type Model struct {
 	// false the panel shows whenever the terminal is wide enough. See menu_descpanel.go.
 	descPanelHidden bool
 
+	// ---- SETTINGS SCREEN (#52) — ADDITIVE. See settings.go. ----
+	// Navigation state for the in-CLI Settings screen: settingsIdx is the focused
+	// row; prevView is the screen to return to when Settings closes (esc/S). A brief
+	// settingsNotice ("saved ✓" / "reset ✓") surfaces the persistence indicator.
+	settingsIdx    int
+	prevView       viewState
+	settingsNotice string
+	// animSpeed scales the banner animation heartbeat (1.0 = default ~15fps); bandWidth
+	// is the gradient score-band width on the 0..1 rainbow axis (default gradient
+	// .NarrowBandWidth). Both are seeded from the profile and persisted live. Zero/unset
+	// normalizes to the default (see animInterval / effectiveBandWidth).
+	animSpeed float64
+	bandWidth float64
+	// Persisters for the settings-only knobs that previously lived only in memory
+	// (dottedI, prefixIdx) plus the two new controls and the watch interval. Each is
+	// nil in tests / when no writable profile exists (best-effort, off the render path).
+	saveBannerDottedI   func(bool) error
+	saveBannerPrefixIdx func(int) error
+	saveAnimSpeed       func(float64) error
+	saveBandWidth       func(float64) error
+	saveWatchInterval   func(int) error
+	// ---- end SETTINGS SCREEN ----
+
 	quitting bool
 }
 
@@ -164,7 +189,8 @@ type Model struct {
 // banner font defaults to DefaultBannerFont; callers (Run) override it from the
 // profile/--font and can attach a saveFont persister.
 func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
-	return Model{snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{}}
+	return Model{snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{},
+		animSpeed: 1.0, bandWidth: gradient.NarrowBandWidth} // #52 settings defaults
 }
 
 // Init performs no I/O; bubbletea sends an initial WindowSizeMsg that triggers
@@ -185,7 +211,7 @@ func (m Model) Init() tea.Cmd {
 		cmds = append(cmds, reloadBannerCmd())
 	}
 	if m.bannerColorMode.animated() {
-		cmds = append(cmds, bannerAnimCmd())
+		cmds = append(cmds, m.bannerAnimCmd())
 	}
 	return tea.Batch(cmds...)
 }
@@ -326,6 +352,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "H":
 			// Hide/show the tips line, PERSISTED as the default (#35 disable config).
 			return m.toggleTipsDisabled()
+		case "S", ",":
+			// Open/close the in-CLI Settings screen (#52) — a global toggle handled
+			// before per-view dispatch, like the '?' help modal. Opening remembers the
+			// current view so esc/S returns to it; the live banner preview above the list
+			// re-renders through composeScreen. Clear once (geometry differs).
+			return m.toggleSettings()
 		}
 		// A banner-geometry change ('f'/'i'/'t') shifts the rows below it. bubbletea's
 		// diff renderer can leave stale content when the layout height changes, so
@@ -374,6 +406,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case viewRating:
 			nm, _ := m.updateRating(msg)
 			return nm, nil
+		case viewSettings:
+			return m.updateSettings(msg) // #52 — ADDITIVE
 		default:
 			return m.updateDashboard(msg)
 		}
@@ -574,6 +608,10 @@ func (m Model) View() tea.View {
 		content = m.composeScreen(m.compareView())
 	case m.view == viewRating:
 		content = m.composeScreen(m.ratingDrillView())
+	case m.view == viewSettings:
+		// #52 — ADDITIVE. Goes through composeScreen so the REAL header banner draws
+		// on top: adjusting a setting re-renders the live banner preview instantly.
+		content = m.composeScreen(m.settingsView())
 	default:
 		if !m.ready {
 			content = m.headerView()
@@ -750,7 +788,7 @@ func (m Model) cycleBannerColorMode() (tea.Model, tea.Cmd) {
 	// Entering an animated mode starts the ~15fps heartbeat; a static mode leaves it
 	// stopped (the tick self-cancels — see onBannerAnimTick), so it costs nothing.
 	if m.bannerColorMode.animated() {
-		cmds = append(cmds, bannerAnimCmd())
+		cmds = append(cmds, m.bannerAnimCmd())
 	}
 	return m, tea.Batch(cmds...)
 }
@@ -763,7 +801,7 @@ func (m Model) onBannerAnimTick() (Model, tea.Cmd) {
 		return m, nil // pause: loop dies
 	}
 	m.animFrame++
-	return m, bannerAnimCmd()
+	return m, m.bannerAnimCmd()
 }
 
 // persistBannerColorModeCmd saves the current banner color mode to the profile off
@@ -860,8 +898,10 @@ func (m Model) footerView() string {
 		help = "←/→ column · ↑/↓ item · space toggle · a add · A all-on · d remove · esc/b back · ? help · q quit"
 	case viewRating:
 		help = "rating rubric drill-down · esc/b back · ? help · q quit"
+	case viewSettings:
+		help = "↑/↓ move · ←/→ or -/+ adjust · enter toggle · R reset · esc/S close · ? help · q quit"
 	default:
-		help = "↑/↓ scroll · enter/m recs · c compare · r rating · w watch · . statusline · f font · C colors · ? help · q quit"
+		help = "↑/↓ scroll · enter/m recs · c compare · r rating · w watch · S settings · f font · C colors · ? help · q quit"
 	}
 	// The font stays in the trailing metadata so the keybindings keep priority on a
 	// narrow terminal. The active glyph reads out by NAME (#50) — "glyph: ❖ diamond"
