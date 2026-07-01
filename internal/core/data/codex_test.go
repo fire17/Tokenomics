@@ -87,12 +87,12 @@ func TestParseCodex_Categorization(t *testing.T) {
 // isCodexBackupPath must reject each stale-backup segment form.
 func TestIsCodexBackupPath(t *testing.T) {
 	cases := map[string]bool{
-		"/x/.codex/sessions/2026/01/01/rollout-a.jsonl":                 false,
-		"/x/.codex/sessions_backup_021326/2026/01/rollout-a.jsonl":      true,
-		"/x/.codex/sessions copy update/2026/01/rollout-a.jsonl":        true,
-		"/x/.codex/sessions_update/2026/01/rollout-a.jsonl":             true,
-		"/x/.codex_backup_20260101/sessions/2026/01/rollout-a.jsonl":    true,
-		"/x/.codex/archived_sessions/2026/rollout-a.jsonl":              false,
+		"/x/.codex/sessions/2026/01/01/rollout-a.jsonl":              false,
+		"/x/.codex/sessions_backup_021326/2026/01/rollout-a.jsonl":   true,
+		"/x/.codex/sessions copy update/2026/01/rollout-a.jsonl":     true,
+		"/x/.codex/sessions_update/2026/01/rollout-a.jsonl":          true,
+		"/x/.codex_backup_20260101/sessions/2026/01/rollout-a.jsonl": true,
+		"/x/.codex/archived_sessions/2026/rollout-a.jsonl":           false,
 	}
 	for path, want := range cases {
 		if got := isCodexBackupPath(path); got != want {

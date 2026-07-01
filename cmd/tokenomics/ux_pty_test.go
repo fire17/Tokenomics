@@ -246,15 +246,16 @@ func TestUX_Interactive_HelpRatingCompareWatch(t *testing.T) {
 	d.send("w")
 	d.waitFor("watch ●")
 
-	// 'm' opens the menu; space-selecting recs shows the full-width Projection panel
-	// pinned in the bottom region (VAL-PROJECTION-PIN-001). Select a few (moving down
-	// between) so at least one not-yet-active rec drives it.
+	// 'm' opens the menu; SPACE is the live active-toggle (recstate #11 R2). On this
+	// seeded temp HOME no rec is detected present, so every rec is ○ and SPACE is a
+	// live no-op that surfaces a brief "not installed" note in the full-width panel
+	// pinned in the bottom region (VAL-PROJECTION-PIN-001).
 	d.send("m")
 	for i := 0; i < 4; i++ {
 		d.send(" ")
 		d.send("j")
 	}
-	d.waitFor("Projection —")
+	d.waitFor("not installed")
 
 	d.quit()
 }
@@ -278,16 +279,17 @@ func TestUX_BottomStack(t *testing.T) {
 	d.waitFor("watch ○") // mode 3: context strip (watch/dev dots + clock)
 	d.send(".")          // wrap back to mode 1
 
-	// On the menu, the notes/tips/projection regions render. Select a few recs
-	// (moving down between) so the projection appears.
+	// On the menu, the tips + full-width pinned panel regions render. SPACE toggles the
+	// focused rec's active state; on this seeded temp HOME every rec is ○ (not present),
+	// so SPACE is a live no-op surfacing the "not installed" note in the pinned panel.
 	d.send("m")
-	d.waitFor("conf") // selected-item NOTES header (× · conf …)
+	d.waitFor("conf") // focused-rec details (× · conf …)
 	for i := 0; i < 4; i++ {
 		d.send(" ")
 		d.send("j")
 	}
-	d.waitFor("tip ·")        // TIPS line
-	d.waitFor("Projection —") // full-width PROJECTION panel
+	d.waitFor("tip ·")         // TIPS line
+	d.waitFor("not installed") // full-width pinned panel (no-op toggle note)
 
 	d.quit()
 }

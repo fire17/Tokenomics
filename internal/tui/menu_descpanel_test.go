@@ -138,15 +138,16 @@ func TestMenu_Back_KeysGoStraightToDashboard(t *testing.T) {
 	}
 }
 
-// R2/R3: with recs space-selected the details panel BODY lists the selected set while
-// the TITLE still names the focused rec.
-func TestMenu_DescPanel_SelectedRecs(t *testing.T) {
-	m := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 170, 44)
-	m.selected = map[string]bool{"auto-compaction": true}
+// R2/R3: the details panel BODY describes the FOCUSED rec (SPACE is now a live active-
+// toggle, so there is no separate selected-to-add set); the TITLE names it too and
+// both retitle/rebody as the cursor moves.
+func TestMenu_DescPanel_FocusedRec(t *testing.T) {
+	m := menuAt(NewModel(menuFixtureSnapshot(), true), "auto-compaction")
+	m = sizeModel(m, 170, 44)
 	e, _ := m.focusedEntry()
 	panel := plain(m.descPanelView(52, 22))
 	mustContain(t, panel, e.Title+" · Details", "panel title names the focused rec")
-	mustContain(t, panel, "Auto-compaction", "panel body lists the selected rec's title")
+	mustContain(t, panel, "Auto-compaction", "panel body describes the focused rec")
 }
 
 // R3: the menu view NEVER shows the bottom notes — the focused description appears

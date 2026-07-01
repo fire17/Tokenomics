@@ -7,172 +7,217 @@ import (
 	"tokenomics/internal/core/snapshot"
 )
 
-// Selection is a MENU-level concept distinct from detection: pressing space marks
-// a recommendation as "selected to add" (a what-if the user is assembling),
-// independent of whether it is already detected present/active. The Projection
-// panel then shows what applying the currently-selected-but-not-yet-active recs
-// would do to the compounding tokenomics multiplier. Applying is a MOCK this
-// phase (no install/enable — AGENTS.md rule #3); submit only shows placeholder
-// text.
+// EFFECTIVE ACTIVE SET (recstate #11 R2/R3/R4). The menu SPACE key is a LIVE
+// active-toggle: it activates/deactivates an AVAILABLE (detected-present) rec in the
+// user-adjustable EFFECTIVE ACTIVE SET, and every tokenomics figure recomputes from
+// that set through the SAME compounding seam the engine uses (economics.MultiplierSet
+// via engine.EffectiveMultiplier / columnMultiplier). This REPLACES the old
+// "select-to-add → projection" model (#23): there is no separate what-if set anymore
+// — toggling moves the real numbers, and the panel below is a compact effective-×
+// summary. The compare view keeps its own INDEPENDENT scenarios (VAL-COMPARE-*).
 
-// toggleMenuSelection flips the currently-highlighted menu recommendation's
-// selected state. It clones the selection set (the model is passed by value but
-// maps are references) and clears any stale mock-submit notice.
-func (m Model) toggleMenuSelection() Model {
-	if m.menuIdx < 0 || m.menuIdx >= len(m.snap.Catalog) {
-		return m
-	}
-	id := m.snap.Catalog[m.menuIdx].ID
-	next := cloneOnSet(m.selected)
-	if next[id] {
-		delete(next, id)
-	} else {
-		next[id] = true
-	}
-	m.selected = next
-	m.submitNotice = ""
-	return m
-}
-
-// submitMock is the placeholder "submit to apply" action: with at least one rec
-// selected-to-add it shows a mock notice and performs NO install/enable/change
-// (that is a later scope). With nothing to add it is a no-op.
-func (m Model) submitMock() Model {
-	if len(m.selectedToAdd()) == 0 {
-		return m
-	}
-	m.submitNotice = "✔ submit is a mock this phase — nothing was installed, enabled, or changed (apply lands later)"
-	return m
-}
-
-// selectedToAdd is the ordered list of recommendations the user has selected that
-// are NOT already detected present/active — the set the Projection panel would
-// "add". Already-active selections are excluded so they never inflate the
-// projection (an active rec is already in the current multiplier).
-func (m Model) selectedToAdd() []snapshot.CatalogEntry {
-	var out []snapshot.CatalogEntry
+// effectiveOnSet is THE live effective active recommendation set (R3):
+//
+//	(detected-present MINUS effDeactivated) UNION effActivated
+//
+// It drives every tokenomics figure — the top-bar ×, the banner SCORE color, the
+// effective-× summary panel, and the compare CURRENT baseline — so a SPACE toggle
+// updates all of them at once. With no user overrides it equals currentOnSet(m.snap)
+// (the detected set), so a fresh model renders exactly as detection.
+func (m Model) effectiveOnSet() map[string]bool {
+	on := map[string]bool{}
 	for _, e := range m.snap.Catalog {
-		if m.selected[e.ID] && !e.Present {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
-// selectedActive is the ordered list of selected recommendations that are ALREADY
-// detected active — the ones that add nothing to project (they are already in the
-// current multiplier). It drives the "already active" projection note so a space
-// press on an active rec still gives visible feedback.
-func (m Model) selectedActive() []snapshot.CatalogEntry {
-	var out []snapshot.CatalogEntry
-	for _, e := range m.snap.Catalog {
-		if m.selected[e.ID] && e.Present {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
-// projectedOnSet is the on/off set the projection scores: the currently-active
-// (detected present) recs UNION the selected recs. This is what the projected
-// tokenomics multiplier is computed over (VAL-ECON-002 seam via columnMultiplier).
-func (m Model) projectedOnSet() map[string]bool {
-	on := currentOnSet(m.snap)
-	for id, sel := range m.selected {
-		if sel {
-			on[id] = true
+		if (e.Present && !m.effDeactivated[e.ID]) || m.effActivated[e.ID] {
+			on[e.ID] = true
 		}
 	}
 	return on
 }
 
-// projectionDelta computes the current multiplier, the projected multiplier for
-// {active ∪ selected}, and the projected $/mo saving — on ONE consistent basis
-// (columnMultiplier over the active set vs the active∪selected set). BOTH the
-// pinned Projection panel and the value-mode status line read this single source,
-// so the two surfaces can never drift apart (they previously computed the $/mo
-// against different bases — the panel vs Rating.TokenomicsMultiplier — and
-// disagreed). ok is false when nothing new is selected-to-add. savingsUSD is 0
-// when there is no measured spend or no upside.
-func (m Model) projectionDelta() (curMult, projMult, savingsUSD float64, ok bool) {
-	if len(m.selectedToAdd()) == 0 {
-		return 0, 0, 0, false
-	}
-	curMult = columnMultiplier(m.snap, currentOnSet(m.snap))
-	projMult = columnMultiplier(m.snap, m.projectedOnSet())
-	if monthly := monthlySpendUSD(m.snap); monthly > 0 && projMult > curMult {
-		savingsUSD = monthly * (1 - curMult/projMult)
-	}
-	return curMult, projMult, savingsUSD, true
+// recActive reports whether a rec is in the EFFECTIVE ACTIVE SET (green dot). It is
+// the per-rec form of effectiveOnSet used by the menu dot and the SPACE toggle.
+func (m Model) recActive(e snapshot.CatalogEntry) bool {
+	return (e.Present && !m.effDeactivated[e.ID]) || m.effActivated[e.ID]
 }
 
-// projectionView renders the color-distinct, full-width "Projection" panel pinned
-// in the bottom region (directly above the footer/status bar; see composeScreen)
-// while ≥1 selected rec is not yet active. It shows (a) the
-// to-be-added recs by name, each in its own color; (b) the compounding formula
-// with each factor color-matched to its rec; (c) the projected tokenomics × over
-// {active ∪ selected} and the projected $ savings vs the current state; and (d) a
-// subtle toggle/submit hint. Returns "" when there is nothing to project.
+// effToggled reports whether the user has adjusted the effective set away from the
+// detected set with SPACE (any override present). It gates the "recompute live"
+// paths so an untouched model is byte-identical to detection.
+func (m Model) effToggled() bool {
+	return len(m.effActivated) > 0 || len(m.effDeactivated) > 0
+}
+
+// detectedMult is the compounding tokenomics × of the DETECTED active set — the
+// baseline every effective delta is measured against, computed on the SAME basis as
+// effectiveMult so the two never drift.
+func (m Model) detectedMult() float64 {
+	return columnMultiplier(m.snap, currentOnSet(m.snap))
+}
+
+// effectiveMult is the compounding tokenomics × of the live EFFECTIVE ACTIVE SET
+// (R3), recomputed through the engine seam (columnMultiplier → engine.EffectiveMultiplier).
+func (m Model) effectiveMult() float64 {
+	return columnMultiplier(m.snap, m.effectiveOnSet())
+}
+
+// headlineMult is the tokenomics × the header/banner render: the recomputed
+// effective × once the user has toggled the set, else the authoritative
+// snapshot.Rating.TokenomicsMultiplier (the engine's detected figure) so an untouched
+// model is unchanged.
+func (m Model) headlineMult() float64 {
+	if m.effToggled() {
+		return m.effectiveMult()
+	}
+	return m.snap.Rating.TokenomicsMultiplier
+}
+
+// effectiveSnap is the snapshot with its headline tokenomics × swapped for the live
+// effective × (R3), so the top-bar KPI strip and any snapshot-driven surface reflect
+// the user's toggles. It is a shallow value copy (Snapshot is a value; Rating is a
+// value field), so mutating the copy never touches the model's snapshot. When nothing
+// is toggled it returns the snapshot unchanged.
+func (m Model) effectiveSnap() snapshot.Snapshot {
+	if !m.effToggled() {
+		return m.snap
+	}
+	s := m.snap
+	s.Rating.TokenomicsMultiplier = m.effectiveMult()
+	return s
+}
+
+// toggleActive flips the focused rec's EFFECTIVE ACTIVE state (R2): GREEN(active)→
+// WHITE(inactive) drops its multiplier from the effective set; WHITE(available-
+// inactive)→GREEN(active) adds it back. A not-available (not detected present) rec is
+// a NO-OP with a brief "not installed" note. It clones the override maps (the model is
+// passed by value but maps are references) and clears any stale notice.
+func (m Model) toggleActive() Model {
+	e, ok := m.focusedEntry()
+	if !ok {
+		return m
+	}
+	m.submitNotice = ""
+	if !e.Present {
+		// ○ not-available → no-op, with a brief hint (R2).
+		m.toggleNote = e.Title + " is not installed — nothing to toggle"
+		return m
+	}
+	m.toggleNote = ""
+	act := cloneOnSet(m.effActivated)
+	deact := cloneOnSet(m.effDeactivated)
+	if m.recActive(e) {
+		// GREEN → WHITE: deactivate (remove its multiplier from the effective set).
+		delete(act, e.ID)
+		deact[e.ID] = true
+	} else {
+		// WHITE → GREEN: (re)activate.
+		act[e.ID] = true
+		delete(deact, e.ID)
+	}
+	m.effActivated, m.effDeactivated = act, deact
+	return m
+}
+
+// activeEffectiveRecs is the catalog-ordered list of recs in the EFFECTIVE ACTIVE SET
+// — the factors the summary panel compounds.
+func (m Model) activeEffectiveRecs() []snapshot.CatalogEntry {
+	on := m.effectiveOnSet()
+	var out []snapshot.CatalogEntry
+	for _, e := range m.snap.Catalog {
+		if on[e.ID] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// projectionDelta reports the detected baseline ×, the live effective ×, and the
+// live $/mo delta of the user's toggles, on ONE consistent basis (columnMultiplier
+// over the detected set vs the effective set). BOTH the effective-× summary panel and
+// the value-mode status line read this single source, so the two surfaces can never
+// drift. ok is false when the user has not toggled anything (effective == detected).
+// savingsUSD is 0 when there is no measured spend or the toggles do not raise the ×.
+func (m Model) projectionDelta() (detMult, effMult, savingsUSD float64, ok bool) {
+	if !m.effToggled() {
+		return 0, 0, 0, false
+	}
+	detMult = m.detectedMult()
+	effMult = m.effectiveMult()
+	if monthly := monthlySpendUSD(m.snap); monthly > 0 && effMult > detMult {
+		savingsUSD = monthly * (1 - detMult/effMult)
+	}
+	return detMult, effMult, savingsUSD, true
+}
+
+// projectionView renders the compact, color-distinct EFFECTIVE-SET summary panel
+// pinned above the footer/status bar (R4) whenever the user has toggled the effective
+// active set (or there is a transient notice/hint to show). It names the active recs,
+// shows the compounding formula, and the live effective × versus the detected baseline
+// plus the live $/mo delta — so a SPACE toggle's effect on the REAL numbers is visible.
+// Returns "" when nothing is toggled and there is no notice.
 func (m Model) projectionView() string {
-	toAdd := m.selectedToAdd()
-	if len(toAdd) == 0 {
-		// Every space-press gives feedback: when the only selections are recs that are
-		// already active, show a note rather than nothing (so the panel still appears).
-		if active := m.selectedActive(); len(active) > 0 {
-			return m.projectionActiveNote(active)
+	if !m.effToggled() {
+		// Every SPACE press still gives feedback: surface a transient note/notice even
+		// when the set is unchanged (e.g. a no-op toggle on a not-available rec).
+		if note := m.effNoticeLine(); note != "" {
+			box := projBoxStyle
+			if m.width > 2 {
+				box = box.Width(m.width)
+			}
+			return box.Render(note)
 		}
 		return ""
 	}
 
-	addOn := map[string]bool{}
-	for _, e := range toAdd {
-		addOn[e.ID] = true
-	}
-	// curMult/projMult/savings come from the shared projectionDelta so this panel and
-	// the value-mode status line always show the SAME numbers.
-	curMult, projMult, savings, _ := m.projectionDelta()
-	addMult := columnMultiplier(m.snap, addOn)
+	det, eff, savings, _ := m.projectionDelta()
+	active := m.activeEffectiveRecs()
 
 	var b strings.Builder
-	b.WriteString(projTitleStyle.Render(fmt.Sprintf("Projection — %d selected to add", len(toAdd))) + "\n")
+	b.WriteString(projTitleStyle.Render(fmt.Sprintf("Effective set — %d active", len(active))) + "\n")
 
-	// (a) to-be-added recs, each in its own color.
-	names := make([]string, len(toAdd))
-	for i, e := range toAdd {
-		names[i] = projFactorStyle(i).Render("＋ " + e.Title)
+	// (a) active recs, each in its own color.
+	if len(active) > 0 {
+		names := make([]string, len(active))
+		for i, e := range active {
+			names[i] = projFactorStyle(i).Render("● " + e.Title)
+		}
+		b.WriteString(strings.Join(names, dimStyle.Render("   ")) + "\n")
+
+		// (b) compounding formula, each factor color-matched to its rec.
+		factors := make([]string, len(active))
+		for i, e := range active {
+			factors[i] = projFactorStyle(i).Render("×" + fmtMult(e.EffectiveMult()))
+		}
+		formula := strings.Join(factors, dimStyle.Render(" × ")) +
+			dimStyle.Render(" = ") + accentStyle.Render("×"+fmtMult(eff))
+		b.WriteString(formula + "\n")
+	} else {
+		b.WriteString(dimStyle.Render("(no recommendations active — baseline ×1)") + "\n")
 	}
-	b.WriteString(strings.Join(names, dimStyle.Render("   ")) + "\n")
 
-	// (b) compounding formula, each factor color-matched to its rec.
-	factors := make([]string, len(toAdd))
-	for i, e := range toAdd {
-		factors[i] = projFactorStyle(i).Render("×" + fmtMult(e.EffectiveMult()))
-	}
-	formula := strings.Join(factors, dimStyle.Render(" × ")) +
-		dimStyle.Render(" = ") + accentStyle.Render("×"+fmtMult(addMult))
-	b.WriteString(formula + "\n")
-
-	// (c) projected tokenomics × over {active ∪ selected} + projected $ savings.
-	proj := dimStyle.Render("tokenomics ") +
-		valueStyle.Render("×"+fmtMult(curMult)) +
-		dimStyle.Render(" → ") +
-		projTitleStyle.Render("×"+fmtMult(projMult))
+	// (c) live effective × versus the detected baseline + live $ delta. Deactivating a
+	// detected rec LOWERS the × (the effective set can only trim the detected set), so
+	// the $ figure is the monthly cost FORGONE by turning value off (real numbers move).
+	line := dimStyle.Render("tokenomics ") +
+		dimStyle.Render("detected ") + valueStyle.Render("×"+fmtMult(det)) +
+		dimStyle.Render(" → ") + projTitleStyle.Render("effective ×"+fmtMult(eff))
 	if savings > 0 {
-		proj += "   " + okStyle.Render("≈ "+fmtUSD(savings)+"/mo") +
-			" " + dimStyle.Render("potential vs current (est)")
+		line += "   " + okStyle.Render("≈ "+fmtUSD(savings)+"/mo") +
+			" " + dimStyle.Render("potential vs detected (est)")
+	} else if eff < det {
+		if monthly := monthlySpendUSD(m.snap); monthly > 0 && eff > 0 {
+			extra := monthly * (det/eff - 1)
+			line += "   " + warnStyle.Render("≈ +"+fmtUSD(extra)+"/mo") +
+				" " + dimStyle.Render("forgone by deactivating (est)")
+		}
 	}
-	b.WriteString(proj + "\n")
+	b.WriteString(line + "\n")
 
-	// (d) hint + any mock-submit notice.
-	if m.submitNotice != "" {
-		b.WriteString(okStyle.Render(m.submitNotice) + "\n")
+	// (d) hint + any transient notice.
+	if note := m.effNoticeLine(); note != "" {
+		b.WriteString(note + "\n")
 	}
-	b.WriteString(dimStyle.Render("space=toggle · s=submit to apply (mock, later)"))
+	b.WriteString(dimStyle.Render("space=toggle active · numbers are live"))
 
-	// The Projection panel spans the FULL terminal width and is pinned directly
-	// above the status bar (VAL-PROJECTION-PIN-001). lipgloss Width() is the total
-	// rendered width (border included), so Width(m.width) fills the whole row;
-	// degrade to the natural width before the first size event.
 	box := projBoxStyle
 	if m.width > 2 {
 		box = box.Width(m.width)
@@ -180,33 +225,18 @@ func (m Model) projectionView() string {
 	return box.Render(b.String())
 }
 
-// projectionActiveNote renders the full-width "already active" variant of the
-// Projection panel: shown when the user space-selects recommendations that are
-// ALREADY active (so there is nothing new to project). It confirms the selection
-// and explains that those recs are already folded into the current ×N baseline —
-// giving visible feedback for every space-press.
-func (m Model) projectionActiveNote(active []snapshot.CatalogEntry) string {
-	curMult := columnMultiplier(m.snap, currentOnSet(m.snap))
-
-	var b strings.Builder
-	b.WriteString(projTitleStyle.Render(fmt.Sprintf("Projection — %d selected (already active)", len(active))) + "\n")
-
-	names := make([]string, len(active))
-	for i, e := range active {
-		names[i] = okStyle.Render("● " + e.Title)
+// effNoticeLine is the transient feedback line for the summary panel: the authoring
+// "saved" notice, or the brief "not installed" hint after a SPACE on a not-available
+// rec. Empty when there is nothing to say.
+func (m Model) effNoticeLine() string {
+	switch {
+	case m.submitNotice != "":
+		return okStyle.Render(m.submitNotice)
+	case m.toggleNote != "":
+		return dimStyle.Render(m.toggleNote)
+	default:
+		return ""
 	}
-	b.WriteString(strings.Join(names, dimStyle.Render("   ")) + "\n")
-
-	b.WriteString(okStyle.Render("✓ already active") +
-		dimStyle.Render(" — no additional projection (already in your ") +
-		accentStyle.Render("×"+fmtMult(curMult)) +
-		dimStyle.Render(" baseline)"))
-
-	box := projBoxStyle
-	if m.width > 2 {
-		box = box.Width(m.width)
-	}
-	return box.Render(b.String())
 }
 
 // monthlySpendUSD is the user's recent monthly spend from the snapshot (the 1M

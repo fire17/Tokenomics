@@ -170,9 +170,9 @@ func TestMenu_GreenIsDetectionDriven(t *testing.T) {
 	mustContain(t, plain(lineA), "○", "GREEN-001 absent cship shows the not-present dot")
 }
 
-// VAL-MENU-GREEN-001: method items reflect active/NA correctly. plan-arbitrage
-// (detected on a Max plan) is active/green; auto-compaction (undetectable) is NA
-// — never falsely green.
+// VAL-MENU-GREEN-001 / recstate #11 R1: method items reflect active/not-available
+// correctly. plan-arbitrage (detected on a Max plan) is active/green; auto-compaction
+// (not detected present) is the dim NOT-AVAILABLE ○ dot — never falsely green.
 func TestMenu_MethodItemsActiveAndNA(t *testing.T) {
 	m := press(NewModel(menuFixtureSnapshot(), true), "m")
 	raw := m.menuView()
@@ -186,10 +186,10 @@ func TestMenu_MethodItemsActiveAndNA(t *testing.T) {
 
 	compLine := lineContaining(raw, "Auto-compaction")
 	if strings.Contains(compLine, okColorSGR) {
-		t.Errorf("NA method auto-compaction must NOT be green:\n%q", compLine)
+		t.Errorf("not-available method auto-compaction must NOT be green:\n%q", compLine)
 	}
-	// NA is the dim ◌ dot (distinct from active ● and not-present ○) — never green.
-	mustContain(t, plain(compLine), "◌", "GREEN-001 NA method shows the NA dot, never falsely green")
+	// Not available is the dim ○ dot (R1) — never green.
+	mustContain(t, plain(compLine), "○", "R1 not-available method shows the dim empty dot, never falsely green")
 }
 
 // VAL-MENU-DETAIL-001: pressing enter on a menu item opens an ACTION-OPTIONS

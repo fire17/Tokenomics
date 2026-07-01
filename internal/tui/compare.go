@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"tokenomics/internal/core/economics"
+	"tokenomics/internal/core/engine"
 	"tokenomics/internal/core/snapshot"
 )
 
@@ -57,17 +58,10 @@ func compareInteractions(cat []snapshot.CatalogEntry) economics.InteractionTable
 // snapshot's total token volume, so with zero usage every column is honestly the
 // baseline ×1.
 func columnMultiplier(s snapshot.Snapshot, on map[string]bool) float64 {
-	var active []economics.Method
-	for _, e := range s.Catalog {
-		if !on[e.ID] {
-			continue
-		}
-		// The EFFECTIVE tokenomics multiplier is THE per-rec figure that compounds
-		// (EffectiveMult falls back to TokenMultiplier for entries without one).
-		active = append(active, economics.Method{ID: e.ID, Multiplier: e.EffectiveMult()})
-	}
-	usage := economics.MethodUsage{TotalTokens: s.Windows.Total.Tokens.TotalTokens}
-	return economics.MultiplierSet(active, usage, compareInteractions(s.Catalog))
+	// recstate #11 R3: route through the engine's set-parameterizable helper so the
+	// comparison view, the menu's live effective set, and the engine's rating all score
+	// through the ONE MultiplierSet seam (VAL-ECON-002).
+	return engine.EffectiveMultiplier(s.Catalog, on, s.Windows.Total.Tokens.TotalTokens)
 }
 
 // currentOnSet is the detected active recommendation set: every catalog entry
@@ -108,13 +102,15 @@ func cloneOnSet(in map[string]bool) map[string]bool {
 }
 
 // newCompareColumns builds the default three-column layout: "0 optimizations"
-// (all off → ×1 baseline reference), "CURRENT" (the detected active set), and one
-// mock seeded from the current set to tweak (VAL-COMPARE-001: default = 3 columns).
-func newCompareColumns(s snapshot.Snapshot) []compareColumn {
-	current := currentOnSet(s)
+// (all off → ×1 baseline reference), "CURRENT" (the live baseline set), and one mock
+// seeded from that set to tweak (VAL-COMPARE-001: default = 3 columns). The baseline
+// set is passed in: the caller feeds the menu's EFFECTIVE ACTIVE SET (recstate #11 R3)
+// so the CURRENT column reflects the user's live toggles, while mock columns remain
+// INDEPENDENT scenarios once created (VAL-COMPARE-002).
+func newCompareColumns(current map[string]bool) []compareColumn {
 	return []compareColumn{
 		{name: "0 optimizations", kind: colZero, on: map[string]bool{}},
-		{name: "CURRENT", kind: colCurrent, on: current},
+		{name: "CURRENT", kind: colCurrent, on: cloneOnSet(current)},
 		{name: "mock 1", kind: colMock, on: cloneOnSet(current)},
 	}
 }
@@ -123,7 +119,7 @@ func newCompareColumns(s snapshot.Snapshot) []compareColumn {
 // columns on first entry so they reflect the current snapshot (VAL-COMPARE-001).
 func (m Model) enterCompare() (tea.Model, tea.Cmd) {
 	if len(m.columns) == 0 {
-		m.columns = newCompareColumns(m.snap)
+		m.columns = newCompareColumns(m.effectiveOnSet())
 	}
 	if m.compareCol < 0 || m.compareCol >= len(m.columns) {
 		m.compareCol = 0
@@ -383,7 +379,7 @@ func (m Model) compareView() string {
 	head.WriteString(dimStyle.Render("each column = a recommendation set + its compounding ×multiplier (baseline ×1)") + "\n")
 
 	if len(m.columns) == 0 {
-		m.columns = newCompareColumns(m.snap)
+		m.columns = newCompareColumns(m.effectiveOnSet())
 	}
 	inner := compareInnerWidth(m.width, len(m.columns))
 	boxes := make([]string, 0, len(m.columns))

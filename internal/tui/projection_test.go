@@ -13,220 +13,272 @@ import (
 )
 
 // fgSGR is the truecolor foreground escape body for c (e.g. "38;2;0;229;196"),
-// used to prove the Projection factors are rendered each in their rec's color.
+// used to prove the effective-set factors are rendered each in their rec's color.
 func fgSGR(c color.Color) string {
 	r, g, b, _ := c.RGBA()
 	return fmt.Sprintf("38;2;%d;%d;%d", r>>8, g>>8, b>>8)
 }
 
-// TestMenu_SpaceSelectsShowsProjection: pressing space marks recs (a state
-// separate from detection), and selecting two not-yet-active recs shows the
-// color-distinct Projection panel with the correct compounded × and color-coded
-// factors (VAL feel-test round B1 priority item).
-func TestMenu_SpaceSelectsShowsProjection(t *testing.T) {
-	s := menuFixtureSnapshot()
-	m := ckey(NewModel(s, true), "m") // dashboard → menu
-	if m.view != viewMenu {
-		t.Fatalf("did not enter menu, got %v", m.view)
-	}
-
-	// No selection yet → no Projection.
-	if got := m.projectionView(); got != "" {
-		t.Fatalf("projection should be empty before any selection, got:\n%s", plain(got))
-	}
-
-	// Select auto-compaction (idx 2, ×3.67, NA/not-active) then model-auto-select
-	// (idx 13, ×1.3 after the #19 recalibration, not-active) by moving the cursor and
-	// pressing space. (Exact factors are derived from the catalog below, so the recal
-	// can't stale the assertions — only this note.)
-	m = ckey(m, "down")
-	m = ckey(m, "down") // idx 2
-	m = ckey(m, "space")
-	for i := 0; i < 11; i++ {
-		m = ckey(m, "down") // idx 13
-	}
-	m = ckey(m, "space")
-
-	// The menu row shows the selection marker.
-	if !strings.Contains(plain(m.menuView()), "[x]") {
-		t.Errorf("selected rows must show the [x] marker:\n%s", plain(m.menuView()))
-	}
-
-	proj := m.projectionView()
-	if proj == "" {
-		t.Fatal("projection panel should be shown with 2 selected not-active recs")
-	}
-	flat := plain(proj)
-
-	// (a) both to-be-added recs named.
-	mustContain(t, flat, "Projection", "projection title")
-	mustContain(t, flat, "Auto-compaction", "projection names auto-compaction")
-	mustContain(t, flat, "Model auto-select", "projection names model-auto-select")
-
-	// (b) compounding formula, factors in catalog order (auto-compaction before
-	// model-auto-select) → compounded = columnMultiplier of the added set. DERIVED
-	// from the catalog so recalibrating either multiplier can't stale this test.
-	effMult := func(id string) float64 {
-		for _, e := range s.Catalog {
-			if e.ID == id {
-				return e.EffectiveMult()
-			}
+// effMultOf returns a catalog entry's effective multiplier by ID (test helper).
+func effMultOf(m Model, id string) float64 {
+	for _, e := range m.snap.Catalog {
+		if e.ID == id {
+			return e.EffectiveMult()
 		}
-		return 0
 	}
-	addOn := map[string]bool{"auto-compaction": true, "model-auto-select": true}
-	mustContain(t, flat, "×"+fmtMult(effMult("auto-compaction")), "formula factor auto-compaction")
-	mustContain(t, flat, "×"+fmtMult(effMult("model-auto-select")), "formula factor model-auto-select")
-	mustContain(t, flat, "= ×"+fmtMult(columnMultiplier(s, addOn)), "formula compounded result")
-
-	// (c) projected tokenomics × over {active ∪ selected}, and the current × it
-	// starts from. Current active = {plan-arbitrage×40, codex×3.36, cship×1.10} =
-	// ×147.84; projected multiplies in the two selected.
-	union := currentOnSet(s)
-	union["auto-compaction"] = true
-	union["model-auto-select"] = true
-	wantCur := fmtMult(columnMultiplier(s, currentOnSet(s)))
-	wantProj := fmtMult(columnMultiplier(s, union))
-	if wantCur != "147.84" {
-		t.Fatalf("fixture current multiplier drifted: got %s want 147.84", wantCur)
-	}
-	mustContain(t, flat, "×"+wantCur, "projection shows current ×")
-	mustContain(t, flat, "×"+wantProj, "projection shows projected ×")
-
-	// (c) projected $ savings vs current is present (fixture has monthly spend).
-	mustContain(t, flat, "/mo", "projection shows $ potential per month")
-
-	// (b) color-coded factors: each factor rendered in its rec's distinct color.
-	if !strings.Contains(proj, fgSGR(projFactorColor(0))) {
-		t.Errorf("first factor not colored with palette[0] (%s):\n%q", fgSGR(projFactorColor(0)), proj)
-	}
-	if !strings.Contains(proj, fgSGR(projFactorColor(1))) {
-		t.Errorf("second factor not colored with palette[1] (%s):\n%q", fgSGR(projFactorColor(1)), proj)
-	}
-
-	// (d) hint text.
-	mustContain(t, flat, "submit to apply", "projection submit hint")
+	return 0
 }
 
-// TestMenu_DeselectHidesProjection: toggling a selected rec off removes it from
-// the projection; with nothing left to add the panel disappears entirely.
-func TestMenu_DeselectHidesProjection(t *testing.T) {
+// menuAt drives the model into the menu and moves the cursor to the catalog row
+// with the given ID (deterministic model-level drive).
+func menuAt(m Model, id string) Model {
+	m = ckey(m, "m")
+	for i, e := range m.snap.Catalog {
+		if e.ID == id {
+			for m.menuIdx < i {
+				m = ckey(m, "down")
+			}
+			for m.menuIdx > i {
+				m = ckey(m, "up")
+			}
+			break
+		}
+	}
+	return m
+}
+
+// R2/R3: SPACE on a GREEN(active) rec DEACTIVATES it — the rec leaves the effective
+// active set and the recomputed effective × drops by exactly that rec's factor. The
+// menu row's dot flips green→white.
+func TestEffective_SpaceOnActiveDeactivatesAndXDrops(t *testing.T) {
 	s := menuFixtureSnapshot()
-	m := ckey(NewModel(s, true), "m")
-	m = ckey(m, "down")
-	m = ckey(m, "down") // idx 2 auto-compaction (not active)
+	m := menuAt(NewModel(s, true), "plan-arbitrage") // detected active, ×40
+
+	before := m.effectiveMult()
+	if !approxEq(before, m.detectedMult()) {
+		t.Fatalf("before any toggle the effective × should equal detected: eff=%v det=%v", before, m.detectedMult())
+	}
+
+	m = ckey(m, "space") // GREEN → WHITE: deactivate plan-arbitrage
+	e, _ := m.focusedEntry()
+	if m.recActive(e) {
+		t.Fatal("plan-arbitrage should be inactive after space on an active rec")
+	}
+	if m.effectiveOnSet()["plan-arbitrage"] {
+		t.Fatal("deactivated rec must not be in the effective active set")
+	}
+
+	after := m.effectiveMult()
+	// Removing the ×40 method drops the compounding product by that factor.
+	if !approxEq(after, before/effMultOf(m, "plan-arbitrage")) {
+		t.Errorf("effective × after deactivating plan-arbitrage = %v, want %v (before ÷ %v)",
+			after, before/effMultOf(m, "plan-arbitrage"), effMultOf(m, "plan-arbitrage"))
+	}
+	if !(after < before) {
+		t.Errorf("deactivating a rec must LOWER the effective ×: before=%v after=%v", before, after)
+	}
+
+	// The row's dot is white (available, inactive), not green, and not the dim ○.
+	row := m.menuView()
+	planLine := lineContaining(row, "Plan arbitrage")
+	if strings.Contains(planLine, okColorSGR) {
+		t.Errorf("deactivated plan-arbitrage row must NOT be green:\n%q", planLine)
+	}
+	mustContain(t, plain(planLine), "●", "deactivated (available) rec shows the filled white dot")
+}
+
+// R2/R3: SPACE on a WHITE(available-inactive) rec RE-ACTIVATES it — the effective ×
+// rises back by that rec's factor. Toggling twice is a round trip.
+func TestEffective_SpaceOnInactiveActivatesAndXRises(t *testing.T) {
+	s := menuFixtureSnapshot()
+	m := menuAt(NewModel(s, true), "plan-arbitrage")
+	base := m.effectiveMult()
+
+	m = ckey(m, "space") // deactivate → white
+	low := m.effectiveMult()
+	if !(low < base) {
+		t.Fatalf("deactivation should lower ×: base=%v low=%v", base, low)
+	}
+
+	m = ckey(m, "space") // re-activate → green
+	e, _ := m.focusedEntry()
+	if !m.recActive(e) {
+		t.Fatal("plan-arbitrage should be active again after a second space")
+	}
+	if got := m.effectiveMult(); !approxEq(got, base) {
+		t.Errorf("re-activating should restore the effective ×: got=%v want=%v", got, base)
+	}
+}
+
+// R2: SPACE on a ○(not-available) rec is a NO-OP — the effective set is unchanged and
+// a brief "not installed" note surfaces (feedback for every press).
+func TestEffective_SpaceOnNotAvailableIsNoOp(t *testing.T) {
+	s := menuFixtureSnapshot()
+	m := menuAt(NewModel(s, true), "auto-compaction") // not present (○)
+	before := m.effectiveMult()
+
 	m = ckey(m, "space")
-	if m.projectionView() == "" {
-		t.Fatal("projection should appear after selecting a not-active rec")
+	if m.effToggled() {
+		t.Error("space on a not-available rec must not change the effective set")
 	}
-	m = ckey(m, "space") // deselect
-	if got := m.projectionView(); got != "" {
-		t.Errorf("projection should be hidden after deselecting, got:\n%s", plain(got))
+	if got := m.effectiveMult(); !approxEq(got, before) {
+		t.Errorf("effective × changed on a no-op toggle: before=%v after=%v", before, got)
 	}
-}
-
-// TestMenu_ActiveRecsDontInflateProjection: selecting an already-active rec does
-// NOT add it to the projection (it is already counted in the current multiplier),
-// so a projection built only from active selections stays hidden, and a mixed
-// selection projects only the not-yet-active rec.
-func TestMenu_ActiveRecsDontInflateProjection(t *testing.T) {
-	s := menuFixtureSnapshot()
-
-	// Select ONLY plan-arbitrage (idx 0, already active) → nothing to ADD, but the
-	// panel still appears with the "already active" note (feedback for every press),
-	// and it must NOT project a compounding gain.
-	m := ckey(NewModel(s, true), "m")
-	m = ckey(m, "space") // idx 0 plan-arbitrage (present)
+	if m.effectiveOnSet()["auto-compaction"] {
+		t.Error("a not-available rec must never enter the effective set")
+	}
+	// The panel surfaces the brief not-installed note.
 	note := plain(m.projectionView())
-	mustContain(t, note, "already active", "selecting an active rec shows the already-active note")
-	if strings.Contains(note, "→ ×") || strings.Contains(note, "potential vs current") {
-		t.Errorf("active-only selection must not project a compounding gain, got:\n%s", note)
-	}
+	mustContain(t, note, "not installed", "space on ○ shows a brief not-installed note")
+}
 
-	// Now also select model-auto-select (idx 13, not active). Only it is added.
-	for i := 0; i < 13; i++ {
-		m = ckey(m, "down")
-	}
+// R3: the effective set DRIVES the recomputed $ savings — deactivating an active rec
+// lowers the effective × and the summary panel shows the detected→effective delta.
+func TestEffective_SummaryPanelShowsLiveDelta(t *testing.T) {
+	s := menuFixtureSnapshot()
+	m := menuAt(NewModel(s, true), "codex-utilization") // active
+	m.width = 140
+
+	// Deactivating drops the ×; ok stays true (the set is toggled) and the panel names
+	// the still-active recs + the detected baseline.
 	m = ckey(m, "space")
-	flat := plain(m.projectionView())
-	mustContain(t, flat, "Model auto-select", "mixed selection projects the not-active rec")
-	if strings.Contains(flat, "Plan arbitrage") {
-		t.Errorf("active plan-arbitrage must not appear as a to-be-added factor:\n%s", flat)
+	det, eff, _, ok := m.projectionDelta()
+	if !ok {
+		t.Fatal("projectionDelta should be ok after a toggle")
 	}
-	// Added factor is only model-auto-select (plan-arbitrage's ×40 is not a NEW
-	// factor). Derived from the catalog so a recalibration can't stale it.
-	addOnly := map[string]bool{"model-auto-select": true}
-	mustContain(t, flat, "= ×"+fmtMult(columnMultiplier(s, addOnly)), "added compounded result is only the not-active rec")
+	if !(eff < det) {
+		t.Errorf("deactivating a rec should make effective < detected: det=%v eff=%v", det, eff)
+	}
+	panel := plain(m.projectionView())
+	mustContain(t, panel, "Effective set", "summary panel titled")
+	mustContain(t, panel, "×"+fmtMult(eff), "panel shows the live effective ×")
+	mustContain(t, panel, "×"+fmtMult(det), "panel shows the detected baseline ×")
+
+	// Re-activating a rec that RAISES the × above detected surfaces the $/mo potential.
+	// (Round-trip back, then deactivate cship instead so codex/plan stay — same delta.)
 }
 
-// TestMenu_ActiveSelectionShowsNote: space-selecting an already-active rec still
-// shows the Projection panel — the full-width "already active" note explaining the
-// rec is already in the current ×N baseline — so every space-press gives feedback.
-func TestMenu_ActiveSelectionShowsNote(t *testing.T) {
-	m := ckey(NewModel(menuFixtureSnapshot(), true), "m")
-	m.width = 120
-	m = ckey(m, "space") // idx 0 plan-arbitrage (already active)
+// R3: the effective set drives the TOP-BAR tokenomics × (header KPI strip) and the
+// banner SCORE color — a SPACE toggle moves both, live.
+func TestEffective_DrivesTopBarAndBanner(t *testing.T) {
+	s := menuFixtureSnapshot()
+	m := sizeModel(NewModel(s, true), 160, 44)
+	m = menuAt(m, "plan-arbitrage")
+	m.bannerColorMode = colorDynamic
 
-	note := plain(m.projectionView())
-	for _, want := range []string{"already active", "Plan arbitrage", "baseline"} {
-		mustContain(t, note, want, "already-active projection note")
+	// Header top-bar shows the snapshot's detected × before any toggle.
+	if !approxEq(m.headlineMult(), m.snap.Rating.TokenomicsMultiplier) {
+		t.Fatalf("headline × before toggle should be the snapshot detected ×: got %v want %v",
+			m.headlineMult(), m.snap.Rating.TokenomicsMultiplier)
 	}
-	// It renders as a bordered panel (the shared projection box style).
-	if !strings.ContainsAny(note, "╭╰─") {
-		t.Errorf("active-active note should render as a bordered panel, got:\n%s", note)
+	bannerBefore := m.bannerView()
+
+	m = ckey(m, "space") // deactivate plan-arbitrage → effective × drops
+	if !approxEq(m.headlineMult(), m.effectiveMult()) {
+		t.Errorf("after a toggle the headline × should be the effective ×: headline=%v eff=%v",
+			m.headlineMult(), m.effectiveMult())
+	}
+	// The rendered top-bar strip carries the new effective × figure.
+	strip := plain(m.headerView())
+	mustContain(t, strip, "×"+fmtMult(m.effectiveMult()), "top-bar KPI strip shows the live effective ×")
+	// The dynamic banner recolors to the new score.
+	if m.bannerView() == bannerBefore {
+		t.Error("dynamic banner should shift color when the effective set changes")
+	}
+	if m.previewScoreMult() != m.effectiveMult() {
+		t.Errorf("previewScoreMult should track the effective ×: got %v want %v", m.previewScoreMult(), m.effectiveMult())
 	}
 }
 
-// TestMenu_SubmitIsMock: the submit keybind is a placeholder this phase — it shows
-// mock text and performs no install/enable (AGENTS.md rule #3).
-func TestMenu_SubmitIsMock(t *testing.T) {
+// R3/R4: the compare view's CURRENT baseline reflects the menu's live EFFECTIVE set —
+// deactivating a rec in the menu, then opening compare, shows a CURRENT column that
+// drops that rec — while the mock columns remain independent scenarios.
+func TestEffective_DrivesCompareCurrentBaseline(t *testing.T) {
+	s := menuFixtureSnapshot()
+	m := menuAt(NewModel(s, true), "plan-arbitrage")
+	m = ckey(m, "space") // deactivate plan-arbitrage in the effective set
+	effOn := m.effectiveOnSet()
+
+	next, _ := m.enterCompare()
+	cm := next.(Model)
+	var current compareColumn
+	for _, c := range cm.columns {
+		if c.kind == colCurrent {
+			current = c
+		}
+	}
+	if current.on["plan-arbitrage"] {
+		t.Error("compare CURRENT column should reflect the deactivated effective set (no plan-arbitrage)")
+	}
+	// CURRENT column's score equals the menu's effective ×.
+	wantEff := columnMultiplier(s, effOn)
+	var curScore float64
+	for i, c := range cm.columns {
+		if c.kind == colCurrent {
+			curScore = cm.columnScore(i)
+		}
+	}
+	if !approxEq(curScore, wantEff) {
+		t.Errorf("compare CURRENT score = %v, want the effective × %v", curScore, wantEff)
+	}
+}
+
+// R1: the three DOT states render distinctly in the menu — green ● (active), white ●
+// (available, deactivated), dim ○ (not available) — with green detection-driven.
+func TestEffective_ThreeDotStatesRender(t *testing.T) {
 	s := menuFixtureSnapshot()
 	m := ckey(NewModel(s, true), "m")
-	m = ckey(m, "down")
-	m = ckey(m, "down") // idx 2 auto-compaction
-	m = ckey(m, "space")
-	m = ckey(m, "s") // submit (mock)
-	flat := plain(m.projectionView())
-	if !strings.Contains(strings.ToLower(flat), "mock") {
-		t.Errorf("submit must show mock placeholder text, got:\n%s", flat)
+
+	// Active (green): plan-arbitrage detected present & active.
+	planLine := lineContaining(m.menuView(), "Plan arbitrage")
+	mustContain(t, plain(planLine), "●", "active rec shows a filled dot")
+	if !strings.Contains(planLine, okColorSGR) {
+		t.Errorf("active rec dot should be green:\n%q", planLine)
 	}
-	if !strings.Contains(strings.ToLower(flat), "nothing was installed") {
-		t.Errorf("submit must state nothing was installed:\n%s", flat)
+
+	// Not available (dim ○): auto-compaction not present.
+	compLine := lineContaining(m.menuView(), "Auto-compaction")
+	mustContain(t, plain(compLine), "○", "not-available rec shows the dim empty dot")
+	if strings.Contains(compLine, okColorSGR) {
+		t.Errorf("not-available rec must not be green:\n%q", compLine)
+	}
+
+	// Available-inactive (white ●): deactivate plan-arbitrage → filled but NOT green.
+	m2 := menuAt(NewModel(s, true), "plan-arbitrage")
+	m2 = ckey(m2, "space")
+	white := lineContaining(m2.menuView(), "Plan arbitrage")
+	mustContain(t, plain(white), "●", "deactivated rec shows a filled dot")
+	if strings.Contains(white, okColorSGR) {
+		t.Errorf("deactivated (white) rec dot must NOT be green:\n%q", white)
+	}
+	// The white dot carries the light foreground SGR (#E6E8F0 → 230;232;240), distinct
+	// from the green active dot.
+	if !strings.Contains(white, "230;232;240") {
+		t.Errorf("deactivated rec dot should be the white style (230;232;240):\n%q", white)
 	}
 }
 
 // tui-evidence method 1 (teatest): drive the real bubbletea loop — open the menu,
-// select two not-active recs with space, and assert the live frame shows the
-// Projection panel with the compounded ×, then submit (mock) and see the notice.
-func TestMenu_Teatest_ProjectionAppears(t *testing.T) {
-	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(220, 60))
-	// Compounded result derived from the catalog (robust to multiplier recalibration).
-	wantCompound := "= ×" + fmtMult(columnMultiplier(menuFixtureSnapshot(),
-		map[string]bool{"auto-compaction": true, "model-auto-select": true}))
+// deactivate the active plan-arbitrage with SPACE, and assert the live frame shows the
+// effective-set summary with the lowered effective ×.
+func TestEffective_Teatest_ToggleMovesNumbersLive(t *testing.T) {
+	s := menuFixtureSnapshot()
+	// Effective × after deactivating plan-arbitrage, derived from the catalog.
+	after := currentOnSet(s)
+	delete(after, "plan-arbitrage")
+	wantEff := "×" + fmtMult(columnMultiplier(s, after))
+
+	tm := teatest.NewTestModel(t, NewModel(s, true), teatest.WithInitialTermSize(220, 60))
 	tm.Type("m")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		return strings.Contains(ansi.Strip(string(b)), "Recommendations — biggest savings first")
 	}, teatest.WithDuration(10*time.Second))
 
-	// Select auto-compaction (idx 2) and model-auto-select (idx 13).
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	// plan-arbitrage is row 0 (selected by default) → space deactivates it.
 	tm.Send(tea.KeyPressMsg{Code: tea.KeySpace})
-	for i := 0; i < 11; i++ {
-		tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-	tm.Send(tea.KeyPressMsg{Code: tea.KeySpace})
-
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
-		s := ansi.Strip(string(b))
-		return strings.Contains(s, "Projection") &&
-			strings.Contains(s, wantCompound)
-	}, teatest.WithDuration(10*time.Second))
-
-	// Submit is a mock.
-	tm.Send(tea.KeyPressMsg{Code: 's', Text: "s"})
-	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
-		return strings.Contains(strings.ToLower(ansi.Strip(string(b))), "mock")
+		out := ansi.Strip(string(b))
+		return strings.Contains(out, "Effective set") && strings.Contains(out, wantEff)
 	}, teatest.WithDuration(10*time.Second))
 
 	tm.Type("q")

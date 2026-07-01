@@ -15,9 +15,9 @@ import (
 // the engine's windows() does the time filtering.
 type stubUsageProvider struct{ recs []registry.UsageRecord }
 
-func (stubUsageProvider) ID() string                         { return "stub" }
-func (stubUsageProvider) DisplayName() string                { return "stub" }
-func (stubUsageProvider) Available(context.Context) bool     { return true }
+func (stubUsageProvider) ID() string                     { return "stub" }
+func (stubUsageProvider) DisplayName() string            { return "stub" }
+func (stubUsageProvider) Available(context.Context) bool { return true }
 func (s stubUsageProvider) Usage(context.Context, registry.Query) (registry.UsageResult, error) {
 	return registry.UsageResult{Records: s.recs}, nil
 }

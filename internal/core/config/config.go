@@ -119,10 +119,10 @@ type Modifiers struct {
 
 // Config is the full editable economics table.
 type Config struct {
-	SchemaVersion    string             `json:"schema_version"`
-	Provenance       Provenance         `json:"provenance"`
-	TokenizerRatio   float64            `json:"tokenizer_ratio"`
-	CreditsPerUSD    float64            `json:"credits_per_usd"`
+	SchemaVersion  string     `json:"schema_version"`
+	Provenance     Provenance `json:"provenance"`
+	TokenizerRatio float64    `json:"tokenizer_ratio"`
+	CreditsPerUSD  float64    `json:"credits_per_usd"`
 	// CompactionSavingsFraction is the configurable estimate of the share of
 	// context/cache-creation cost avoided when auto-compaction is enabled. It is
 	// an ESTIMATE surfaced with a caveat, never an asserted claim (VAL-CLAIMS-001).

@@ -15,12 +15,15 @@ import (
 )
 
 // TestPTY_Projection_SpaceSelect drives the built binary through a real PTY and
-// proves the feel-test priority feature end to end on the actual surface: the new
-// tagline, the menu showing ×40.0 for plan-arbitrage, and space-to-select two
-// (always-not-active) extended recs surfacing the color-distinct Projection panel
-// with the compounding formula ("= ×N", exact value unit-tested in internal/tui —
-// derived from the catalog, so recalibrations don't stale this) and a mock submit. It also
-// proves the seeded HOME (read-only harness data) is unchanged (VAL-SAFETY-001).
+// proves the recstate #11 menu redesign end to end on the actual surface: the new
+// tagline, the menu showing ×40.0 for plan-arbitrage with the 3-state status DOT, and
+// SPACE as the live active-toggle. On this seeded temp HOME no recommendation is
+// detected present, so every rec is the dim ○ NOT-AVAILABLE dot and SPACE is a live
+// no-op with a brief "not installed" note (feedback for every press) — proving the
+// toggle is wired end-to-end. The full green→white active-toggle + compounding
+// effective-× summary path is unit-tested in internal/tui against deterministic
+// detected-present fixtures. It also proves the seeded HOME (read-only harness data)
+// is unchanged (VAL-SAFETY-001).
 func TestPTY_Projection_SpaceSelect(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping PTY test in -short mode")
@@ -105,25 +108,13 @@ func TestPTY_Projection_SpaceSelect(t *testing.T) {
 	waitFor("Plan arbitrage")
 	waitFor("×40.0")
 
-	// Jump to the last row (claude-codex-deferral, extended → never detected
-	// active), select it, move up to model-auto-select, select it.
+	// Jump to the last row (claude-codex-deferral, extended → never detected active)
+	// and press SPACE. Since it is not present (○), the live active-toggle is a no-op
+	// that surfaces a brief "not installed" note — proving SPACE is wired end-to-end.
 	send("G")
 	time.Sleep(150 * time.Millisecond)
-	send(" ")      // select claude-codex-deferral
-	send("\x1b[A") // cursor up → model-auto-select
-	time.Sleep(150 * time.Millisecond)
-	send(" ") // select model-auto-select
-
-	// The color-distinct Projection panel appears with a compounding formula. The
-	// EXACT compounded × is unit-tested in internal/tui (derived from the catalog);
-	// here we only assert the panel + a "= ×N" formula render on the real binary, so
-	// this stays green when catalog multipliers are recalibrated.
-	waitFor("Projection")
-	waitFor("= ×")
-
-	// Submit is a mock.
-	send("s")
-	waitFor("mock")
+	send(" ") // space on a not-available rec → live no-op with a note
+	waitFor("not installed")
 
 	send("q")
 	select {

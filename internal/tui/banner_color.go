@@ -192,21 +192,19 @@ func (m Model) bannerView() string {
 	}
 }
 
-// currentScoreMult is the CURRENT headline tokenomics × (used by the animated
-// score-keyed modes, which are unaffected by selection).
+// currentScoreMult is the headline tokenomics × the score-keyed banner modes color
+// off (recstate #11 R3): the LIVE effective × once the user has toggled the effective
+// active set, else the detected snapshot ×. So a SPACE toggle in the menu shifts the
+// banner SCORE color along with every other tokenomics figure.
 func (m Model) currentScoreMult() float64 {
-	return m.snap.Rating.TokenomicsMultiplier
+	return m.headlineMult()
 }
 
-// previewScoreMult is the multiplier the DYNAMIC band colors off (#47): the PROJECTED
-// × when ≥1 rec is space-selected (the same total projectionDelta / the Projection
-// panel show), else the current ×. This makes the dynamic banner a live preview of
-// the resolution the selection would reach.
+// previewScoreMult is the multiplier the DYNAMIC band colors off. With the recstate
+// #11 redesign the effective × IS live (there is no separate what-if projection), so
+// it is the same headline effective × the whole header uses.
 func (m Model) previewScoreMult() float64 {
-	if _, proj, _, ok := m.projectionDelta(); ok {
-		return proj
-	}
-	return m.snap.Rating.TokenomicsMultiplier
+	return m.headlineMult()
 }
 
 // uniformRamp is n copies of a single color (hue-cycle paints the whole banner one

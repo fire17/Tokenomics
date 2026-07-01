@@ -64,22 +64,22 @@ func TestProjection_FullWidthPinnedAboveStatusBar(t *testing.T) {
 	m.width, m.height = 120, 45
 	m.relayout()
 	m.view = viewMenu
-	m.menuIdx = 1 // "ponytail" — not present, so selecting it drives the projection
+	m.menuIdx = 0 // "cship" — detected present/active, so toggling it drives the panel
 
-	// Without a selection there is no projection panel.
-	if strings.Contains(plain(m.View().Content), "Projection —") {
-		t.Fatal("no projection should show before any selection")
+	// Without a toggle there is no effective-set summary panel.
+	if strings.Contains(plain(m.View().Content), "Effective set —") {
+		t.Fatal("no summary panel should show before any toggle")
 	}
 
-	sel := mustModel(m.Update(key(' '))) // space selects the highlighted rec
+	sel := mustModel(m.Update(key(' '))) // space toggles the highlighted (active) rec off
 	frame := plain(sel.View().Content)
 	lines := strings.Split(frame, "\n")
 
 	if lipgloss.Height(frame) != m.height {
 		t.Errorf("frame height = %d, want %d", lipgloss.Height(frame), m.height)
 	}
-	if !strings.Contains(frame, "Projection —") {
-		t.Fatalf("selecting a rec should show the Projection panel:\n%s", frame)
+	if !strings.Contains(frame, "Effective set —") {
+		t.Fatalf("toggling a rec should show the effective-set summary panel:\n%s", frame)
 	}
 	// Layout bottom-up: the 3-mode status bar is the LAST row, the footer is
 	// directly above it, and the full-width Projection panel is directly above it.
@@ -100,7 +100,7 @@ func TestProjection_FullWidthPinnedAboveStatusBar(t *testing.T) {
 	// The projection sits ABOVE the footer (higher on screen = lower index).
 	quitIdx, projIdx := -1, -1
 	for i, ln := range lines {
-		if projIdx < 0 && strings.Contains(ln, "Projection —") {
+		if projIdx < 0 && strings.Contains(ln, "Effective set —") {
 			projIdx = i
 		}
 		if strings.Contains(ln, "quit") {

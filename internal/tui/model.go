@@ -82,13 +82,26 @@ type Model struct {
 	menuIdx   int
 	actionIdx int
 
-	// Selection state (menu Projection). selected marks recommendations the user
-	// has toggled with space as "selected to add" — SEPARATE from detection
-	// (present/active). When ≥1 selected rec is not yet active the Projection panel
-	// renders the compounding what-if. submitNotice holds the mock-submit
-	// placeholder text (submit/apply is a later scope; nothing installs now).
-	selected     map[string]bool
+	// ---- EFFECTIVE ACTIVE SET (recstate #11 R2/R3) — ADDITIVE ----------------
+	// effActivated / effDeactivated are the live overrides the menu SPACE key writes
+	// on top of detection. The EFFECTIVE ACTIVE SET that drives EVERY tokenomics
+	// figure (top-bar ×, banner SCORE color, the effective-× summary panel, and the
+	// compare CURRENT baseline) is
+	//     (detected-present MINUS effDeactivated) UNION effActivated
+	// (see effectiveOnSet). SPACE on a GREEN(active) rec deactivates it (→WHITE,
+	// dropping its multiplier from the set); SPACE on a WHITE(available-inactive) rec
+	// re-activates it (→GREEN); SPACE on ○(not-present) is a no-op (toggleNote shows a
+	// brief "not installed" hint). Both maps start nil, so a fresh Model's effective
+	// set == the detected set and every figure renders exactly as before. See
+	// projection.go (effectiveOnSet / effectiveMult / toggleActive).
+	effActivated   map[string]bool
+	effDeactivated map[string]bool
+	// toggleNote is the transient hint shown after a SPACE on a not-available rec.
+	toggleNote string
+	// submitNotice holds the transient authoring "saved" placeholder text, surfaced in
+	// the menu's effective-set summary panel until the next key.
 	submitNotice string
+	// ---- end EFFECTIVE ACTIVE SET ----
 
 	// Comparison-view state (VAL-COMPARE-001/002/003). columns are the side-by-side
 	// scenarios (0 / current / mock…); compareCol is the focused column; compareRow
@@ -271,7 +284,9 @@ const streakBaselineScore = 70
 // profile/--font and can attach a saveFont persister.
 func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
 	return Model{
-		snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{},
+		snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont,
+		// recstate #11: effective-set overrides start empty (effective set == detected).
+		effActivated: map[string]bool{}, effDeactivated: map[string]bool{},
 		// #52 settings defaults (bandOffset zero-value = center/+0% default)
 		animSpeed:       1.0,
 		settingsDragRow: -1, // #4 no slider drag in progress
@@ -754,13 +769,12 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.nudgeMenuScroll()
 		return m, nil
 	case " ", "space":
-		// Toggle this rec's "selected to add" state → drives the Projection panel.
-		// The panel appearing/disappearing is a multi-row geometry jump in the pinned
-		// bottom cluster, so clear once (like f/i/t) to avoid stale rows ghosting.
-		return m.toggleMenuSelection(), tea.ClearScreen
-	case "s":
-		// Mock submit/apply of the selected set (placeholder — nothing installs).
-		return m.submitMock(), tea.ClearScreen
+		// recstate #11 R2: SPACE toggles the focused rec's EFFECTIVE ACTIVE state
+		// (green↔white); a not-available rec is a no-op. This moves the LIVE effective
+		// set, so all tokenomics numbers recompute. The summary panel appearing/
+		// disappearing is a multi-row geometry jump in the pinned bottom cluster, so
+		// clear once (like f/i/t) to avoid stale rows ghosting.
+		return m.toggleActive(), tea.ClearScreen
 	case "d":
 		// R3: toggle the DETAILS SECTION. 'd' force-OPENS it (even on a narrow terminal,
 		// where it renders as a full-width panel below the list since there is no room for
@@ -1073,22 +1087,24 @@ func padFrameToWidth(frame string, w int) string {
 }
 
 func (m Model) headerView() string {
-	// PREVIEW (#47): when recs are space-selected, the top-bar tokenomics × shows the
-	// projected total (×cur → ×proj) — the same total the Projection panel/banner use.
-	var projMult float64
-	if _, proj, _, ok := m.projectionDelta(); ok {
-		projMult = proj
-	}
 	// #3 Efficiency Streak Flame: sits beside the subtitle/banner line once earned
 	// (StreakFragment returns "" for a brand-new/unearned streak, so no guard needed).
 	subtitle := subtitleStyle.Render("diagnose and optimize your AI-harness token economics")
 	if flame := StreakFragment(m.streak); flame != "" {
 		subtitle += "  " + flame
 	}
+	// recstate #11 R3: the top-bar tokenomics × recomputes LIVE from the EFFECTIVE
+	// ACTIVE SET. effectiveSnap swaps in the recomputed × only when the user has
+	// toggled the set (else it is the detected snapshot, byte-identical to before), so
+	// a SPACE toggle in the menu moves the headline × in place.
+	strip := kpiStripPreview(m.snap, m.width, 0)
+	if m.effToggled() {
+		strip = kpiStripPreview(m.effectiveSnap(), m.width, 0)
+	}
 	parts := []string{
 		m.bannerView(),
 		subtitle,
-		kpiStripPreview(m.snap, m.width, projMult),
+		strip,
 	}
 	// PowerShell shame line (#33): a cosmetic, good-natured nudge shown ONLY under
 	// PowerShell (POSIX shells add nothing).
@@ -1329,7 +1345,7 @@ func (m Model) footerView() string {
 	var help string
 	switch m.view {
 	case viewMenu:
-		help = "↑/↓ move · space select · a author · d details · s submit (mock) · enter open · esc/b back · ? help · q quit"
+		help = "↑/↓ move · space toggle active · a author · d details · enter open · esc/b back · ? help · q quit"
 	case viewAuthoring:
 		help = "author a recommendation · tab move · ctrl+s save · esc cancel · q quit"
 	case viewDetail:

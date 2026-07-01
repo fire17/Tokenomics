@@ -90,6 +90,15 @@ var (
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(colBorder).
 			Padding(0, 1)
+
+	// 3-STATE recommendation status DOT (recstate #11 R1). The single glyph +
+	// color conveys a rec's live state in the menu, replacing the old [ ]/[x]
+	// checkbox: dotGreenStyle ● = ACTIVE (present & effectively active), dotWhiteStyle
+	// ● = AVAILABLE but NOT active (present, user-deactivated), dotDimStyle ○ = NOT
+	// AVAILABLE (not detected present).
+	dotGreenStyle = lipgloss.NewStyle().Foreground(colOK)
+	dotWhiteStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#E6E8F0"))
+	dotDimStyle   = lipgloss.NewStyle().Foreground(colDim)
 )
 
 // panel wraps a titled body in a rounded border box.

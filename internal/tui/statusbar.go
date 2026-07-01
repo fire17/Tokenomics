@@ -142,13 +142,14 @@ func (m Model) statusNextAction() string {
 // projected × for the selected set, its $/mo potential, and the % "wasted"
 // (optimization headroom = 100 − rating score).
 func (m Model) statusLiveValue() string {
-	cur := m.snap.Rating.TokenomicsMultiplier
+	// recstate #11 R3: the headline × is the LIVE effective × (detected × until the user
+	// toggles the effective active set with SPACE).
+	cur := m.headlineMult()
 	parts := []string{dimStyle.Render("tokenomics ") + accentStyle.Render("×"+fmtMult(cur))}
-	// The projected × and $/mo potential come from the SHARED projectionDelta, so this
-	// line and the pinned Projection panel always agree (they previously diverged by
-	// computing $/mo against different current-multiplier bases).
-	if _, proj, sav, ok := m.projectionDelta(); ok {
-		parts = append(parts, dimStyle.Render("selected → ")+projTitleStyle.Render("×"+fmtMult(proj)))
+	// The detected baseline and $/mo delta come from the SHARED projectionDelta, so this
+	// line and the pinned effective-× summary panel always agree.
+	if det, eff, sav, ok := m.projectionDelta(); ok {
+		parts = append(parts, dimStyle.Render("detected ×"+fmtMult(det)+" → effective ")+projTitleStyle.Render("×"+fmtMult(eff)))
 		if sav > 0 {
 			parts = append(parts, okStyle.Render("≈ "+fmtUSD(sav)+"/mo potential"))
 		}

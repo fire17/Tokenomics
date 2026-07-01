@@ -50,19 +50,11 @@ var (
 	descPanelHintStyle  = lipgloss.NewStyle().Foreground(colDim).Italic(true)
 )
 
-// descPanelRecs is the set the right panel describes: the space-SELECTED recs (in
-// catalog order) when there are any — the what-if set the user is assembling — else
-// the single FOCUSED (cursor) rec, so the panel is useful while browsing too.
+// descPanelRecs is the set the right panel describes: the single FOCUSED (cursor)
+// rec, so the panel retitles/rebodies live as the selection moves. With the recstate
+// #11 redesign SPACE is a live active-toggle (there is no separate "selected to add"
+// set), so the panel simply describes what the cursor is on.
 func (m Model) descPanelRecs() []snapshot.CatalogEntry {
-	var sel []snapshot.CatalogEntry
-	for _, e := range m.snap.Catalog {
-		if m.selected[e.ID] {
-			sel = append(sel, e)
-		}
-	}
-	if len(sel) > 0 {
-		return sel
-	}
 	if e, ok := m.focusedEntry(); ok {
 		return []snapshot.CatalogEntry{e}
 	}
