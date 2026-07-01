@@ -811,8 +811,14 @@ func (m *Model) relayout() {
 	}
 	m.vp.SetContent(m.dashboardBody())
 	// R1: a resize changes how many list rows are visible, so re-clamp the menu scroll
-	// (this also snaps it back to 0 whenever the list now fits).
-	m.clampMenuScroll()
+	// (this also snaps it back to 0 whenever the list now fits). Gate it to the menu
+	// view: clampMenuScroll renders the whole menu (menuView + header + bottom cluster)
+	// to measure fit, which is wasted work — and, on this shared per-resize path, enough
+	// added latency to perturb the frame renderer — in every non-menu view. The offset
+	// is reset to 0 on menu entry anyway, so nothing needs clamping until we're in it.
+	if m.view == viewMenu {
+		m.clampMenuScroll()
+	}
 }
 
 // View returns the composed frame for the current screen. Setting AltScreen
