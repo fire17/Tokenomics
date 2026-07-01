@@ -6,6 +6,12 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.7 — 2026-07-01 · dev-mode default · recommendations-view refinements
+
+- **Dev-mode auto-reload ON by default** (feel-test phase) — plain `tokenomics` now re-execs on a rebuild and shows this release-notes reload banner; pass `--dev=false` or press `ctrl+r` to disable.
+- **Recommendations mouse-scroll** — when the whole rec list fits, the wheel moves the **selection** (like ↑/↓); when it overflows, the wheel **scrolls** the list. (Previously the wheel was dead in this view.) Fullscreen-only, mirroring the dashboard.
+- **Details section** — the right descriptions panel is now titled by the focused recommendation's name (e.g. `Auto-compaction · Details`); it auto-shows only when the terminal is **wide enough**, is **hidden entirely when too narrow** (no more falling to the bottom), and toggles with **`d`** (force-opens even when narrow; `d` again or `esc` closes; `esc` closes it before backing out). Supersedes the old `p` toggle.
+
 ## v0.1.6 — 2026-07-01 · settings view · rec authoring · all UX backlog
 
 Three parallel workflow tracks (each built in an isolated git worktree, merged sequentially):
