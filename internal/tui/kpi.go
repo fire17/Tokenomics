@@ -21,15 +21,32 @@ var kpiSepStyle = dimStyle
 // trailing ones on a narrow terminal) and truncates a lone oversized segment;
 // width <= 0 means "no constraint" (the static/piped surface).
 func kpiStrip(s snapshot.Snapshot, width int) string {
+	return kpiStripPreview(s, width, 0)
+}
+
+// kpiStripPreview is kpiStrip with an optional PROJECTED tokenomics multiplier
+// (#47): when projMult exceeds the current ×, the tokenomics segment shows a
+// projected-resolution arrow "×cur → ×proj" (the honest, projectable headline the
+// user would reach by applying the current selection — the Projection panel's
+// total). projMult <= current (0 for the static/piped surface) renders the plain
+// current × as before. A projected letter GRADE is intentionally NOT previewed: the
+// rating is a measured-usage rubric, not a function of the multiplier.
+func kpiStripPreview(s snapshot.Snapshot, width int, projMult float64) string {
 	grade := s.Rating.Grade
 	if grade == "" {
 		grade = "N/A"
 	}
 
+	cur := s.Rating.TokenomicsMultiplier
+	tokVal := "×" + fmtMult(cur)
+	if projMult > cur {
+		tokVal += " → ×" + fmtMult(projMult) // projected preview (#47)
+	}
+
 	segs := []kpiSegment{
 		kpiSeg("1M", fmtUSD(monthlySpendUSD(s)), accentStyle),
 		kpiSeg("total", fmtUSD(s.Windows.Total.CostUSD), valueStyle),
-		kpiSeg("tokenomics", "×"+fmtMult(s.Rating.TokenomicsMultiplier), accentStyle),
+		kpiSeg("tokenomics", tokVal, accentStyle),
 		kpiSeg("rating", grade, gradeStyle(grade)),
 		kpiSeg("saved", fmtUSD(s.Savings.TotalUSD), okStyle),
 	}

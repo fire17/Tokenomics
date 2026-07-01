@@ -18,7 +18,8 @@ import (
 // proves the feel-test priority feature end to end on the actual surface: the new
 // tagline, the menu showing ×40.0 for plan-arbitrage, and space-to-select two
 // (always-not-active) extended recs surfacing the color-distinct Projection panel
-// with the compounding formula (×2.0 × ×3.36 = ×6.72) and a mock submit. It also
+// with the compounding formula ("= ×N", exact value unit-tested in internal/tui —
+// derived from the catalog, so recalibrations don't stale this) and a mock submit. It also
 // proves the seeded HOME (read-only harness data) is unchanged (VAL-SAFETY-001).
 func TestPTY_Projection_SpaceSelect(t *testing.T) {
 	if testing.Short() {
@@ -108,14 +109,17 @@ func TestPTY_Projection_SpaceSelect(t *testing.T) {
 	// active), select it, move up to model-auto-select, select it.
 	send("G")
 	time.Sleep(150 * time.Millisecond)
-	send(" ")      // select claude-codex-deferral (×3.36)
+	send(" ")      // select claude-codex-deferral
 	send("\x1b[A") // cursor up → model-auto-select
 	time.Sleep(150 * time.Millisecond)
-	send(" ") // select model-auto-select (×2.0)
+	send(" ") // select model-auto-select
 
-	// The color-distinct Projection panel appears with the compounding formula.
+	// The color-distinct Projection panel appears with a compounding formula. The
+	// EXACT compounded × is unit-tested in internal/tui (derived from the catalog);
+	// here we only assert the panel + a "= ×N" formula render on the real binary, so
+	// this stays green when catalog multipliers are recalibrated.
 	waitFor("Projection")
-	waitFor("= ×6.72")
+	waitFor("= ×")
 
 	// Submit is a mock.
 	send("s")

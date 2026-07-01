@@ -3,11 +3,22 @@ package tui
 import (
 	"fmt"
 	"strings"
+
+	"charm.land/lipgloss/v2"
+
+	"tokenomics"
 )
 
 // keyBinding is one row of the help overlay: the key(s) and what they do in the
 // current view.
 type keyBinding struct{ keys, desc string }
+
+// bindingGroup is a titled cluster of keybindings in the help overlay (#48), so the
+// keys read as logical groups (banner / session / help) rather than one flat list.
+type bindingGroup struct {
+	name string
+	keys []keyBinding
+}
 
 // viewName is the human label for a view, shown in the help overlay header.
 func viewName(v viewState) string {
@@ -27,20 +38,37 @@ func viewName(v viewState) string {
 	}
 }
 
-// globalBindings are the keys that work from every view (handled before per-view
-// dispatch): font cycle, help, watch toggle, and quit.
-func globalBindings() []keyBinding {
-	return []keyBinding{
-		{"f", "cycle banner font"},
-		{"i", "toggle banner ï (Tokenomics ↔ Tokenomïcs)"},
-		{"t", "cycle banner prefix glyph"},
-		{"C", "cycle banner colors: static · dynamic · scroll · hue-cycle · pulse · wave"},
-		{"w", "toggle watch (live refresh)"},
-		{".", "cycle bottom status line (action / value / context)"},
-		{"ctrl+r", "toggle dev-mode auto-reload (re-exec on rebuild)"},
-		{"?", "toggle this help"},
-		{"q / ctrl+c", "quit"},
+// globalGroups are the always-available keys (handled before per-view dispatch),
+// organized into logical groups for the help overlay (#48): banner appearance,
+// session/data toggles, and help/quit.
+func globalGroups() []bindingGroup {
+	return []bindingGroup{
+		{"banner", []keyBinding{
+			{"f", "cycle banner font"},
+			{"i", "toggle banner ï (Tokenomics ↔ Tokenomïcs)"},
+			{"t", "cycle banner prefix glyph"},
+			{"C", "cycle banner colors: static · dynamic · scroll · hue-cycle · pulse · wave"},
+		}},
+		{"session & data", []keyBinding{
+			{"w", "toggle watch (live refresh)"},
+			{".", "cycle bottom status line (action / value / context)"},
+			{"ctrl+r", "toggle dev-mode auto-reload (re-exec on rebuild)"},
+		}},
+		{"help & quit", []keyBinding{
+			{"?", "toggle this help"},
+			{"q / ctrl+c", "quit"},
+		}},
 	}
+}
+
+// globalBindings is the flat list of the global keys (the groups concatenated) —
+// kept for callers/tests that want the whole set without the grouping.
+func globalBindings() []keyBinding {
+	var out []keyBinding
+	for _, g := range globalGroups() {
+		out = append(out, g.keys...)
+	}
+	return out
 }
 
 // viewBindings returns the per-view keybindings for the help overlay. Vim motions
@@ -98,20 +126,87 @@ func (m Model) viewBindings() []keyBinding {
 // helpView renders the '?' help overlay: a bordered modal listing the current
 // view's keybindings plus the always-available global keys, with vim motions
 // documented alongside the arrows (VAL-HELP-001).
-func (m Model) helpView() string {
-	var b strings.Builder
-	b.WriteString(panelTitleStyle.Render("Help — keybindings") + "\n")
-	b.WriteString(dimStyle.Render("view: "+viewName(m.view)) + "\n\n")
+// helpLines builds the full help-overlay content as individual lines (so it can be
+// scrolled, #48): the current view's keys, the global keys GROUPED by purpose, then
+// the FULL release notes — EVERY version entry — from the embedded RELEASE_NOTES.md
+// (so it refreshes on a dev-mode reload).
+func (m Model) helpLines() []string {
+	out := []string{panelTitleStyle.Render("Help — keybindings"), ""}
 
+	out = append(out, labelStyle.Render("this view — "+viewName(m.view)))
 	for _, kb := range m.viewBindings() {
-		b.WriteString(helpRow(kb) + "\n")
+		out = append(out, helpRow(kb))
 	}
-	b.WriteString("\n" + labelStyle.Render("global") + "\n")
-	for _, kb := range globalBindings() {
-		b.WriteString(helpRow(kb) + "\n")
+	for _, g := range globalGroups() {
+		out = append(out, "", labelStyle.Render(g.name))
+		for _, kb := range g.keys {
+			out = append(out, helpRow(kb))
+		}
 	}
-	b.WriteString("\n" + dimStyle.Render("press esc or ? to close"))
-	return panelBoxStyle.Render(b.String())
+
+	if entries := tokenomics.Entries(); len(entries) > 0 {
+		out = append(out, "", panelTitleStyle.Render("Release notes")+dimStyle.Render("  (every version)"))
+		for _, e := range entries {
+			out = append(out, accentStyle.Render(e.Title))
+			for _, bl := range strings.Split(e.Body, "\n") {
+				if bl != "" {
+					out = append(out, valueStyle.Render(bl))
+				}
+			}
+			out = append(out, "")
+		}
+	}
+	return out
+}
+
+// helpInnerH is the scroll-window height for the help overlay: the terminal height
+// minus the header, the pinned footer+status, the box border, and the hint line.
+func (m Model) helpInnerH() int {
+	h := m.height - lipgloss.Height(m.headerView()) - 2 /*footer+status*/ - 2 /*border*/ - 2 /*hint+margin*/
+	if h < 6 {
+		h = 6
+	}
+	return h
+}
+
+// helpMaxScroll is the furthest the overlay can scroll (0 when it all fits).
+func (m Model) helpMaxScroll() int {
+	if mx := len(m.helpLines()) - m.helpInnerH(); mx > 0 {
+		return mx
+	}
+	return 0
+}
+
+// helpView renders the '?' help overlay: grouped keybindings + the SCROLLABLE full
+// release notes, clipped to a window at m.helpScroll with ▲/▼ indicators when there
+// is more (VAL-HELP-001, #48 — also an in-CLI release-notes view, #38).
+func (m Model) helpView() string {
+	lines := m.helpLines()
+	innerH := m.helpInnerH()
+	off := m.helpScroll
+	if mx := len(lines) - innerH; off > mx {
+		off = mx
+	}
+	if off < 0 {
+		off = 0
+	}
+	end := off + innerH
+	if end > len(lines) {
+		end = len(lines)
+	}
+
+	hint := dimStyle.Render("press esc or ? to close")
+	if len(lines) > innerH {
+		up, down := " ", " "
+		if off > 0 {
+			up = "▲"
+		}
+		if end < len(lines) {
+			down = "▼"
+		}
+		hint = accentStyle.Render(up+down) + dimStyle.Render(" j/k scroll · press esc or ? to close")
+	}
+	return panelBoxStyle.Render(strings.Join(lines[off:end], "\n") + "\n\n" + hint)
 }
 
 // helpRow formats one keybinding line: the key column in accent, the description

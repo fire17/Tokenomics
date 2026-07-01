@@ -50,6 +50,49 @@ func LatestEntry() (title, body string) {
 	return title, conciseBullets(section)
 }
 
+// Entry is one parsed release-notes section: its heading and a concise, emphasis-
+// stripped bulleted body (same shaping as LatestEntry).
+type Entry struct {
+	Title string
+	Body  string
+}
+
+// Entries returns EVERY release section (newest first) — title + concise body — for
+// the scrollable release-notes panel in the help overlay. Reads the embedded file, so
+// it reflects the latest notes on each rebuild/reload.
+func Entries() []Entry {
+	lines := strings.Split(releaseNotes, "\n")
+	var out []Entry
+	for i := 0; i < len(lines); {
+		if !strings.HasPrefix(lines[i], "## ") {
+			i++
+			continue
+		}
+		title := strings.TrimSpace(strings.TrimPrefix(lines[i], "## "))
+		var section []string
+		j := i + 1
+		for ; j < len(lines) && !strings.HasPrefix(lines[j], "## "); j++ {
+			section = append(section, lines[j])
+		}
+		out = append(out, Entry{Title: title, Body: conciseBullets(section)})
+		i = j
+	}
+	return out
+}
+
+// VersionTitles returns every release heading (newest first) — the "## …" lines,
+// heading text only. The help overlay lists these as the compact version history;
+// like LatestEntry it reads the embedded file, so it refreshes on a dev reload.
+func VersionTitles() []string {
+	var out []string
+	for _, ln := range strings.Split(releaseNotes, "\n") {
+		if strings.HasPrefix(ln, "## ") {
+			out = append(out, strings.TrimSpace(strings.TrimPrefix(ln, "## ")))
+		}
+	}
+	return out
+}
+
 // conciseBullets reduces a section body to at most maxLatestBullets tidy lines: it
 // keeps "- "/"* " bullets (and, if a section leads with prose before any bullet,
 // that lead paragraph), strips markdown emphasis, trims each to one glance-able

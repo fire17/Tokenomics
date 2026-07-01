@@ -96,8 +96,11 @@ type Model struct {
 
 	// showHelp toggles the '?' help overlay: a modal keybindings panel for the
 	// current view. It is a global modal handled before per-view key dispatch, so
-	// '?' opens it from anywhere and esc/'?' closes it.
-	showHelp bool
+	// '?' opens it from anywhere and esc/'?' closes it. helpScroll is the scroll
+	// offset within the overlay (grouped keys + full release notes are scrollable
+	// with j/k, #48); it resets to 0 each time the overlay opens.
+	showHelp   bool
+	helpScroll int
 
 	// tipIdx selects the rotating tip shown in the bottom cluster's TIPS line. It is
 	// seeded once (in Run) so the tip is stable per session and rotates across
@@ -309,11 +312,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// other key is swallowed so the overlay stays put (VAL-HELP-001).
 		if msg.String() == "?" {
 			m.showHelp = !m.showHelp
+			m.helpScroll = 0 // always open at the top
 			return m, nil
 		}
 		if m.showHelp {
-			if msg.String() == "esc" {
+			// While the overlay is open esc/'?' close it; j/k/g/G scroll the grouped
+			// keys + full release notes (#48); every other key is swallowed so the
+			// modal stays put (VAL-HELP-001).
+			switch msg.String() {
+			case "esc":
 				m.showHelp = false
+			case "down", "j":
+				if m.helpScroll < m.helpMaxScroll() {
+					m.helpScroll++
+				}
+			case "up", "k":
+				if m.helpScroll > 0 {
+					m.helpScroll--
+				}
+			case "g", "home":
+				m.helpScroll = 0
+			case "G", "end":
+				m.helpScroll = m.helpMaxScroll()
 			}
 			return m, nil
 		}
@@ -632,10 +652,16 @@ func padFrameToWidth(frame string, w int) string {
 }
 
 func (m Model) headerView() string {
+	// PREVIEW (#47): when recs are space-selected, the top-bar tokenomics × shows the
+	// projected total (×cur → ×proj) — the same total the Projection panel/banner use.
+	var projMult float64
+	if _, proj, _, ok := m.projectionDelta(); ok {
+		projMult = proj
+	}
 	parts := []string{
 		m.bannerView(),
 		subtitleStyle.Render("diagnose and optimize your AI-harness token economics"),
-		kpiStrip(m.snap, m.width),
+		kpiStripPreview(m.snap, m.width, projMult),
 	}
 	// PowerShell shame line (#33): a cosmetic, good-natured nudge shown ONLY under
 	// PowerShell (POSIX shells add nothing).

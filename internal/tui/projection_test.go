@@ -61,11 +61,21 @@ func TestMenu_SpaceSelectsShowsProjection(t *testing.T) {
 	mustContain(t, flat, "Auto-compaction", "projection names auto-compaction")
 	mustContain(t, flat, "Model auto-select", "projection names model-auto-select")
 
-	// (b) compounding formula, factors in catalog order (auto-compaction ×3.67
-	// before model-auto-select ×2.0) → = ×7.34.
-	mustContain(t, flat, "×3.67", "formula factor auto-compaction")
-	mustContain(t, flat, "×2.0", "formula factor model-auto-select")
-	mustContain(t, flat, "= ×7.34", "formula compounded result 3.67×2.0")
+	// (b) compounding formula, factors in catalog order (auto-compaction before
+	// model-auto-select) → compounded = columnMultiplier of the added set. DERIVED
+	// from the catalog so recalibrating either multiplier can't stale this test.
+	effMult := func(id string) float64 {
+		for _, e := range s.Catalog {
+			if e.ID == id {
+				return e.EffectiveMult()
+			}
+		}
+		return 0
+	}
+	addOn := map[string]bool{"auto-compaction": true, "model-auto-select": true}
+	mustContain(t, flat, "×"+fmtMult(effMult("auto-compaction")), "formula factor auto-compaction")
+	mustContain(t, flat, "×"+fmtMult(effMult("model-auto-select")), "formula factor model-auto-select")
+	mustContain(t, flat, "= ×"+fmtMult(columnMultiplier(s, addOn)), "formula compounded result")
 
 	// (c) projected tokenomics × over {active ∪ selected}, and the current × it
 	// starts from. Current active = {plan-arbitrage×40, codex×3.36, cship×1.10} =
@@ -141,8 +151,10 @@ func TestMenu_ActiveRecsDontInflateProjection(t *testing.T) {
 	if strings.Contains(flat, "Plan arbitrage") {
 		t.Errorf("active plan-arbitrage must not appear as a to-be-added factor:\n%s", flat)
 	}
-	// Added factor is only ×2.0 (plan-arbitrage's ×40 is not a NEW factor).
-	mustContain(t, flat, "= ×2.0", "added compounded result is only the not-active rec")
+	// Added factor is only model-auto-select (plan-arbitrage's ×40 is not a NEW
+	// factor). Derived from the catalog so a recalibration can't stale it.
+	addOnly := map[string]bool{"model-auto-select": true}
+	mustContain(t, flat, "= ×"+fmtMult(columnMultiplier(s, addOnly)), "added compounded result is only the not-active rec")
 }
 
 // TestMenu_ActiveSelectionShowsNote: space-selecting an already-active rec still
@@ -186,6 +198,9 @@ func TestMenu_SubmitIsMock(t *testing.T) {
 // Projection panel with the compounded ×, then submit (mock) and see the notice.
 func TestMenu_Teatest_ProjectionAppears(t *testing.T) {
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(220, 60))
+	// Compounded result derived from the catalog (robust to multiplier recalibration).
+	wantCompound := "= ×" + fmtMult(columnMultiplier(menuFixtureSnapshot(),
+		map[string]bool{"auto-compaction": true, "model-auto-select": true}))
 	tm.Type("m")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		return strings.Contains(ansi.Strip(string(b)), "Recommendations — biggest savings first")
@@ -203,7 +218,7 @@ func TestMenu_Teatest_ProjectionAppears(t *testing.T) {
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		s := ansi.Strip(string(b))
 		return strings.Contains(s, "Projection") &&
-			strings.Contains(s, "= ×7.34")
+			strings.Contains(s, wantCompound)
 	}, teatest.WithDuration(10*time.Second))
 
 	// Submit is a mock.

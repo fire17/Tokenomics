@@ -11,7 +11,10 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 - **Recommendations view redesign** — dropped the redundant "active / not present" row text (the status dot + color already say it); selected recs' descriptions now render in a color-tinted panel **split to the right** of the list that resizes with the window, **auto-hides when too narrow** (< 34 cols leftover), and **toggles with `p`** (superseding the bottom notes when shown, which return when it's hidden).
 - **Banner color modes** — the default is now the classic **cyan→purple static** gradient in the **roman** font; **`C`** cycles to a dynamic **narrow score-band** (via `gradient.NarrowBand` — a ~2-hue slice that slides with your × : low red-orange → high blue-violet, not a full sweep), forceable at launch with **`--dynamic-colors`**, and the choice persists.
 - **Animated banner color modes** — the `C` cycle now runs **static · dynamic score-band · scroll (rainbow flow) · hue-cycle · pulse (breathing) · wave (shimmer)**, driven by a flicker-free ~15fps tick that runs **only while an animated mode is active** (zero idle cost); the chosen mode persists.
-- _(next: dynamic/animated modes preview the projected score when recs are selected, the status-line ×N framing, and the help-overlay redesign.)_
+- **Dynamic-colors previews your resolution** — in the score-band mode, space-selecting recs keys the banner off the **projected** × (the Projection panel's total), sliding the hue toward the outcome; reverts to current when nothing's selected.
+- **Status next-best-action reframed** — "+Rec → ×N total (~$/mo)" so the × reads as the projected **compounding total**, not the rec's standalone ×.
+- **Help overlay redesigned** — the `?` keybindings are now **grouped by purpose**, plus a **scrollable release-notes panel showing every version** (from the embedded RELEASE_NOTES.md, refreshing on reload; `j/k/g/G` to scroll) — the in-CLI release-notes view (#38).
+- _(next: mouse support, responsive width, per-font glyphs + glyph-name, single-screen questionnaire, tips mechanism.)_
 
 ## v0.1.3 — 2026-07-01 · AutoCompact — cap context via native compaction
 
