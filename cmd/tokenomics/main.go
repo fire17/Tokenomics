@@ -83,7 +83,7 @@ func run(args []string, stdout, stderr *os.File) int {
 	fs.StringVar(&provider, "provider", "native", "usage data provider: native (default) or ccusage")
 	fs.StringVar(&font, "font", "", "banner FIGlet font (e.g. alligator2, roman); unknown → safe fallback")
 	fs.BoolVar(&watch, "watch", false, "start the dashboard in watch mode (live refresh; toggle with 'w')")
-	fs.BoolVar(&dev, "dev", false, "dev-mode: auto-reload (re-exec) when the binary is rebuilt (toggle with ctrl+r)")
+	fs.BoolVar(&dev, "dev", true, "dev-mode auto-reload (re-exec) when the binary is rebuilt — ON by default in the feel-test phase (ctrl+r toggles at runtime; pass --dev=false to disable)")
 	fs.StringVar(&resumeView, "resume-view", "", "reopen this view after a dev-mode reload (internal: dashboard|menu|compare|rating)")
 	fs.BoolVar(&reloaded, "reloaded", false, "internal: mark this process as a dev-mode reload (shows the ~20s reload banner)")
 	fs.BoolVar(&dynamicColors, "dynamic-colors", false, "start with the dynamic score-band banner gradient (toggle at runtime with 'C'; default is the static cyan→purple)")
