@@ -6,6 +6,11 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.9 — 2026-07-01 · band-width slider (static + dynamic) · smooth animation at any speed
+
+- **Band-width is now signed & centered** — the settings slider centers at **`+0%` = today's exact default** (pixel-identical), left of center pulls the gradient colors **closer together**, right spreads them **farther apart**. It now drives **both** the static cyan→purple banner **and** the dynamic score-band, recolors the banner **live** as you drag, and reset snaps to center. Sliders are longer (41 cells), finer (0.05 steps), with a centered handle. (#6)
+- **Animation speed no longer sacrifices smoothness** — anim-speed now scales how fast the animation *progresses*, decoupled from the frame rate: the tick stays a constant ~15fps, so even the slowest setting **glides smoothly** instead of getting choppy/steppy. Speed 1.0 is identical to before. (#7)
+
 ## v0.1.8 — 2026-07-01 · settings sliders + mouse · keybindings audit
 
 - **Settings sliders + mouse** — numeric settings (animation speed, gradient band-width, watch interval) now render as **sliders**; in fullscreen you can **click or drag** a slider to set the value, click a boolean to toggle, click an enum to cycle (keyboard `←/→` · `-/+` still work). (#4)
