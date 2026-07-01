@@ -311,7 +311,9 @@ func TestNav_FullStackBothModes(t *testing.T) {
 		if m.view != viewMenu {
 			t.Fatalf("[%s] detail→menu back failed: %v", mode, m.view)
 		}
-		m = press(m, "esc")
+		// 'b' backs straight to the dashboard (esc close-first for the details section is
+		// covered by TestMenu_Esc_ClosesDetailsFirst; at this wide size details is shown).
+		m = press(m, "b")
 		if m.view != viewDashboard {
 			t.Fatalf("[%s] menu→dashboard back failed: %v", mode, m.view)
 		}

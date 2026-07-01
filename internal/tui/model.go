@@ -154,10 +154,19 @@ type Model struct {
 	shamePowerShell bool
 	shameSeed       int64
 
-	// descPanelHidden manually hides the menu's right descriptions panel (#43, 'p'
-	// key). Independent of the automatic width-based auto-hide (descPanelDims); when
-	// false the panel shows whenever the terminal is wide enough. See menu_descpanel.go.
-	descPanelHidden bool
+	// detailsVis controls the menu's right DETAILS SECTION (the descriptions panel,
+	// #43 → R3). detailsAuto follows the terminal width (side-split when wide enough,
+	// hidden entirely when narrow — no bottom fallback); detailsForceOpen / details
+	// ForceClosed are the manual overrides driven by the 'd' toggle and esc-close.
+	// See menu_descpanel.go (detailsShown / wideEnoughForSplit).
+	detailsVis detailsVis
+
+	// menuScroll is the vertical scroll offset (in rendered list lines) applied to
+	// the menu's rec list when it OVERFLOWS the visible body rows (R1). It is 0 while
+	// the list fits (mouse wheel then moves the selection instead of scrolling); it is
+	// clamped to [0, menuMaxScroll()] and reset on menu entry / resize. See the
+	// menuWheel / menuBodyRows helpers in menu_descpanel.go.
+	menuScroll int
 
 	// ---- SETTINGS SCREEN (#52) — ADDITIVE. See settings.go. ----
 	// Navigation state for the in-CLI Settings screen: settingsIdx is the focused
@@ -351,13 +360,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.onBannerAnimTick()
 
 	case tea.MouseWheelMsg:
-		// Mouse support (#16): the wheel scrolls the VIEW — the dashboard's scrollable
-		// body — never the selection. Only the dashboard has a scrolling viewport; in
-		// every other view the wheel is ignored so it can't move a cursor/selection.
+		// Mouse support (#16 / R1). On the dashboard the wheel scrolls the scrollable
+		// viewport. In the RECS menu the wheel is context-sensitive (menuWheel): it moves
+		// the SELECTION when the whole list fits, and SCROLLS the list when it overflows.
+		// Every other view ignores the wheel so it can't move a cursor. Mouse events only
+		// arrive in fullscreen (View sets MouseMode only when m.fullscreen), mirroring #16.
 		if m.view == viewDashboard && m.ready {
 			var cmd tea.Cmd
 			m.vp, cmd = m.vp.Update(msg)
 			return m, cmd
+		}
+		if m.view == viewMenu && m.ready {
+			return m.menuWheel(msg), nil
 		}
 		return m, nil
 
@@ -589,6 +603,7 @@ func (m Model) updateDashboard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.menuIdx >= len(m.snap.Catalog) {
 				m.menuIdx = 0
 			}
+			m.menuScroll = 0 // R1: start the list unscrolled on every menu entry
 		}
 		return m, nil
 	case "c":
@@ -622,26 +637,40 @@ func (m Model) updateDashboard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	n := len(m.snap.Catalog)
 	switch msg.String() {
-	case "esc", "b", "left", "h":
+	case "esc":
+		// R3: esc CLOSES the details section first when it is open, and only backs out to
+		// the dashboard once it is already closed. b/h/← are the direct back-to-dashboard
+		// keys (they never touch the details section).
+		if m.detailsShown() {
+			m.detailsVis = detailsForceClosed
+			return m, tea.ClearScreen
+		}
+		m.view = viewDashboard
+		return m, nil
+	case "b", "left", "h":
 		m.view = viewDashboard
 		return m, nil
 	case "up", "k":
 		if m.menuIdx > 0 {
 			m.menuIdx--
 		}
+		m.nudgeMenuScroll() // R1: keep the selected row visible while overflowing
 		return m, nil
 	case "down", "j":
 		if m.menuIdx < n-1 {
 			m.menuIdx++
 		}
+		m.nudgeMenuScroll()
 		return m, nil
 	case "g", "home":
 		m.menuIdx = 0
+		m.nudgeMenuScroll()
 		return m, nil
 	case "G", "end":
 		if n > 0 {
 			m.menuIdx = n - 1
 		}
+		m.nudgeMenuScroll()
 		return m, nil
 	case " ", "space":
 		// Toggle this rec's "selected to add" state → drives the Projection panel.
@@ -651,10 +680,16 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "s":
 		// Mock submit/apply of the selected set (placeholder — nothing installs).
 		return m.submitMock(), tea.ClearScreen
-	case "p":
-		// Toggle the right descriptions panel (#43). Show/hide is a horizontal-geometry
-		// change, so clear once to avoid stale columns ghosting.
-		m.descPanelHidden = !m.descPanelHidden
+	case "d":
+		// R3: toggle the DETAILS SECTION. 'd' force-OPENS it (even on a narrow terminal,
+		// where it renders as a full-width panel below the list since there is no room for
+		// a side-split) and force-CLOSES it when it is currently shown. Show/hide is a
+		// horizontal/vertical geometry change, so clear once to avoid stale cells ghosting.
+		if m.detailsShown() {
+			m.detailsVis = detailsForceClosed
+		} else {
+			m.detailsVis = detailsForceOpen
+		}
 		return m, tea.ClearScreen
 	case "a":
 		// LOCAL RECOMMENDATION AUTHORING (additive): open the in-TUI authoring form so
@@ -775,6 +810,9 @@ func (m *Model) relayout() {
 		m.vp.SetHeight(bodyH)
 	}
 	m.vp.SetContent(m.dashboardBody())
+	// R1: a resize changes how many list rows are visible, so re-clamp the menu scroll
+	// (this also snaps it back to 0 whenever the list now fits).
+	m.clampMenuScroll()
 }
 
 // View returns the composed frame for the current screen. Setting AltScreen
@@ -843,29 +881,22 @@ func (m Model) View() tea.View {
 // filling the vertical gap keeps the status bar on the last row for every view and
 // after every resize — never floating right after short content. When the content
 // already exceeds the height (nothing to fill), it degrades to a plain stack.
-func (m Model) composeScreen(bodyParts ...string) string {
-	// The reload banner (#37) sits ABOVE the header. It joins the clipped top region,
-	// so it eats body rows for its ~20s life but never the pinned bottom cluster.
-	topParts := make([]string, 0, len(bodyParts)+2)
-	if m.showReloadBanner {
-		topParts = append(topParts, m.reloadBannerView())
-	}
-	topParts = append(topParts, m.headerView())
-	topParts = append(topParts, bodyParts...)
-	top := lipgloss.JoinVertical(lipgloss.Left, topParts...)
-
-	// Pinned bottom cluster (top→bottom): the full-width word-wrapped selected-item
-	// NOTES, a blank separator, the rotating TIPS line, the full-width Projection
-	// panel (menu only, when ≥1 rec is selected), the footer/keybinding line, and the
-	// status bar as the very last row (VAL-STATUSBAR-PIN-001 / VAL-PROJECTION-PIN-001
-	// / VAL-BOTTOM-STACK-001). The overlay hides notes/tips/projection so the modal
-	// stays clean.
+// bottomClusterView builds the pinned bottom cluster (top→bottom): the full-width
+// word-wrapped selected-item NOTES + a blank separator, the rotating TIPS line, the
+// dashboard jump-nav indicator, the transient yank toast, the full-width Projection
+// panel (menu only, when ≥1 rec is selected), the footer/keybinding line, and the
+// status bar as the very last row (VAL-STATUSBAR-PIN-001 / VAL-PROJECTION-PIN-001 /
+// VAL-BOTTOM-STACK-001). The help overlay hides notes/tips/projection so the modal
+// stays clean. It is factored out of composeScreen so menuBodyRows() measures the
+// SAME cluster composeScreen pins, keeping the fits-vs-overflows math in agreement (R1).
+//
+// R3: the menu view NEVER shows the bottom notes — the DETAILS SECTION (right split /
+// full-width panel, or nothing when narrow-and-closed) is the only place a rec's
+// description appears in the menu, so the narrow→bottom-notes fallback is gone.
+func (m Model) bottomClusterView() string {
 	var bottomParts []string
 	if !m.showHelp {
-		// In the menu the right descriptions panel SUPERSEDES the bottom notes (#43):
-		// when it is visible, skip the notes so the focused-rec description isn't shown
-		// twice. When it is hidden (narrow / toggled off) the notes return.
-		if notes := m.notesView(); notes != "" && !(m.view == viewMenu && m.descPanelVisible()) {
+		if notes := m.notesView(); notes != "" && m.view != viewMenu {
 			bottomParts = append(bottomParts, notes, "") // notes + blank separator
 		}
 		if tip := m.tipView(); tip != "" {
@@ -888,7 +919,21 @@ func (m Model) composeScreen(bodyParts ...string) string {
 		}
 	}
 	bottomParts = append(bottomParts, m.footerView(), m.statusBarView())
-	bottom := lipgloss.JoinVertical(lipgloss.Left, bottomParts...)
+	return lipgloss.JoinVertical(lipgloss.Left, bottomParts...)
+}
+
+func (m Model) composeScreen(bodyParts ...string) string {
+	// The reload banner (#37) sits ABOVE the header. It joins the clipped top region,
+	// so it eats body rows for its ~20s life but never the pinned bottom cluster.
+	topParts := make([]string, 0, len(bodyParts)+2)
+	if m.showReloadBanner {
+		topParts = append(topParts, m.reloadBannerView())
+	}
+	topParts = append(topParts, m.headerView())
+	topParts = append(topParts, bodyParts...)
+	top := lipgloss.JoinVertical(lipgloss.Left, topParts...)
+
+	bottom := m.bottomClusterView()
 
 	// The bottom cluster is reserved first; the header+body get whatever rows remain
 	// and are CLIPPED if they overflow, so the pinned footer/projection/status stay
@@ -1189,7 +1234,7 @@ func (m Model) footerView() string {
 	var help string
 	switch m.view {
 	case viewMenu:
-		help = "↑/↓ move · space select · a author · p descriptions · s submit (mock) · enter open · esc/b back · ? help · q quit"
+		help = "↑/↓ move · space select · a author · d details · s submit (mock) · enter open · esc/b back · ? help · q quit"
 	case viewAuthoring:
 		help = "author a recommendation · tab move · ctrl+s save · esc cancel · q quit"
 	case viewDetail:

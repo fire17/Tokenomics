@@ -89,13 +89,15 @@ func (m Model) viewBindings() []keyBinding {
 	case viewMenu:
 		return []keyBinding{
 			{"j / k · ↓/↑", "move selection"},
+			{"wheel", "move selection (list fits) / scroll (list overflows)"},
 			{"g / G", "first / last"},
 			{"space", "select to add (projection)"},
 			{"a", "author a new recommendation"},
-			{"p", "toggle descriptions panel"},
+			{"d", "toggle details section (force-open even when narrow)"},
 			{"s", "submit selected (mock)"},
 			{"enter / l / →", "open recommendation"},
-			{"esc / b / h / ←", "back to dashboard"},
+			{"esc", "close details, then back to dashboard"},
+			{"b / h / ←", "back to dashboard"},
 		}
 	case viewDetail:
 		return []keyBinding{
