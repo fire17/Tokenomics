@@ -320,6 +320,22 @@ func run(args []string, stdout, stderr *os.File) int {
 		return err
 	}
 
+	// #2 First-Run Quick-Wins card: show it once (until the user dismisses it), seeded
+	// from the profile and persisted back so it does not reappear every launch.
+	firstRunSeen := false
+	if p, err := profile.Load(); err == nil {
+		firstRunSeen = p.FirstRunCardSeen
+	}
+	saveFirstRunCardSeen := func(seen bool) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.FirstRunCardSeen = seen
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+
 	// Watch-mode reloader: re-assemble the snapshot on demand. It is passed to the
 	// TUI as a plain closure so the presentation layer never imports the engine
 	// directly (VAL-ARCH-001); the TUI calls it off the render path (VAL-WATCH-001).
@@ -347,6 +363,9 @@ func run(args []string, stdout, stderr *os.File) int {
 		BandWidth: bandWidth, SaveBandWidth: saveBandWidth,
 		WatchIntervalSec: watchIntervalSec, SaveWatchInterval: saveWatchInterval,
 		AuthorSave: authorSave,
+		// #2 first-run card (show once); #7/#8 session count is not yet threaded from
+		// the parse layer, so pass 0 (freshness/unit-econ degrade honestly).
+		ShowFirstRunCard: !firstRunSeen, SaveFirstRunCardSeen: saveFirstRunCardSeen,
 	}
 	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
 	case tui.ModePlain:

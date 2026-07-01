@@ -86,7 +86,7 @@ func menuNavSession(t *testing.T, bin, mode string) (raw, home, beforeFingerprin
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1","first_run_card_seen":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,14 +163,14 @@ func menuNavSession(t *testing.T, bin, mode string) (raw, home, beforeFingerprin
 	}
 
 	// Forward navigation.
-	waitFor("diagnose and optimize your AI-harness")          // dashboard
-	send("m")                                    // → menu
-	waitFor("Recommendations — biggest savings") // menu listed
-	waitFor("Plan arbitrage")                    // catalog item present
-	send("\r")                                   // → recommendation detail (action-options)
-	waitFor("View details")                      // action-options view
-	send("\r")                                   // → action placeholder text
-	waitFor("Overview")                          // rendered markdown (Glamour)
+	waitFor("diagnose and optimize your AI-harness") // dashboard
+	send("m")                                        // → menu
+	waitFor("Recommendations — biggest savings")     // menu listed
+	waitFor("Plan arbitrage")                        // catalog item present
+	send("\r")                                       // → recommendation detail (action-options)
+	waitFor("View details")                          // action-options view
+	send("\r")                                       // → action placeholder text
+	waitFor("Overview")                              // rendered markdown (Glamour)
 
 	// Back navigation (destination frames re-emitted after these offsets).
 	off1 := bufLen()

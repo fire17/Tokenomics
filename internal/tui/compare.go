@@ -466,7 +466,7 @@ func signedTokens(v float64) string {
 	if v < 0 {
 		return "-" + fmtTokens(int64(-v+0.5))
 	}
-	return "+" + fmtTokens(int64(v + 0.5))
+	return "+" + fmtTokens(int64(v+0.5))
 }
 
 // signedUSDStyle greens a positive (saving) delta and warns on a negative (costs

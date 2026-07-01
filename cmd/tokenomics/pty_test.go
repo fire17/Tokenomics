@@ -66,7 +66,7 @@ func runPTY(t *testing.T, bin string, args ...string) string {
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatalf("seed config dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1","first_run_card_seen":true}`), 0o600); err != nil {
 		t.Fatalf("seed profile: %v", err)
 	}
 	cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+xdg, "TERM=xterm-256color")

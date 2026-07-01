@@ -123,6 +123,10 @@ type Profile struct {
 	// WatchIntervalSec persists how often watch mode ('w') reloads data, in seconds.
 	// 0/unset falls back to the built-in default via the frontend's effectiveInterval.
 	WatchIntervalSec int `json:"watch_interval_sec,omitempty"`
+	// FirstRunCardSeen, when true, suppresses the first-run Quick-Wins triage card
+	// (#2) — it is set the first time the user dismisses the card so the onboarding
+	// card shows once, not on every launch. Off by default so new users see it.
+	FirstRunCardSeen bool `json:"first_run_card_seen,omitempty"`
 }
 
 // Path returns the profile's absolute path inside the tool config dir

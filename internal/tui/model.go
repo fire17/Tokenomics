@@ -187,17 +187,67 @@ type Model struct {
 	// opens the form; it is nil in tests / non-writable runs, where 'a' is a no-op.
 	authoring  *RecAuthor
 	authorSave AuthorSaveFunc
+	// #1 Jump-to-Next-Actionable. jumpTargets is the ranked target list rebuilt from
+	// the snapshot (NewModel + every refresh); jumpCursor is the ephemeral cycling
+	// cursor (n/N). Focus is moved to the landed target on each cycle.
+	jumpTargets []JumpTarget
+	jumpCursor  int
+
+	// #2 First-Run Quick-Wins triage card. showFirstRun raises the onboarding card on
+	// the first dashboard (seeded from the profile); any key dismisses it and
+	// saveFirstRunCardSeen persists the "seen" flag (nil = no-op in tests).
+	showFirstRun         bool
+	saveFirstRunCardSeen func(bool) error
+
+	// #3 Efficiency Streak Flame: the launch-computed daily-return streak state,
+	// rendered as a flame fragment beside the banner. Computed once in Run.
+	streak StreakState
+
+	// #7/#8 Freshness stamp + unit-economics inputs threaded from the parse layer:
+	// the parsed session count and the newest source-file mtime (0 = degrade).
+	sessions    int
+	newestMTime time.Time
+
+	// #9 Yank/Export shareable summary: transient "copied" toast, set on 'y' and
+	// cleared on the next key (mirrors submitNotice's lifecycle).
+	shareNotice string
+
+	// #10 Type-Ahead Model Spotlight: the usage per-model filter (zero value =
+	// inactive). '/' opens it; while open it captures typing.
+	spot Spotlight
+
+	// #11/#15/#16/#17/#20 Insights panels: 'x' toggles a set of read-only insight
+	// panels (avoidable-spend Pareto, cache composition, ranked-for-you, peer bands,
+	// budget runway) appended to the scrollable dashboard body — off by default so
+	// the dashboard stays readable.
+	showInsights bool
+
+	// #13 Odometer count-up + milestone confetti. Both zero values are inert: the
+	// odometer sweeps the savings headline on load; the confetti bursts when a
+	// savings milestone is crossed on a watch refresh.
+	odometer Odometer
+	confetti Confetti
 
 	quitting bool
 }
+
+// streakBaselineScore is the fixed "held the bar" rating target used by the
+// Efficiency Streak Flame (#3) when no profile-derived baseline is available.
+const streakBaselineScore = 70
 
 // NewModel builds the dashboard model. fullscreen selects the alt-screen
 // (fullscreen) presentation; false selects inline (scrolling) presentation. The
 // banner font defaults to DefaultBannerFont; callers (Run) override it from the
 // profile/--font and can attach a saveFont persister.
 func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
-	return Model{snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{},
-		animSpeed: 1.0, bandWidth: gradient.NarrowBandWidth} // #52 settings defaults
+	return Model{
+		snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont, selected: map[string]bool{},
+		// #52 settings defaults
+		animSpeed: 1.0, bandWidth: gradient.NarrowBandWidth,
+		// #1 seed the jump target list from the snapshot; #13 seed the odometer sweep.
+		jumpTargets: BuildJumpTargets(s),
+		odometer:    NewOdometer(s.Savings.TotalUSD, s.Savings.TokensSaved),
+	}
 }
 
 // Init performs no I/O; bubbletea sends an initial WindowSizeMsg that triggers
@@ -230,7 +280,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		firstSize := !m.ready
 		m.relayout()
+		// #13 kick the savings odometer count-up once, on the first layout. It runs
+		// off Init (which must stay nil without watch/dev/banner); tests' sizeModel
+		// discards this cmd. Inert once the odometer has settled.
+		if firstSize && !m.odometer.Done() {
+			return m, OdometerTickCmd()
+		}
 		return m, nil
 
 	case tickMsg:
@@ -241,7 +298,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapshotMsg:
 		// A finished async reload: swap in the new snapshot flicker-free, preserving
 		// scroll/selection/focus.
-		return m.onSnapshot(msg), nil
+		prev := m.snap.Savings.TotalUSD // #13 capture pre-refresh savings for milestone check
+		nm := m.onSnapshot(msg)
+		// #13 fire a confetti burst when a savings milestone is crossed this refresh.
+		if ms := CrossedMilestone(prev, nm.snap.Savings.TotalUSD); ms > 0 {
+			nm.confetti = NewConfetti(ms)
+			return nm, ConfettiTickCmd()
+		}
+		return nm, nil
+
+	case OdometerTickMsg:
+		// #13 advance the savings count-up; stop rescheduling once settled.
+		m.odometer = m.odometer.Advance()
+		if m.ready {
+			m.vp.SetContent(m.dashboardBody())
+		}
+		if !m.odometer.Done() {
+			return m, OdometerTickCmd()
+		}
+		return m, nil
+
+	case ConfettiTickMsg:
+		// #13 advance the milestone burst; self-clears when the animation ends.
+		m.confetti = m.confetti.Advance()
+		if m.confetti.Active() {
+			return m, ConfettiTickCmd()
+		}
+		return m, nil
 
 	case clockTickMsg:
 		// Keeps the status-line clock (mode 3) live; the tick only re-schedules while
@@ -309,6 +392,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.view == viewAuthoring {
 			return m.updateAuthoring(msg)
 		}
+		// #2 First-run Quick-Wins card: ANY key dismisses it (and only that — the key
+		// doesn't also navigate), persisting the "seen" flag so it shows once. Quit
+		// keys still quit (handled below only after this returns on non-quit keys).
+		if m.showFirstRun && m.view == viewDashboard && HasQuickWins(m.snap) {
+			if s := msg.String(); s == "q" || s == "ctrl+c" {
+				m.quitting = true
+				return m, tea.Quit
+			}
+			m.showFirstRun = false
+			return m, tea.Batch(m.persistFirstRunSeenCmd(), tea.ClearScreen)
+		}
+		// #9 clear the transient "copied" toast on the next keypress (mirrors submitNotice).
+		m.shareNotice = ""
 		switch msg.String() {
 		case "q", "ctrl+c":
 			m.quitting = true
@@ -439,10 +535,54 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // updateDashboard handles the stats dashboard: scrolling, jump-to-top/bottom,
 // quit, and entering the recommendations menu.
 func (m Model) updateDashboard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// #10 Type-Ahead Model Spotlight: while the filter is open it captures ALL
+	// keystrokes (typing/backspace/enter/esc) before normal nav dispatch. Re-render
+	// the scroll body so matching rows highlight and others dim as the user types.
+	if m.spot.HandleKey(msg) {
+		if m.ready {
+			m.vp.SetContent(m.dashboardBody())
+		}
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc":
 		m.quitting = true
 		return m, tea.Quit
+	case "/":
+		// #10 open the spotlight filter over the usage per-model table.
+		m.spot.Activate()
+		if m.ready {
+			m.vp.SetContent(m.dashboardBody())
+		}
+		return m, nil
+	case "n":
+		// #1 jump to the NEXT actionable target (highest-$ rec / cost anomaly) and
+		// move real focus to it. Guarded so it is inert when there is nothing to jump to.
+		return m.jumpTo(true)
+	case "N":
+		// #1 jump to the PREVIOUS actionable target.
+		return m.jumpTo(false)
+	case "y":
+		// #9 Yank: copy the shareable summary (grade/×/$/top rec) to the clipboard via
+		// OSC 52 and flash a transient "copied" toast.
+		m.shareNotice = ShareConfirmation()
+		return m, CopySummaryCmd(m.snap)
+	case "S":
+		// #4/#19 cycle the daily trend sparkline metric ($/day → tokens/day →
+		// cache-read-share/day). The metric lives in a package singleton; re-render.
+		CycleSparkMetric()
+		if m.ready {
+			m.vp.SetContent(m.dashboardBody())
+		}
+		return m, nil
+	case "x":
+		// #11/#15/#16/#17/#20 toggle the extra read-only insight panels in the
+		// scrollable dashboard body. Height changes, so clear once.
+		m.showInsights = !m.showInsights
+		if m.ready {
+			m.vp.SetContent(m.dashboardBody())
+		}
+		return m, tea.ClearScreen
 	case "enter", "m", "right", "l":
 		if len(m.snap.Catalog) > 0 {
 			m.view = viewMenu
@@ -634,7 +774,7 @@ func (m *Model) relayout() {
 		m.vp.SetWidth(width)
 		m.vp.SetHeight(bodyH)
 	}
-	m.vp.SetContent(panelsView(m.snap, m.width))
+	m.vp.SetContent(m.dashboardBody())
 }
 
 // View returns the composed frame for the current screen. Setting AltScreen
@@ -643,6 +783,11 @@ func (m *Model) relayout() {
 func (m Model) View() tea.View {
 	var content string
 	switch {
+	case m.showFirstRun && m.view == viewDashboard && HasQuickWins(m.snap):
+		// #2 First-Run Quick-Wins triage card replaces the dashboard body on the very
+		// first launch; any key dismisses it (handled in Update). It self-hides for an
+		// already-optimized user (HasQuickWins false → normal dashboard).
+		content = m.composeScreen(m.FirstRunCardView())
 	case m.showHelp:
 		// The help overlay is a modal: it replaces the main body but keeps the
 		// header (banner + KPI strip), footer, and status bar so context is intact.
@@ -674,6 +819,11 @@ func (m Model) View() tea.View {
 		} else {
 			content = m.composeScreen(m.vp.View())
 		}
+	}
+	// #13 milestone confetti: overlay one burst line above everything while active;
+	// it self-clears to "" when the ~1s animation ends.
+	if burst := m.confetti.Render(m.width); burst != "" {
+		content = lipgloss.JoinVertical(lipgloss.Left, burst, content)
 	}
 	v := tea.NewView(content)
 	v.AltScreen = m.fullscreen
@@ -720,6 +870,16 @@ func (m Model) composeScreen(bodyParts ...string) string {
 		}
 		if tip := m.tipView(); tip != "" {
 			bottomParts = append(bottomParts, tip)
+		}
+		// #1 jump-to-next-actionable indicator: the current target on the dashboard.
+		if m.view == viewDashboard && len(m.jumpTargets) > 0 {
+			if jn := RenderJumpNav(m.jumpTargets, m.jumpCursor, m.width); jn != "" {
+				bottomParts = append(bottomParts, jn)
+			}
+		}
+		// #9 transient "copied" toast after a yank.
+		if m.shareNotice != "" {
+			bottomParts = append(bottomParts, m.shareNotice)
 		}
 		if m.view == viewMenu {
 			if proj := m.projectionView(); proj != "" {
@@ -783,9 +943,15 @@ func (m Model) headerView() string {
 	if _, proj, _, ok := m.projectionDelta(); ok {
 		projMult = proj
 	}
+	// #3 Efficiency Streak Flame: sits beside the subtitle/banner line once earned
+	// (StreakFragment returns "" for a brand-new/unearned streak, so no guard needed).
+	subtitle := subtitleStyle.Render("diagnose and optimize your AI-harness token economics")
+	if flame := StreakFragment(m.streak); flame != "" {
+		subtitle += "  " + flame
+	}
 	parts := []string{
 		m.bannerView(),
-		subtitleStyle.Render("diagnose and optimize your AI-harness token economics"),
+		subtitle,
 		kpiStripPreview(m.snap, m.width, projMult),
 	}
 	// PowerShell shame line (#33): a cosmetic, good-natured nudge shown ONLY under
@@ -937,6 +1103,84 @@ func (m Model) persistTipsDisabledCmd() tea.Cmd {
 	}
 }
 
+// jumpTo cycles the jump cursor and moves REAL focus to the landed target (#1): a
+// recommendation opens the menu at that catalog row; a cost anomaly keeps focus on
+// the dashboard where the sparkline lives. Inert when there is nothing to jump to.
+func (m Model) jumpTo(forward bool) (tea.Model, tea.Cmd) {
+	if len(m.jumpTargets) == 0 {
+		return m, nil
+	}
+	m.jumpCursor = NextJumpCursor(m.jumpCursor, len(m.jumpTargets), forward)
+	t := m.jumpTargets[m.jumpCursor]
+	if t.Kind == JumpRec && t.RecIndex >= 0 && t.RecIndex < len(m.snap.Catalog) {
+		m.view = viewMenu
+		m.menuIdx = t.RecIndex
+		return m, tea.ClearScreen
+	}
+	// Anomaly: stay on the dashboard; the jump indicator surfaces the landed target.
+	m.view = viewDashboard
+	return m, nil
+}
+
+// persistFirstRunSeenCmd saves the "first-run card seen" flag to the profile off the
+// render path (#2). No-op when no persister is attached (tests / no writable profile).
+func (m Model) persistFirstRunSeenCmd() tea.Cmd {
+	save := m.saveFirstRunCardSeen
+	if save == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		_ = save(true) // best-effort; a failed profile write must never disrupt the UI
+		return nil
+	}
+}
+
+// dashboardBody builds the scrollable dashboard content: the responsive panel grid
+// (with the #10 spotlight filter applied to the usage table) plus compact always-on
+// widgets (#12 mascot, #6 goal bullets, #8 unit economics, #7 freshness stamp) and,
+// when toggled with 'x', the extra read-only insight panels (#11/#15/#16/#17/#20). It
+// is the interactive body only; the static Dashboard keeps its plain panelsView.
+func (m Model) dashboardBody() string {
+	parts := []string{panelsView(m.snap, m.width, m.spot)} // #10 spot threaded in
+	// #13 while the savings odometer is still sweeping, show the animated headline on top.
+	if !m.odometer.Done() {
+		parts = append([]string{m.odometer.RenderUSD() + "  " + m.odometer.RenderTokens(), ""}, parts...)
+	}
+	// #12 reactive rating mascot as a standalone block (kept out of panelsView so the
+	// responsive 2-column grid math is unaffected).
+	if mv := MascotView(m.snap, 40); mv != "" {
+		parts = append(parts, "", mv)
+	}
+	// #6 honest goal bullets + #8 unit-economics strip (both self-hide on no usage).
+	if b := kpiBullets(m.snap, m.width); b != "" {
+		parts = append(parts, "", b)
+	}
+	if u := unitEconStrip(m.snap, m.sessions, m.width); u != "" {
+		parts = append(parts, "", u)
+	}
+	// #7 data-freshness & coverage stamp (one dim line).
+	if fr := NewFreshness(m.snap, time.Now(), m.sessions, m.newestMTime, FreshnessOptions{}).Render(); fr != "" {
+		parts = append(parts, "", fr)
+	}
+	// #11/#15/#16/#17/#20 extra insight panels (toggled with 'x').
+	if m.showInsights {
+		for _, p := range []string{
+			ParetoViewWidth(m.snap, m.width),                      // #15 avoidable-spend Pareto
+			CacheCompositionPanel(m.snap, m.width),                // #17 cache-composition bar
+			RenderRankedForYou(m.snap, m.width),                   // #16 ranked-for-you recs
+			m.PeerBandsView(),                                     // #11 peer percentile bands
+			RenderRunwayPanel(ForecastRunway(m.snap, 0), m.width), // #20 budget runway
+		} {
+			if p != "" {
+				parts = append(parts, "", p)
+			}
+		}
+	} else {
+		parts = append(parts, "", dimStyle.Render("press x for insights · avoidable spend · cache mix · ranked recs · peer bands · runway"))
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+}
+
 func (m Model) footerView() string {
 	mode := "inline"
 	if m.fullscreen {
@@ -959,7 +1203,7 @@ func (m Model) footerView() string {
 	case viewSettings:
 		help = "↑/↓ move · ←/→ or -/+ adjust · enter toggle · R reset · esc/S close · ? help · q quit"
 	default:
-		help = "↑/↓ scroll · enter/m recs · c compare · r rating · w watch · S settings · f font · C colors · ? help · q quit"
+		help = "↑/↓ scroll · m recs · c compare · r rating · n/N jump · x insights · y yank · w watch · S settings · ? help · q quit"
 	}
 	// The font stays in the trailing metadata so the keybindings keep priority on a
 	// narrow terminal. The active glyph reads out by NAME (#50) — "glyph: ❖ diamond"

@@ -50,7 +50,7 @@ func seededEnv(t *testing.T) []string {
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatalf("seed config dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1","first_run_card_seen":true}`), 0o600); err != nil {
 		t.Fatalf("seed profile: %v", err)
 	}
 	seedClaudeUsage(t, home)
@@ -271,12 +271,12 @@ func TestUX_BottomStack(t *testing.T) {
 	d.waitFor("diagnose and optimize your AI-harness")
 
 	// Bottom status line cycles through its three modes with '.'.
-	d.waitFor("Biggest win")  // mode 1: next-best-action nudge
+	d.waitFor("Biggest win") // mode 1: next-best-action nudge
 	d.send(".")
-	d.waitFor("wasted")       // mode 2: live value (Y% wasted)
+	d.waitFor("wasted") // mode 2: live value (Y% wasted)
 	d.send(".")
-	d.waitFor("watch ○")      // mode 3: context strip (watch/dev dots + clock)
-	d.send(".")               // wrap back to mode 1
+	d.waitFor("watch ○") // mode 3: context strip (watch/dev dots + clock)
+	d.send(".")          // wrap back to mode 1
 
 	// On the menu, the notes/tips/projection regions render. Select a few recs
 	// (moving down between) so the projection appears.

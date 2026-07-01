@@ -40,7 +40,7 @@ func compareSession(t *testing.T, bin, mode string) (raw, home, beforeFingerprin
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1","first_run_card_seen":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -95,15 +95,15 @@ func compareSession(t *testing.T, bin, mode string) (raw, home, beforeFingerprin
 	}
 
 	waitFor("diagnose and optimize your AI-harness") // dashboard
-	send("c")                           // → comparison view
-	waitFor("Compare tokenomics")       // compare view header
-	waitFor("0 optimizations")          // baseline column
-	waitFor("CURRENT")                  // detected-active column
-	waitFor("×1.00")                    // the 0 column is the ×1 baseline
-	send("a")                           // add a mock column
-	waitFor("mock 2")                   // reflow: new mock appears
-	send("A")                           // add an all-on (max) mock column
-	waitFor("all-on (max)")             // reflow: max column appears
+	send("c")                                        // → comparison view
+	waitFor("Compare tokenomics")                    // compare view header
+	waitFor("0 optimizations")                       // baseline column
+	waitFor("CURRENT")                               // detected-active column
+	waitFor("×1.00")                                 // the 0 column is the ×1 baseline
+	send("a")                                        // add a mock column
+	waitFor("mock 2")                                // reflow: new mock appears
+	send("A")                                        // add an all-on (max) mock column
+	waitFor("all-on (max)")                          // reflow: max column appears
 
 	send("q")
 	select {
