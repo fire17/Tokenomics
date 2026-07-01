@@ -23,13 +23,60 @@ func TestMouse_WheelScrollsDashboardNotSelection(t *testing.T) {
 	if back.vp.YOffset() >= scrolled.vp.YOffset() {
 		t.Errorf("wheel-up should scroll back up: %d → %d", scrolled.vp.YOffset(), back.vp.YOffset())
 	}
+}
 
-	// In the MENU, the wheel must NOT move the selection.
-	menu := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 80, 40)
-	menu = press(menu, "j") // selection on row 1
-	before := menu.menuIdx
-	if after := mustModel(menu.Update(down)); after.menuIdx != before {
-		t.Errorf("wheel must not move the menu selection: menuIdx %d → %d", before, after.menuIdx)
+// R1: in the recs menu, when the whole list FITS the wheel moves the SELECTION (like
+// ↑/↓) and never scrolls (menuScroll stays 0).
+func TestMouse_MenuWheel_FitMovesSelection(t *testing.T) {
+	m := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 200, 60)
+	if !m.menuFits() {
+		t.Fatal("test precondition: the list should fit at 200x60")
+	}
+	down := tea.MouseWheelMsg{Button: tea.MouseWheelDown}
+	up := tea.MouseWheelMsg{Button: tea.MouseWheelUp}
+
+	before := m.menuIdx
+	after := mustModel(m.Update(down))
+	if after.menuIdx != before+1 {
+		t.Errorf("fit: wheel-down should move selection %d→%d, got %d", before, before+1, after.menuIdx)
+	}
+	if after.menuScroll != 0 {
+		t.Errorf("fit: menuScroll must stay 0, got %d", after.menuScroll)
+	}
+	back := mustModel(after.Update(up))
+	if back.menuIdx != before {
+		t.Errorf("fit: wheel-up should move selection back to %d, got %d", before, back.menuIdx)
+	}
+}
+
+// R1: in the recs menu, when the list OVERFLOWS the wheel SCROLLS the view
+// (menuScroll changes) and does NOT move the selection.
+func TestMouse_MenuWheel_OverflowScrolls(t *testing.T) {
+	m := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 100, 12)
+	if m.menuFits() {
+		t.Fatal("test precondition: the list should overflow at 100x12")
+	}
+	down := tea.MouseWheelMsg{Button: tea.MouseWheelDown}
+	up := tea.MouseWheelMsg{Button: tea.MouseWheelUp}
+
+	before := m.menuIdx
+	scrolled := mustModel(m.Update(down))
+	if scrolled.menuScroll <= m.menuScroll {
+		t.Errorf("overflow: wheel-down should scroll the list: %d → %d", m.menuScroll, scrolled.menuScroll)
+	}
+	if scrolled.menuIdx != before {
+		t.Errorf("overflow: wheel must not move the selection: %d → %d", before, scrolled.menuIdx)
+	}
+	back := mustModel(scrolled.Update(up))
+	if back.menuScroll >= scrolled.menuScroll {
+		t.Errorf("overflow: wheel-up should scroll back: %d → %d", scrolled.menuScroll, back.menuScroll)
+	}
+	// The offset never goes negative even with extra wheel-ups.
+	for i := 0; i < 20; i++ {
+		back = mustModel(back.Update(up))
+	}
+	if back.menuScroll != 0 {
+		t.Errorf("overflow: menuScroll should clamp at 0, got %d", back.menuScroll)
 	}
 }
 

@@ -89,16 +89,15 @@ func TestNotes_WrapAndStatusBarSingleLine(t *testing.T) {
 }
 
 // FEATURE C (teatest): drive the real bubbletea loop — open the menu, see the
-// focused item's rationale in the status bar, arrow down, and see the bar update
-// to the next recommendation's rationale.
+// focused item's rationale in the DETAILS SECTION, arrow down, and see the section
+// retitle + re-describe for the next recommendation (R2/R3). A WIDE terminal (170
+// cols) auto-shows the details section as the right side-split, the surface this test
+// tracks across focus changes (the menu no longer has a bottom-notes fallback).
 func TestStatusBar_Teatest_UpdatesOnFocusChange(t *testing.T) {
-	// A NARROW terminal (90 cols) keeps the #43 right descriptions panel auto-hidden,
-	// so the focused-rec rationale renders in the full-width bottom NOTES (contiguous,
-	// un-wrapped) — the surface this test tracks across focus changes.
-	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(90, 50))
+	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(170, 50))
 	tm.Type("m")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
-		return strings.Contains(ansi.Strip(string(b)), "Heavy non-sensitive work on a heavily-subsidized Max plan")
+		return strings.Contains(ansi.Strip(string(b)), "Heavy non-sensitive work")
 	}, teatest.WithDuration(10*time.Second))
 
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown}) // focus codex-utilization

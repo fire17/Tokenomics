@@ -3,24 +3,39 @@ package tui
 import (
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"tokenomics/internal/core/snapshot"
 )
 
-// Recommendations-view redesign (#43). In the menu the descriptions of the recs the
-// user is assembling live in a color-tinted panel SPLIT to the RIGHT of the list
-// (left = list, right = descriptions), instead of the redundant "· active/not
-// present" row text (dropped in menuRow) and instead of the bottom NOTES region.
-// The split is responsive: it fills the leftover width, AUTO-HIDES when the terminal
-// is too narrow for a readable panel, and is manually toggleable with 'p'. When it
-// is visible it SUPERSEDES the bottom notes in the menu (composeScreen suppresses
-// them); when hidden (narrow / toggled off) the bottom notes return.
+// Recommendations-view redesign (#43 → R2/R3). In the menu the descriptions of the
+// recs the user is assembling live in a color-tinted DETAILS SECTION split to the
+// RIGHT of the list (left = list, right = details), instead of the redundant "·
+// active/not present" row text (dropped in menuRow) and instead of the bottom NOTES
+// region. The details section is responsive: it AUTO-SHOWS as the right side-split
+// only when the terminal is wide enough (wideEnoughForSplit), and is HIDDEN ENTIRELY
+// when too narrow — there is no bottom-notes fallback in the menu anymore. The 'd'
+// key force-opens it (rendered full-width below the list when there is no room for a
+// side-split) or force-closes it; esc closes it first. Its title names the FOCUSED
+// rec (detailsTitle, R2), so wheel / j-k navigation retitles it live.
 
 const (
 	descPanelGap       = 2  // columns between the list and the panel
 	descPanelMinPanelW = 34 // below this the panel would be too cramped → auto-hide
 	descPanelMaxPanelW = 60 // a very wide terminal caps the panel so the list keeps room
+)
+
+// detailsVis is the menu details-section visibility mode (R3). detailsAuto follows
+// the terminal width (side-split when wide, hidden when narrow); the two force modes
+// are the manual overrides driven by the 'd' toggle and esc-close.
+type detailsVis int
+
+const (
+	detailsAuto        detailsVis = iota // default: follow the width gate
+	detailsForceOpen                     // 'd' opened it (full-width below the list when narrow)
+	detailsForceClosed                   // 'd'/esc closed it (hidden regardless of width)
 )
 
 var (
@@ -65,30 +80,45 @@ func descText(e snapshot.CatalogEntry) string {
 	return ""
 }
 
-// descPanelDims returns the panel width and whether the panel should render at the
-// current width. It is the single gate for BOTH the split layout and the bottom-
-// notes suppression: false in any non-menu view, when the user toggled it off
-// (descPanelHidden), or when the leftover width beside the list is too small for a
-// readable panel (AUTO-HIDE on narrow terminals / resize).
+// wideEnoughForSplit reports whether there is room beside the rec list for a readable
+// side-split details panel. It is the single geometry gate shared by the width-based
+// auto-show (detailsShown) and the panel width calc (descPanelDims), so both agree:
+// false in any non-menu view, when there is no rec to describe, or when the leftover
+// width beside the list is below descPanelMinPanelW (R3).
+func (m Model) wideEnoughForSplit() bool {
+	if m.view != viewMenu || len(m.descPanelRecs()) == 0 {
+		return false
+	}
+	avail := m.width - lipgloss.Width(m.menuView()) - descPanelGap
+	return avail >= descPanelMinPanelW
+}
+
+// detailsShown reports whether the menu's details section is currently displayed.
+// In detailsAuto it follows the width gate (wide → shown as a side-split, narrow →
+// hidden entirely, no bottom fallback); the force modes override that outright (R3).
+func (m Model) detailsShown() bool {
+	switch m.detailsVis {
+	case detailsForceClosed:
+		return false
+	case detailsForceOpen:
+		return true
+	default:
+		return m.wideEnoughForSplit()
+	}
+}
+
+// descPanelDims returns the side-split panel width and whether a side-split fits at
+// the current width. It shares wideEnoughForSplit's gate so the layout and the width
+// calc never disagree; the width is capped so a very wide terminal keeps list room.
 func (m Model) descPanelDims() (panelW int, ok bool) {
-	if m.view != viewMenu || m.descPanelHidden || len(m.descPanelRecs()) == 0 {
+	if !m.wideEnoughForSplit() {
 		return 0, false
 	}
-	listW := lipgloss.Width(m.menuView())
-	avail := m.width - listW - descPanelGap
-	if avail < descPanelMinPanelW {
-		return 0, false // not wide enough → auto-hide
-	}
+	avail := m.width - lipgloss.Width(m.menuView()) - descPanelGap
 	if avail > descPanelMaxPanelW {
 		avail = descPanelMaxPanelW
 	}
 	return avail, true
-}
-
-// descPanelVisible reports whether the right descriptions panel is currently shown.
-func (m Model) descPanelVisible() bool {
-	_, ok := m.descPanelDims()
-	return ok
 }
 
 // descPanelView renders the right descriptions panel at exactly width×height: a
@@ -103,11 +133,7 @@ func (m Model) descPanelView(width, height int) string {
 	}
 
 	var b strings.Builder
-	if m.anySelected() {
-		b.WriteString(descPanelTitleStyle.Render("Selected to add — descriptions") + "\n")
-	} else {
-		b.WriteString(descPanelTitleStyle.Render("Recommendation") + "\n")
-	}
+	b.WriteString(descPanelTitleStyle.Render(m.detailsTitle()) + "\n")
 	for i, e := range recs {
 		name := lipgloss.NewStyle().Bold(true).Foreground(projFactorColor(i)).Render(e.Title)
 		mult := dimStyle.Render(" ×" + fmtMult(e.EffectiveMult()))
@@ -121,15 +147,15 @@ func (m Model) descPanelView(width, height int) string {
 	return descPanelBoxStyle.Width(width).Height(height).Render(body)
 }
 
-// anySelected reports whether any catalog rec is space-selected (drives the panel
-// heading: "Selected …" vs a single focused "Recommendation").
-func (m Model) anySelected() bool {
-	for _, e := range m.snap.Catalog {
-		if m.selected[e.ID] {
-			return true
-		}
+// detailsTitle is the details section's heading: the FOCUSED rec's name (its Title
+// IS the short form — there is no separate ShortName) plus " · Details", so wheel /
+// j-k navigation retitles the section live (R2). Falls back to a bare "Details" when
+// nothing is focused (e.g. an empty catalog).
+func (m Model) detailsTitle() string {
+	if e, ok := m.focusedEntry(); ok {
+		return e.Title + " · Details"
 	}
-	return false
+	return "Details"
 }
 
 // clipToHeight truncates s to at most n lines (n<=0 → empty), so panel content never
@@ -145,16 +171,145 @@ func clipToHeight(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// menuBodyView is the menu's body: the rec list alone, or — when the descriptions
-// panel is visible — the list with the panel joined to its RIGHT at the list's
-// height, so both clip together under composeScreen when the terminal is short
-// (dynamic on height). The panel width fills the leftover columns (capped).
+// menuBodyView is the menu's body (R1/R3). The list is first scrolled by menuScroll
+// (a no-op while it fits). Then, depending on the details section's visibility:
+//   - not shown → the scrolled list alone;
+//   - shown and wide enough → the list with the details panel joined to its RIGHT at
+//     the (scrolled) list's height, so both clip together under composeScreen;
+//   - shown but too narrow (a forced-open on a narrow terminal) → the details panel
+//     rendered FULL-WIDTH stacked below the list, height-bounded so the list stays
+//     visible (there is no room for a side-split).
 func (m Model) menuBodyView() string {
-	list := m.menuView()
-	panelW, ok := m.descPanelDims()
-	if !ok {
+	list := m.menuListScrolled()
+	if !m.detailsShown() {
 		return list
 	}
-	panel := m.descPanelView(panelW, lipgloss.Height(list))
-	return lipgloss.JoinHorizontal(lipgloss.Top, list, strings.Repeat(" ", descPanelGap), panel)
+	if panelW, ok := m.descPanelDims(); ok {
+		panel := m.descPanelView(panelW, lipgloss.Height(list))
+		return lipgloss.JoinHorizontal(lipgloss.Top, list, strings.Repeat(" ", descPanelGap), panel)
+	}
+	// Shown but narrow ⇒ forceOpen on a narrow term: full-width panel below the list,
+	// bounded so the list keeps its rows (composeScreen clips any remaining overflow).
+	panelH := m.menuBodyRows() - lipgloss.Height(list)
+	if panelH < 4 {
+		panelH = 4
+	}
+	panel := m.descPanelView(m.width, panelH)
+	return lipgloss.JoinVertical(lipgloss.Left, list, panel)
+}
+
+// menuListScrolled returns the rec list with menuScroll applied: while the list fits
+// (menuFits) it is returned whole; when it overflows the top menuScroll lines are
+// sliced off so the visible window scrolls (R1).
+func (m Model) menuListScrolled() string {
+	list := m.menuView()
+	if m.menuFits() {
+		return list
+	}
+	lines := strings.Split(list, "\n")
+	off := m.menuScroll
+	if off < 0 {
+		off = 0
+	}
+	if off > len(lines) {
+		off = len(lines)
+	}
+	return strings.Join(lines[off:], "\n")
+}
+
+// menuBodyRows is how many rows the menu's list body gets on screen: the terminal
+// height minus the pinned bottom cluster minus the header. It reproduces exactly
+// composeScreen's clip math (via the shared bottomClusterView), so menuFits agrees
+// with what actually renders (R1).
+func (m Model) menuBodyRows() int {
+	availTop := m.height - lipgloss.Height(m.bottomClusterView())
+	rows := availTop - lipgloss.Height(m.headerView())
+	if rows < 1 {
+		rows = 1
+	}
+	return rows
+}
+
+// menuFits reports whether the whole rendered rec list fits in the visible body rows
+// (so the wheel should move the selection rather than scroll). It measures the
+// RENDERED list height (header + per-category headers + rows), not len(Catalog) (R1).
+func (m Model) menuFits() bool {
+	return lipgloss.Height(m.menuView()) <= m.menuBodyRows()
+}
+
+// menuMaxScroll is the furthest the list can scroll (0 when it fits) (R1).
+func (m Model) menuMaxScroll() int {
+	if mx := lipgloss.Height(m.menuView()) - m.menuBodyRows(); mx > 0 {
+		return mx
+	}
+	return 0
+}
+
+// clampMenuScroll pins menuScroll into [0, menuMaxScroll()]; because menuMaxScroll is
+// 0 whenever the list fits, this also snaps the offset back to the top on fit / resize (R1).
+func (m *Model) clampMenuScroll() {
+	if mx := m.menuMaxScroll(); m.menuScroll > mx {
+		m.menuScroll = mx
+	}
+	if m.menuScroll < 0 {
+		m.menuScroll = 0
+	}
+}
+
+// menuSelectedLine is the rendered-list line index of the highlighted row (the one
+// carrying the ▶ cursor), or -1 when none is found — used to keep the selection in
+// view while scrolling an overflowing list (R1).
+func (m Model) menuSelectedLine() int {
+	for i, ln := range strings.Split(m.menuView(), "\n") {
+		if strings.Contains(ansi.Strip(ln), "▶") {
+			return i
+		}
+	}
+	return -1
+}
+
+// nudgeMenuScroll keeps the selected row visible after a keyboard move: it snaps the
+// scroll to the top when the list fits, otherwise scrolls just enough to bring the
+// selected line into the visible window, then clamps (R1). Same menuScroll field —
+// no extra state.
+func (m *Model) nudgeMenuScroll() {
+	if m.menuFits() {
+		m.menuScroll = 0
+		return
+	}
+	sel := m.menuSelectedLine()
+	if sel >= 0 {
+		rows := m.menuBodyRows()
+		if sel < m.menuScroll {
+			m.menuScroll = sel
+		} else if sel >= m.menuScroll+rows {
+			m.menuScroll = sel - rows + 1
+		}
+	}
+	m.clampMenuScroll()
+}
+
+// menuWheel handles a mouse-wheel event in the recs menu (R1): when the whole list
+// fits it moves the SELECTION (like ↑/↓, clamped); when the list overflows it SCROLLS
+// the view by one line, clamped to [0, menuMaxScroll()].
+func (m Model) menuWheel(msg tea.MouseWheelMsg) Model {
+	up := msg.Button == tea.MouseWheelUp
+	if m.menuFits() {
+		m.menuScroll = 0
+		if up {
+			if m.menuIdx > 0 {
+				m.menuIdx--
+			}
+		} else if m.menuIdx < len(m.snap.Catalog)-1 {
+			m.menuIdx++
+		}
+		return m
+	}
+	if up {
+		m.menuScroll--
+	} else {
+		m.menuScroll++
+	}
+	m.clampMenuScroll()
+	return m
 }
