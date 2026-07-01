@@ -158,32 +158,29 @@ func TestBannerAnim_SpeedDecouplesFromFPS(t *testing.T) {
 	}
 }
 
-// #47: in the DYNAMIC mode, space-selecting a not-yet-active rec keys the banner
-// color off the PROJECTED × (the Projection panel's total) — a live preview — while
-// nothing-selected uses the current ×; the ANIMATED score mode (pulse) is unaffected.
-func TestBannerColor_DynamicPreviewsProjected(t *testing.T) {
-	m := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 120, 40)
+// recstate #11 R3: in the DYNAMIC mode the banner colors off the LIVE effective ×.
+// Before any toggle it keys off the detected snapshot ×; toggling the effective set
+// (deactivating a detected rec with SPACE) shifts the banner color live.
+func TestBannerColor_DynamicTracksEffectiveSet(t *testing.T) {
+	m := sizeModel(menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage"), 120, 40)
 	m.bannerColorMode = colorDynamic
 
 	if m.previewScoreMult() != m.snap.Rating.TokenomicsMultiplier {
-		t.Errorf("no selection: previewScoreMult=%v, want current %v",
+		t.Errorf("no toggle: previewScoreMult=%v, want detected %v",
 			m.previewScoreMult(), m.snap.Rating.TokenomicsMultiplier)
 	}
 	before := m.bannerView()
 
-	m.selected = map[string]bool{"auto-compaction": true} // a not-yet-active rec
-	_, proj, _, ok := m.projectionDelta()
-	if !ok {
-		t.Fatal("expected a projection with a selection")
-	}
-	if m.previewScoreMult() != proj {
-		t.Errorf("with selection: previewScoreMult=%v, want projected %v", m.previewScoreMult(), proj)
+	m = ckey(m, "space") // deactivate plan-arbitrage → effective × drops
+	if m.previewScoreMult() != m.effectiveMult() {
+		t.Errorf("after toggle: previewScoreMult=%v, want effective %v", m.previewScoreMult(), m.effectiveMult())
 	}
 	if m.bannerView() == before {
-		t.Error("dynamic banner should shift color to preview the projection when a rec is selected")
+		t.Error("dynamic banner should shift color when the effective set changes")
 	}
-	// Animated score mode is UNAFFECTED by selection — it keys off the current ×.
-	if m.currentScoreMult() != m.snap.Rating.TokenomicsMultiplier {
-		t.Error("currentScoreMult should remain the current headline × regardless of selection")
+	// The score-keyed banner tracks the effective × (there is no separate preview).
+	if m.currentScoreMult() != m.effectiveMult() {
+		t.Errorf("currentScoreMult should be the effective × after a toggle: got %v want %v",
+			m.currentScoreMult(), m.effectiveMult())
 	}
 }

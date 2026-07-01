@@ -135,10 +135,10 @@ func TestRating_GradeConsistentWithRoundedScore(t *testing.T) {
 	in := RatingInputs{
 		CacheReadTokens:       850_000,
 		InputTokens:           150_000, // cache_hit        = 85
-		CacheCreationTokens:   0,        // context_hygiene  = 100
-		RightSizeRatio:        1.0,      // model_right_size = 100
-		BatchRatio:            1.0,      // batch            = 100
-		PlanSubsidyMultiplier: 6,        // plan_util        = 100×min(1,6/10) = 60
+		CacheCreationTokens:   0,       // context_hygiene  = 100
+		RightSizeRatio:        1.0,     // model_right_size = 100
+		BatchRatio:            1.0,     // batch            = 100
+		PlanSubsidyMultiplier: 6,       // plan_util        = 100×min(1,6/10) = 60
 	}
 	// total = 0.3×85 + 0.2×100 + 0.2×100 + 0.15×100 + 0.15×60 = 89.5 → round 90.
 	r := Score(cfg, in)

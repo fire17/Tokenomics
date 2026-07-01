@@ -12,7 +12,7 @@ import (
 func TestRankModelsAndEfforts(t *testing.T) {
 	records := []registry.UsageRecord{
 		{Harness: "claude", Model: "claude-opus-4-8", TotalTokens: 500},
-		{Harness: "claude", Model: "claude-fable-5", TotalTokens: 300},  // ties haiku
+		{Harness: "claude", Model: "claude-fable-5", TotalTokens: 300},   // ties haiku
 		{Harness: "claude", Model: "claude-haiku-4-5", TotalTokens: 300}, // ties fable
 		{Harness: "codex", Model: "gpt-5.5", Effort: "high", TotalTokens: 300},
 		{Harness: "codex", Model: "gpt-5.5", Effort: "low", TotalTokens: 200},    // ties medium

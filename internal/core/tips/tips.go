@@ -9,7 +9,7 @@ package tips
 // Tips is the curated list of one-line feature tips. Each entry is a single,
 // self-contained, human-friendly line (no trailing newline, no blank lines).
 var Tips = []string{
-	"Press space in the recommendations menu to add a rec and project its compounding impact.",
+	"Press space in the recommendations menu to toggle a rec active — every tokenomics number updates live.",
 	"f cycles the banner font; i toggles the ï in Tokenomïcs.",
 	"r opens the rating drill-down so you can see how your score is built.",
 	"w toggles live watch mode so numbers refresh as you work.",

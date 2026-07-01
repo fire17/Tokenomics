@@ -9,69 +9,36 @@ import (
 	"tokenomics/internal/core/snapshot"
 )
 
-// entryStatus is a menu row's detection state, driving both the label and the
-// styling. It is derived entirely from the snapshot (Present + the method rule
-// results), so green is detection-DRIVEN and never hardcoded
-// (VAL-MENU-GREEN-001).
-type entryStatus int
-
-const (
-	statusActive   entryStatus = iota // detected present → green
-	statusNA                          // method whose input is undetectable → NA
-	statusInactive                    // method detected but off/not applicable
-	statusAbsent                      // tool not installed
-)
-
-// menuStatus resolves a catalog entry's status from the snapshot. Present always
-// wins (green). For a method that is not present, the method rule's confidence
-// distinguishes "NA" (undetectable) from "inactive" (detectably off) so a method
-// item is never falsely green and correctly shows active/NA (VAL-MENU-GREEN-001).
-func (m Model) menuStatus(e snapshot.CatalogEntry) entryStatus {
-	if e.Present {
-		return statusActive
-	}
-	if e.Category == "method" {
-		for _, md := range m.snap.Detection.Methods {
-			if md.ID != e.ID {
-				continue
-			}
-			switch md.Confidence {
-			case "na", "unknown", "":
-				return statusNA
-			default:
-				return statusInactive
-			}
-		}
-		return statusNA // a method with no rule result yet is NA, not a false green
-	}
-	return statusAbsent
-}
-
-// statusMark returns the presence glyph and its style for a status.
-func statusMark(s entryStatus) (string, lipgloss.Style) {
-	switch s {
-	case statusActive:
-		return "●", okStyle
-	case statusNA:
-		return "◌", dimStyle
-	case statusInactive:
-		return "○", warnStyle
+// recDot returns the 3-STATE status DOT glyph + style for a catalog row (recstate
+// #11 R1), replacing the old [ ]/[x] checkbox. It is derived from detection
+// (Present = availability) and the live EFFECTIVE ACTIVE SET (recActive), so the
+// single glyph conveys a rec's whole state and green stays detection-DRIVEN
+// (VAL-MENU-GREEN-001):
+//
+//   - ● green (dotGreenStyle) = ACTIVE           — present && effectively active
+//   - ● white (dotWhiteStyle) = AVAILABLE, NOT active — present && user-deactivated
+//   - ○ dim   (dotDimStyle)   = NOT AVAILABLE     — not detected present
+func (m Model) recDot(e snapshot.CatalogEntry) (string, lipgloss.Style) {
+	switch {
+	case !e.Present:
+		return "○", dotDimStyle
+	case m.recActive(e):
+		return "●", dotGreenStyle
 	default:
-		return "○", dimStyle
+		return "●", dotWhiteStyle
 	}
 }
 
-// statusWord returns the human label for a status.
-func statusWord(s entryStatus) string {
-	switch s {
-	case statusActive:
+// recStatusWord is the human label for a rec's 3-state status (used by the detail
+// header, where a word aids clarity; the menu row shows the dot alone).
+func (m Model) recStatusWord(e snapshot.CatalogEntry) string {
+	switch {
+	case !e.Present:
+		return "not available"
+	case m.recActive(e):
 		return "active"
-	case statusNA:
-		return "NA"
-	case statusInactive:
-		return "inactive"
 	default:
-		return "not present"
+		return "available (inactive)"
 	}
 }
 
@@ -98,7 +65,7 @@ func categoryTitle(cat string) string {
 func (m Model) menuView() string {
 	var b strings.Builder
 	b.WriteString(panelTitleStyle.Render("Recommendations — biggest savings first") + "\n")
-	b.WriteString(dimStyle.Render("green ● = detected/active on this machine · enter to open") + "\n")
+	b.WriteString(dimStyle.Render("● active · ● available (space toggles) · ○ not installed · enter to open") + "\n")
 
 	if len(m.snap.Catalog) == 0 {
 		b.WriteString("\n  " + dimStyle.Render("(catalog empty)"))
@@ -119,8 +86,7 @@ func (m Model) menuView() string {
 // menuRow renders one catalog row: cursor, presence mark, title, status word,
 // and the token multiplier. The title is green when the item is active.
 func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
-	st := m.menuStatus(e)
-	glyph, gStyle := statusMark(st)
+	glyph, gStyle := m.recDot(e)
 
 	cursor := "  "
 	if i == m.menuIdx {
@@ -128,26 +94,18 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 	}
 
 	titleStyle := valueStyle
-	if st == statusActive {
-		titleStyle = okStyle // detected → green title
-	}
-
-	// Multi-select marker (space toggles it), in the distinct projection hue — a
-	// state SEPARATE from the detection glyph so "selected to add" reads apart from
-	// "active on this machine".
-	selBox := dimStyle.Render("[ ]")
-	if m.selected[e.ID] {
-		selBox = projSelStyle.Render("[x]")
+	if m.recActive(e) {
+		titleStyle = okStyle // active → green title
 	}
 
 	// Style the plain-padded title so the trailing multiplier column lines up
-	// regardless of ANSI byte count (padding on a styled string would break). The
-	// status WORD ("active"/"not present") is intentionally dropped (#43): the
-	// presence dot's glyph + color already convey status, so the row stays clean and
-	// only carries the EFFECTIVE tokenomics × (the headline figure).
+	// regardless of ANSI byte count (padding on a styled string would break). The old
+	// [ ]/[x] select box is gone (recstate #11 R1) — the 3-state DOT (green/white/dim)
+	// IS the row's whole state, and the status WORD stays dropped (#43): the dot's
+	// glyph + color convey it, so the row carries only the EFFECTIVE tokenomics ×.
 	title := titleStyle.Render(fmt.Sprintf("%-44s", e.Title))
 	meta := dimStyle.Render("· ×" + fmtMult(e.EffectiveMult()))
-	return cursor + gStyle.Render(glyph) + " " + selBox + " " + title + "  " + meta
+	return cursor + gStyle.Render(glyph) + " " + title + "  " + meta
 }
 
 // detailView renders the action-options for the selected recommendation
@@ -158,12 +116,11 @@ func (m Model) detailView() string {
 		return dimStyle.Render("(no recommendation selected)")
 	}
 	e := m.snap.Catalog[m.menuIdx]
-	st := m.menuStatus(e)
 
 	var b strings.Builder
 	b.WriteString(panelTitleStyle.Render(e.Title) + "\n")
-	glyph, gStyle := statusMark(st)
-	b.WriteString(gStyle.Render(glyph) + " " + dimStyle.Render(statusWord(st)+" · "+e.Category) + "\n")
+	glyph, gStyle := m.recDot(e)
+	b.WriteString(gStyle.Render(glyph) + " " + dimStyle.Render(m.recStatusWord(e)+" · "+e.Category) + "\n")
 	if e.Blurb != "" {
 		b.WriteString(valueStyle.Render(e.Blurb) + "\n")
 	}

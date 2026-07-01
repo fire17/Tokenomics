@@ -25,28 +25,28 @@ func TestKPI_SubsidizedSegment(t *testing.T) {
 	}
 }
 
-// #4 alignment: the value-mode status line and the pinned Projection panel show the
-// IDENTICAL projected $/mo (both read the shared projectionDelta). #5: mode-2
-// "wasted" reads snapshot.WastedPct, not 100−rating.Score.
+// R3/R4 alignment: the value-mode status line and the pinned effective-× summary
+// panel read the SAME shared projectionDelta, so both show the identical detected→
+// effective figures. #5: mode-2 "wasted" reads snapshot.WastedPct, not 100−rating.Score.
 func TestStatusValue_MatchesProjectionPanel(t *testing.T) {
-	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 160, 40)
+	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 200, 44)
 	m.snap.WastedPct = 42 // distinct from 100 − Score so the source is unambiguous
-	m.view = viewMenu
-	m.selected = map[string]bool{"auto-compaction": true} // a not-yet-active rec
+	m = menuAt(m, "plan-arbitrage")
+	m = ckey(m, "space") // deactivate → effective set toggled (numbers move)
 
-	_, _, savings, ok := m.projectionDelta()
-	if !ok || savings <= 0 {
-		t.Fatalf("expected a positive projected saving, got ok=%v savings=%v", ok, savings)
+	det, eff, _, ok := m.projectionDelta()
+	if !ok {
+		t.Fatal("expected projectionDelta ok after a toggle")
 	}
-	want := fmtUSD(savings) + "/mo"
+	shared := "detected ×" + fmtMult(det) + " → effective ×" + fmtMult(eff)
 
 	status := plain(m.statusLiveValue())
 	panel := plain(m.projectionView())
-	if !strings.Contains(status, want) {
-		t.Errorf("status line %q missing the shared $/mo %q", status, want)
+	if !strings.Contains(status, shared) {
+		t.Errorf("status line %q missing the shared detected→effective %q", status, shared)
 	}
-	if !strings.Contains(panel, want) {
-		t.Errorf("projection panel %q missing the shared $/mo %q", panel, want)
+	if !strings.Contains(panel, shared) {
+		t.Errorf("summary panel %q missing the shared detected→effective %q", panel, shared)
 	}
 
 	// mode-2 wasted reads WastedPct (42), not 100−Score.
@@ -55,10 +55,10 @@ func TestStatusValue_MatchesProjectionPanel(t *testing.T) {
 	}
 }
 
-// guard: the shared projectionDelta is false with nothing selected-to-add.
-func TestProjectionDelta_EmptyWhenNothingSelected(t *testing.T) {
+// guard: the shared projectionDelta is false with no effective-set toggle.
+func TestProjectionDelta_EmptyWhenNoToggle(t *testing.T) {
 	m := NewModel(menuFixtureSnapshot(), true)
 	if _, _, _, ok := m.projectionDelta(); ok {
-		t.Error("projectionDelta should be !ok with no selection")
+		t.Error("projectionDelta should be !ok with no effective-set toggle")
 	}
 }
