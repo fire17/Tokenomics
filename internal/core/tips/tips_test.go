@@ -19,5 +19,8 @@ func TestTipsNoBlankLines(t *testing.T) {
 		if strings.ContainsAny(tip, "\n\r") {
 			t.Errorf("Tips[%d] contains a line break; each tip must be one line: %q", i, tip)
 		}
+		if tip != strings.TrimSpace(tip) {
+			t.Errorf("Tips[%d] has leading/trailing whitespace: %q", i, tip)
+		}
 	}
 }

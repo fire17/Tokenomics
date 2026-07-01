@@ -16,31 +16,42 @@ import (
 // (see the tui-evidence skill). Each widget writes its answer into the shared
 // profile via a set closure, keeping the wiring in one place (questionnaire.go).
 
-// fieldStatus tells the questionnaire what to do after a widget handles a key.
+// fieldStatus tells a widget's own update() what it would do after a key. On the
+// single-screen form the model IGNORES this for navigation (focus is driven only
+// by tab/shift+tab), but the widgets keep returning it so they stay reusable and
+// independently testable.
 type fieldStatus int
 
 const (
-	stayField    fieldStatus = iota // remain on this step
-	advanceField                    // answer accepted → move to the next step
-	backField                       // go to the previous step
+	stayField    fieldStatus = iota // remain on this field
+	advanceField                    // (legacy) the widget would move on
+	backField                       // (legacy) the widget would go back
 )
 
-// field is one questionnaire step. Concrete widgets are pointer types so their
-// cursor/selection state mutates in place across the model's value copies.
+// field is one row of the single-screen questionnaire. Concrete widgets are
+// pointer types so their cursor/selection state mutates in place across the
+// model's value copies. All fields render stacked on one screen; exactly one is
+// focused at a time.
 type field interface {
-	// update handles one keypress and reports whether to advance/go back/stay.
+	// update handles one keypress, mutating the widget's own cursor/selection.
+	// Its return is advisory only on the single-screen form (see fieldStatus).
 	update(msg tea.KeyPressMsg) fieldStatus
-	// view renders the step body (the shared header/footer are added by the model).
-	view() string
-	// title is the prompt shown in the header.
+	// view renders the field body. focused reports whether this field currently
+	// holds focus so the widget can highlight (accent) vs dim itself.
+	view(focused bool) string
+	// title is the prompt shown above the body.
 	title() string
-	// help is the key hint shown in the footer.
+	// help is the key hint for this field (shown in the footer when focused).
 	help() string
-	// apply writes this step's answer into the profile.
+	// apply writes this field's current answer into the profile.
 	apply(p *profile.Profile)
-	// enter runs when the questionnaire advances INTO this step, letting a
-	// conditional step refresh its prompt/target from prior answers (COND-001).
+	// enter lets a conditional field recompute its prompt/target from prior
+	// answers. On the single-screen form it is re-run on every change so the
+	// dependent prompt updates live (COND-001).
 	enter(p *profile.Profile)
+	// focusable reports whether tab/shift+tab focus can land on this field.
+	// Read-only note rows return false so focus never gets stuck on them.
+	focusable() bool
 }
 
 // option is a selectable choice: value is persisted, label is displayed.
@@ -90,13 +101,14 @@ type selectField struct {
 	onEnter func(f *selectField, p *profile.Profile)
 }
 
-func (f *selectField) title() string { return f.prompt }
+func (f *selectField) title() string   { return f.prompt }
+func (f *selectField) focusable() bool { return true }
 
 func (f *selectField) help() string {
 	if f.hint != "" {
 		return f.hint
 	}
-	return "↑/↓ move · enter select · esc back"
+	return "↑/↓ choose"
 }
 
 func (f *selectField) enter(p *profile.Profile) {
@@ -130,18 +142,23 @@ func (f *selectField) update(msg tea.KeyPressMsg) fieldStatus {
 	return stayField
 }
 
-func (f *selectField) view() string {
-	var b strings.Builder
+// view renders the choices on ONE line (horizontal) so the whole single-screen
+// form stays short enough to fit a ~40-row terminal even with many fields. The
+// current choice is bracketed — accented when the field is focused, dim
+// otherwise — and up/down (or j/k) move it.
+func (f *selectField) view(focused bool) string {
+	parts := make([]string, 0, len(f.options))
 	for i, o := range f.options {
-		cursor := "  "
-		label := dimStyle.Render(o.label)
-		if i == f.cursor {
-			cursor = accentStyle.Render("> ")
-			label = valueStyle.Render(o.label)
+		switch {
+		case i == f.cursor && focused:
+			parts = append(parts, accentStyle.Render("["+o.label+"]"))
+		case i == f.cursor:
+			parts = append(parts, labelStyle.Render("["+o.label+"]"))
+		default:
+			parts = append(parts, dimStyle.Render(o.label))
 		}
-		b.WriteString(cursor + label + "\n")
 	}
-	return strings.TrimRight(b.String(), "\n")
+	return "  " + strings.Join(parts, "   ")
 }
 
 // ---------------------------------------------------------------------------
@@ -154,17 +171,12 @@ type noteField struct {
 }
 
 func (f *noteField) title() string          { return f.prompt }
-func (f *noteField) help() string           { return "enter continue · esc back" }
+func (f *noteField) help() string           { return "review only" }
+func (f *noteField) focusable() bool        { return false }
 func (f *noteField) enter(*profile.Profile) {}
 func (f *noteField) apply(*profile.Profile) {}
-func (f *noteField) view() string           { return f.body }
+func (f *noteField) view(bool) string       { return f.body }
 
-func (f *noteField) update(msg tea.KeyPressMsg) fieldStatus {
-	switch keyName(msg) {
-	case "enter":
-		return advanceField
-	case "esc":
-		return backField
-	}
-	return stayField
-}
+// update is inert: a note is read-only and never holds focus, so it consumes
+// nothing and stays put.
+func (f *noteField) update(tea.KeyPressMsg) fieldStatus { return stayField }

@@ -103,9 +103,15 @@ type Model struct {
 	helpScroll int
 
 	// tipIdx selects the rotating tip shown in the bottom cluster's TIPS line. It is
-	// seeded once (in Run) so the tip is stable per session and rotates across
-	// launches, rather than flickering between frames.
-	tipIdx int
+	// seeded from the profile (Profile.TipIndex) so the tip is stable per session and
+	// rotation CONTINUES deterministically across launches, rather than flickering
+	// between frames or being random per run. The 'T' key advances it live and persists
+	// the new cursor via saveTipIndex. tipsDisabled hides the line entirely (the 'H'
+	// key toggles + persists it via saveTipsDisabled); both persisters are nil in tests.
+	tipIdx           int
+	tipsDisabled     bool
+	saveTipIndex     func(int) error
+	saveTipsDisabled func(bool) error
 
 	// statusMode is the current bottom-status-line mode (cycled with '.'); it is
 	// seeded from the profile and persisted back via saveStatusMode so the user's
@@ -228,6 +234,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// change, so the diff repaint is flicker-free.
 		return m.onBannerAnimTick()
 
+	case tea.MouseWheelMsg:
+		// Mouse support (#16): the wheel scrolls the VIEW — the dashboard's scrollable
+		// body — never the selection. Only the dashboard has a scrolling viewport; in
+		// every other view the wheel is ignored so it can't move a cursor/selection.
+		if m.view == viewDashboard && m.ready {
+			var cmd tea.Cmd
+			m.vp, cmd = m.vp.Update(msg)
+			return m, cmd
+		}
+		return m, nil
+
 	case devTickMsg:
 		// Dev-mode heartbeat: keep polling the binary's file stamp while dev is on.
 		return m.onDevTick()
@@ -301,6 +318,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Cycle the banner COLOR mode (static → dynamic score-band → …) and persist
 			// it (#44/#45). Color-only change (no geometry), so no relayout/clear needed.
 			return m.cycleBannerColorMode()
+		case "T":
+			// Advance the rotating tips line to the NEXT tip on demand and PERSIST the
+			// cursor, so rotation continues deterministically across launches (#35).
+			// Single line, so no relayout/clear. A no-op when tips are hidden/empty.
+			return m.nextTip()
+		case "H":
+			// Hide/show the tips line, PERSISTED as the default (#35 disable config).
+			return m.toggleTipsDisabled()
 		}
 		// A banner-geometry change ('f'/'i'/'t') shifts the rows below it. bubbletea's
 		// diff renderer can leave stale content when the layout height changes, so
@@ -523,7 +548,7 @@ func (m *Model) relayout() {
 		m.vp.SetWidth(width)
 		m.vp.SetHeight(bodyH)
 	}
-	m.vp.SetContent(panelsView(m.snap))
+	m.vp.SetContent(panelsView(m.snap, m.width))
 }
 
 // View returns the composed frame for the current screen. Setting AltScreen
@@ -558,6 +583,12 @@ func (m Model) View() tea.View {
 	}
 	v := tea.NewView(content)
 	v.AltScreen = m.fullscreen
+	// Mouse support (#16): enable wheel/cell-motion tracking ONLY in fullscreen, where
+	// wheel-scrolling the dashboard body is natural; inline mode leaves the mouse to
+	// the terminal so the user keeps native click-drag text selection in scrollback.
+	if m.fullscreen {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 
@@ -764,6 +795,54 @@ func (m Model) persistFontCmd() tea.Cmd {
 	}
 }
 
+// nextTip advances the rotating tips line to the next tip and persists the new
+// cursor so rotation continues deterministically across launches (#35). It is a
+// no-op (nothing persisted) when tips are hidden or the catalog is empty, so a
+// spurious 'T' can't churn the profile. No geometry change (single line).
+func (m Model) nextTip() (tea.Model, tea.Cmd) {
+	if m.tipsDisabled || currentTip(m.tipIdx) == "" {
+		return m, nil
+	}
+	m.tipIdx++
+	return m, m.persistTipIndexCmd()
+}
+
+// toggleTipsDisabled flips the tips line hidden/shown and persists the choice as
+// the default (#35). Hiding/showing changes the bottom cluster's height, so it
+// clears once to avoid ghost rows from bubbletea's diff renderer.
+func (m Model) toggleTipsDisabled() (tea.Model, tea.Cmd) {
+	m.tipsDisabled = !m.tipsDisabled
+	return m, tea.Batch(m.persistTipsDisabledCmd(), tea.ClearScreen)
+}
+
+// persistTipIndexCmd saves the current tip cursor to the profile off the render
+// path. No-op when no persister is attached (tests / no writable profile).
+func (m Model) persistTipIndexCmd() tea.Cmd {
+	save := m.saveTipIndex
+	if save == nil {
+		return nil
+	}
+	idx := m.tipIdx
+	return func() tea.Msg {
+		_ = save(idx) // best-effort; a failed profile write must never disrupt the UI
+		return nil
+	}
+}
+
+// persistTipsDisabledCmd saves the tips-hidden flag to the profile off the render
+// path. No-op when no persister is attached (tests / no writable profile).
+func (m Model) persistTipsDisabledCmd() tea.Cmd {
+	save := m.saveTipsDisabled
+	if save == nil {
+		return nil
+	}
+	disabled := m.tipsDisabled
+	return func() tea.Msg {
+		_ = save(disabled) // best-effort; a failed profile write must never disrupt the UI
+		return nil
+	}
+}
+
 func (m Model) footerView() string {
 	mode := "inline"
 	if m.fullscreen {
@@ -784,10 +863,11 @@ func (m Model) footerView() string {
 	default:
 		help = "↑/↓ scroll · enter/m recs · c compare · r rating · w watch · . statusline · f font · C colors · ? help · q quit"
 	}
+	// The font stays in the trailing metadata so the keybindings keep priority on a
+	// narrow terminal. The active glyph reads out by NAME (#50) — "glyph: ❖ diamond"
+	// — as a left-edge indicator (like watch/ï), so it is never clipped and the user
+	// can identify and pick a default glyph by name.
 	line := footerStyle.Render(help + "   ·   mode: " + mode + " · font: " + ResolveFont(m.bannerFont))
-	// Left-edge indicators (never clipped by a narrow terminal, unlike a trailing
-	// suffix): live watch, plus the active banner decorations — the ï wordmark
-	// toggle and the current prefix-glyph legend, so the user can see what's on.
 	var ind []string
 	if m.reloadReq {
 		// Brief flash while the rebuilt binary is re-exec'd (dev-mode).
@@ -801,8 +881,8 @@ func (m Model) footerView() string {
 	if m.dottedI {
 		ind = append(ind, accentStyle.Render("ï"))
 	}
-	if lbl := bannerPrefixLabel(m.prefixIdx); lbl != "" {
-		ind = append(ind, accentStyle.Render(lbl))
+	if name := bannerPrefixName(m.prefixIdx); name != "" {
+		ind = append(ind, accentStyle.Render("glyph: "+bannerPrefixLabel(m.prefixIdx)+" "+name))
 	}
 	if len(ind) > 0 {
 		return strings.Join(ind, " ") + " " + line

@@ -91,6 +91,16 @@ type Profile struct {
 	// the user's favorite becomes the default across launches. Out-of-range values are
 	// normalized by the frontend.
 	BannerColorMode int `json:"banner_color_mode,omitempty"`
+
+	// TipIndex is the rotating bottom-cluster tip cursor, persisted from the live
+	// 'T' (next tip) key so rotation is deterministic and CONTINUES across launches
+	// rather than being random per run. The frontend wraps it modulo the tip count.
+	TipIndex int `json:"tip_index,omitempty"`
+
+	// TipsDisabled, when true, hides the rotating bottom-cluster tips line entirely
+	// (the 'H' key toggles + persists this; 'T' advances to the next tip). Off by
+	// default, so tips show for new users.
+	TipsDisabled bool `json:"tips_disabled,omitempty"`
 }
 
 // Path returns the profile's absolute path inside the tool config dir

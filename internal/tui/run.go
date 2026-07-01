@@ -103,6 +103,14 @@ type RunOptions struct {
 	// cycles it and SaveBannerColorMode persists the new default (#44/#45).
 	BannerColorMode     int
 	SaveBannerColorMode func(int) error
+	// TipIndex seeds the rotating tips cursor from the profile so rotation is
+	// deterministic and continues across launches (NOT random); the 'T' key advances
+	// it and SaveTipIndex persists the new cursor. TipsDisabled seeds the hidden state;
+	// the 'H' key toggles it and SaveTipsDisabled persists the choice (#35).
+	TipIndex         int
+	SaveTipIndex     func(int) error
+	TipsDisabled     bool
+	SaveTipsDisabled func(bool) error
 }
 
 // RunResult reports what the interactive session wants next. When Reload is true
@@ -126,9 +134,13 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	m.watch = opts.Watch
 	m.watchInterval = opts.WatchInterval
 	m.reload = opts.Reload
-	// Seed the rotating tip once per session (stable across frames, rotates across
-	// launches).
-	m.tipIdx = int(time.Now().UnixNano())
+	// Seed the rotating tip from the profile (NOT random) so it is stable across
+	// frames within a session and rotation CONTINUES deterministically across launches.
+	// The disabled flag is seeded likewise; both are persisted back via the setters.
+	m.tipIdx = opts.TipIndex
+	m.tipsDisabled = opts.TipsDisabled
+	m.saveTipIndex = opts.SaveTipIndex
+	m.saveTipsDisabled = opts.SaveTipsDisabled
 	// Bottom status-line mode + its persister, seeded from the profile.
 	if opts.StatusMode >= 0 && opts.StatusMode < int(statusModeCount) {
 		m.statusMode = statusMode(opts.StatusMode)

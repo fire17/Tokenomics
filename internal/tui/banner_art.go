@@ -35,7 +35,7 @@ func bannerComposePlain(font string, dotted bool, prefixIdx int) string {
 	if dotted {
 		word = bannerDottedTextFont(font)
 	}
-	art := bannerPrefixArtLines(prefixIdx, lipgloss.Height(word))
+	art := bannerPrefixArtForFont(font, prefixIdx, lipgloss.Height(word))
 	if len(art) == 0 {
 		return word
 	}

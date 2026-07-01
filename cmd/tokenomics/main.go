@@ -39,16 +39,16 @@ func run(args []string, stdout, stderr *os.File) int {
 	fs.SetOutput(stderr)
 
 	var (
-		showVersion bool
-		showHelp    bool
-		asJSON      bool
-		tuiMode     bool
-		inlineMode  bool
-		reconfigure bool
-		provider    string
-		font        string
-		watch       bool
-		dev         bool
+		showVersion   bool
+		showHelp      bool
+		asJSON        bool
+		tuiMode       bool
+		inlineMode    bool
+		reconfigure   bool
+		provider      string
+		font          string
+		watch         bool
+		dev           bool
 		resumeView    string
 		reloaded      bool
 		dynamicColors bool
@@ -186,6 +186,34 @@ func run(args []string, stdout, stderr *os.File) int {
 		return err
 	}
 
+	// Tips: rotating feature-hint cursor + hidden flag, seeded from the profile and
+	// persisted on the 'T' (next tip) / 'H' (hide) keys so the rotation continues and
+	// the hidden choice sticks across launches (#35).
+	tipIndex := 0
+	tipsDisabled := false
+	if p, err := profile.Load(); err == nil {
+		tipIndex = p.TipIndex
+		tipsDisabled = p.TipsDisabled
+	}
+	saveTipIndex := func(idx int) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.TipIndex = idx
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+	saveTipsDisabled := func(disabled bool) error {
+		p, err := profile.Load()
+		if err != nil {
+			p = profile.Profile{}
+		}
+		p.TipsDisabled = disabled
+		_, err = profile.Save(p, time.Now())
+		return err
+	}
+
 	// Watch-mode reloader: re-assemble the snapshot on demand. It is passed to the
 	// TUI as a plain closure so the presentation layer never imports the engine
 	// directly (VAL-ARCH-001); the TUI calls it off the render path (VAL-WATCH-001).
@@ -205,6 +233,8 @@ func run(args []string, stdout, stderr *os.File) int {
 		Watch: watch, Reload: reload, Dev: dev, ResumeView: resumeView, Reloaded: reloaded,
 		StatusMode: statusMode, SaveStatusMode: saveStatusMode,
 		BannerColorMode: bannerColorMode, SaveBannerColorMode: saveBannerColorMode,
+		TipIndex: tipIndex, SaveTipIndex: saveTipIndex,
+		TipsDisabled: tipsDisabled, SaveTipsDisabled: saveTipsDisabled,
 	}
 	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
 	case tui.ModePlain:

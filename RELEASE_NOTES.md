@@ -6,6 +6,17 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.5 — 2026-07-01 · TUI polish batch
+
+- **Mouse support** — in fullscreen, the wheel scrolls the dashboard **view** (never the selection); inline mode keeps native terminal text-selection.
+- **Responsive dashboard width** — the four panels (system·usage / rating·recs) now lay into a 2-column grid **per row**: each pair goes side-by-side the moment it fits the terminal (measured from the panels' own natural widths, so nothing wraps or overflows) and stacks otherwise. Wide windows use the horizontal space and scroll less; narrow terminals keep the single stacked column; piped/static output is unchanged.
+- **Glyph name in the footer** — the active `t`-prefix glyph now shows **by name** on the always-visible left edge (e.g. `glyph: ◆ filled diamond`), so you can tell which one to make the default; keybindings keep footer priority and nothing clips.
+- **Compare view fills the terminal width** — the side-by-side comparison columns now spread to fill the window (width split evenly across columns, clamped to a legible min/max) instead of a fixed 24-wide, so wide terminals show full recommendation titles without truncation; narrow terminals and piped/static output keep the fixed width. (#51)
+- **Top-bar projected-× arrow caveat** — when you space-select recs, the KPI strip reads `tokenomics ×cur → ×proj (if applied)` with a dim caveat, keyed off the same projected total as the Projection panel + banner preview; the measured rating **letter** is intentionally left unchanged (it's a usage rubric, not a function of ×).
+- **Per-font glyph sets** — the `t`-prefix glyph art now renders in **each banner font's own idiom** (alligator2's diagonal `:+:`/`+#+`/`###` bricks, slant's right-leaning `/ _ \` strokes, standard's upright `_ | / \ ( )`, small's thin single-stroke) and **auto-switches when you change the font with `f`**; any (font, glyph) pair without custom art falls back to the roman art, so the banner never breaks. All 17 glyphs authored for all 4 non-roman fonts. (#49)
+- **Tips/hints mechanism** — the rotating `tip · …` line is now fully-featured: **`T`** advances to the next tip, **`H`** hides/shows the line, and both are **persisted** (the rotation continues across launches instead of being random; a hidden line stays hidden). Every tip was **audited for accuracy** — 10 that referenced things that don't exist (a false `c`=clipboard, phantom `tab`/`x`/`/`/`d`/`v`/`o` keys, a wrong `--headless` flag) were rewritten to real features; **25 true tips** total, each cross-checked against the actual keybindings. (#35)
+- **Single-screen questionnaire** — the first-run setup is now **one screen** instead of one-question-at-a-time: every field shows at once (single-selects render **horizontally** to stay compact), **tab / shift+tab** moves between them, **Enter or ctrl+s** submits the whole form, and **esc** cancels. Conditional prompts update live — the cross-harness question renames itself the instant you pick your primary driver. (#17)
+
 ## v0.1.4 — 2026-07-01 · recommendations view + banner controls
 
 - **Recommendations view redesign** — dropped the redundant "active / not present" row text (the status dot + color already say it); selected recs' descriptions now render in a color-tinted panel **split to the right** of the list that resizes with the window, **auto-hides when too narrow** (< 34 cols leftover), and **toggles with `p`** (superseding the bottom notes when shown, which return when it's hidden).

@@ -33,20 +33,38 @@ func DashboardWithFont(s snapshot.Snapshot, font string) string {
 		subtitleStyle.Render("diagnose and optimize your AI-harness token economics"),
 		kpiStrip(s, 0),
 		"",
-		panelsView(s),
+		panelsView(s, 0),
 	)
 }
 
-// panelsView stacks the four dashboard panels (system/info, usage, rating &
-// savings, recommendations). It is the scrollable body of the interactive
-// program and the tail of the static Dashboard.
-func panelsView(s snapshot.Snapshot) string {
-	return lipgloss.JoinVertical(lipgloss.Left,
-		systemPanel(s),
-		usagePanel(s),
-		ratingPanel(s),
-		recommendationsPanel(s),
-	)
+// panelsView lays out the four dashboard panels (system/info, usage, rating &
+// savings, recommendations) — the scrollable body of the interactive program and
+// the tail of the static Dashboard.
+//
+// It is responsive to terminal width (#21): when the terminal is wide enough to
+// seat two panels side by side, it renders a 2-column grid — more information per
+// line and less vertical scrolling — and otherwise stacks them in a single
+// column. The threshold is measured from the panels' own natural widths (not a
+// magic constant), so panels never wrap or truncate; width==0 (static/piped
+// output) always stacks, preserving the plain-text layout.
+func panelsView(s snapshot.Snapshot, width int) string {
+	sys := systemPanel(s)
+	use := usagePanel(s)
+	rat := ratingPanel(s)
+	rec := recommendationsPanel(s)
+
+	const gap = 2
+	spacer := strings.Repeat(" ", gap)
+	// Each pair goes side by side independently when it alone fits the width, so a
+	// merely-wide terminal already benefits from the narrower pair even if the wider
+	// pair still stacks — and nothing ever overflows or wraps.
+	pair := func(a, b string) string {
+		if width >= lipgloss.Width(a)+gap+lipgloss.Width(b) {
+			return lipgloss.JoinHorizontal(lipgloss.Top, a, spacer, b)
+		}
+		return lipgloss.JoinVertical(lipgloss.Left, a, b)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, pair(sys, use), pair(rat, rec))
 }
 
 // ---------------------------------------------------------------------------

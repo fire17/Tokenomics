@@ -97,7 +97,7 @@ func (m Model) onSnapshot(msg snapshotMsg) Model {
 	m.clampToSnapshot()
 	if m.ready {
 		off := m.vp.YOffset()
-		m.vp.SetContent(panelsView(m.snap))
+		m.vp.SetContent(panelsView(m.snap, m.width))
 		m.vp.SetYOffset(off) // preserve scroll position across the refresh
 	}
 	return m

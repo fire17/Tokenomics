@@ -30,14 +30,19 @@ var (
 // writes only through the core safeio guard in production.
 type SaveFunc func(p profile.Profile) (string, error)
 
-// Questionnaire is the first-run setup model. It sequences a set of keyboard
-// widgets, accumulates answers into one profile, and persists it via SaveFunc on
-// completion. It is a bubbletea model driven both by teatest (logic proof) and a
-// real PTY (real-surface proof), per the tui-evidence skill.
+// Questionnaire is the first-run setup model. It renders ALL of its keyboard
+// widgets stacked on ONE inline screen; the user fills them in any order (tab /
+// shift+tab moves focus between them) and submits them all together. Answers are
+// accumulated live into one profile and persisted via SaveFunc on submit. It is a
+// bubbletea model driven both by teatest (logic proof) and a real PTY
+// (real-surface proof), per the tui-evidence skill.
 type Questionnaire struct {
 	snap   snapshot.Snapshot
 	fields []field
-	idx    int
+	// focus indexes the currently-focused field, or len(fields) for the Submit
+	// button (the last focus stop). Non-focusable rows (read-only notes) are
+	// skipped by tab/shift+tab.
+	focus  int
 	result profile.Profile
 	save   SaveFunc
 
@@ -57,18 +62,25 @@ func NewQuestionnaire(snap snapshot.Snapshot, save SaveFunc) Questionnaire {
 	q := Questionnaire{snap: snap, save: save}
 	q.seedDetectedHarnesses()
 	q.fields = q.buildFields()
-	if len(q.fields) > 0 {
-		q.fields[0].enter(&q.result)
-	}
+	q.focus = q.firstFocusable()
+	// Prime the live profile + conditional prompts from the initial (default)
+	// selections so the form is coherent before the first keypress (COND-001).
+	q.refresh()
 	return q
 }
 
 // Init performs no I/O.
 func (m Questionnaire) Init() tea.Cmd { return nil }
 
-// Update advances the flow: it delegates keys to the current step, applies the
-// answer on advance, runs the next step's enter hook (conditional refresh), and
-// saves + quits when the last step completes.
+// Update drives the single-screen form:
+//   - esc / ctrl+c   → cancel (abort, no save)
+//   - enter / ctrl+s → submit ALL answers and quit
+//   - tab / shift+tab → move focus between fields (skipping read-only notes)
+//   - any other key   → delegated to the focused field (its cursor/selection);
+//     its advance/back return is ignored — focus is tab-driven only.
+//
+// After every field key the form re-accumulates all answers so the live profile
+// and any conditional prompts (COND-001) reflect the current selections.
 func (m Questionnaire) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -79,34 +91,78 @@ func (m Questionnaire) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.done {
 			return m, nil
 		}
-		switch msg.String() {
-		case "ctrl+c":
+		// Cancel: esc or ctrl+c, from anywhere (preserves abort semantics).
+		if msg.String() == "ctrl+c" || keyName(msg) == "esc" {
 			m.aborted = true
 			m.done = true
 			return m, tea.Quit
 		}
-		if len(m.fields) == 0 {
+		// Submit: ctrl+s globally, or enter (also fires when the Submit button is
+		// focused). enter is freed for this since fields need no per-field accept.
+		if msg.String() == "ctrl+s" || keyName(msg) == "enter" {
 			return m.finish()
 		}
-		switch m.fields[m.idx].update(msg) {
-		case advanceField:
-			m.fields[m.idx].apply(&m.result)
-			m.idx++
-			if m.idx >= len(m.fields) {
-				return m.finish()
+		// Focus navigation: tab forward, shift+tab back (skipping note rows).
+		if msg.Code == tea.KeyTab {
+			if msg.Mod == tea.ModShift {
+				m.focusPrev()
+			} else {
+				m.focusNext()
 			}
-			m.fields[m.idx].enter(&m.result)
-		case backField:
-			if m.idx > 0 {
-				m.idx--
-			}
+			return m, nil
+		}
+		// Otherwise the focused field handles the key (arrows/space/j/k/...).
+		if m.focus >= 0 && m.focus < len(m.fields) {
+			m.fields[m.focus].update(msg)
+			m.refresh() // keep the live profile + conditional prompts current
 		}
 	}
 	return m, nil
 }
 
-// finish persists the accumulated profile and quits.
+// refresh re-accumulates every field's current answer into the profile, in field
+// order, re-running each field's enter hook first so conditional prompts recompute
+// from prior answers (COND-001). Every apply overwrites (never appends duplicates)
+// so this is idempotent and safe to call on every keypress and at submit.
+func (m *Questionnaire) refresh() {
+	for _, f := range m.fields {
+		f.enter(&m.result)
+		f.apply(&m.result)
+	}
+}
+
+// firstFocusable returns the index of the first field focus may land on, or the
+// Submit-button index (len(fields)) if there are no focusable fields.
+func (m *Questionnaire) firstFocusable() int {
+	for i, f := range m.fields {
+		if f.focusable() {
+			return i
+		}
+	}
+	return len(m.fields)
+}
+
+// focusNext / focusPrev move focus to the next/previous focusable stop, wrapping
+// around. len(fields) is the Submit button, always a valid stop.
+func (m *Questionnaire) focusNext() { m.focus = m.focusStep(+1) }
+func (m *Questionnaire) focusPrev() { m.focus = m.focusStep(-1) }
+
+func (m *Questionnaire) focusStep(dir int) int {
+	total := len(m.fields) + 1 // fields + Submit
+	i := m.focus
+	for k := 0; k < total; k++ {
+		i = (i + dir + total) % total
+		if i == len(m.fields) || m.fields[i].focusable() {
+			return i
+		}
+	}
+	return m.focus
+}
+
+// finish records every field's answer (submit semantics), persists the profile,
+// and quits.
 func (m Questionnaire) finish() (tea.Model, tea.Cmd) {
+	m.refresh()
 	if m.save != nil {
 		path, err := m.save(m.result)
 		m.savedPath, m.saveErr = path, err
@@ -133,16 +189,54 @@ func (m Questionnaire) View() tea.View {
 	return v
 }
 
+// stepView renders every field stacked on ONE screen, the focused one accented
+// and the rest dimmed, with a Submit button and a global key-hint footer. Field
+// blocks are packed with no blank separators so the whole form fits a short
+// (~40-row) terminal without the top scrolling off; the accent/dim titles give
+// the visual grouping instead.
 func (m Questionnaire) stepView() string {
-	cur := m.fields[m.idx]
-	header := lipgloss.JoinVertical(lipgloss.Left,
+	parts := []string{
 		headerStyle.Render("Tokenomics · first-run setup"),
-		subtitleStyle.Render(fmt.Sprintf("step %d of %d — tailor Tokenomics to how you work", m.idx+1, len(m.fields))),
-		"",
-		panelTitleStyle.Render(cur.title()),
+		subtitleStyle.Render("tab / shift+tab to move · fill in any order, then Submit"),
+	}
+	for i, f := range m.fields {
+		parts = append(parts, m.fieldBlock(f, i == m.focus))
+	}
+	parts = append(parts,
+		m.submitBlock(m.focus == len(m.fields)),
+		footerStyle.Render(m.footerHint()),
 	)
-	footer := footerStyle.Render(cur.help() + "   ·   ctrl+c cancel")
-	return lipgloss.JoinVertical(lipgloss.Left, header, "", cur.view(), "", footer)
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+}
+
+// fieldBlock renders one field's title + body. A focusable field that holds focus
+// gets an accent marker + title; everything else is dimmed.
+func (m Questionnaire) fieldBlock(f field, focused bool) string {
+	live := focused && f.focusable()
+	marker, title := "  ", dimStyle.Render(f.title())
+	if live {
+		marker, title = accentStyle.Render("▸ "), panelTitleStyle.Render(f.title())
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, marker+title, f.view(live))
+}
+
+// submitBlock renders the Submit affordance at the bottom, accented when focused.
+func (m Questionnaire) submitBlock(focused bool) string {
+	if focused {
+		return accentStyle.Render("▸ [ Submit ]")
+	}
+	return "  " + dimStyle.Render("[ Submit ]")
+}
+
+// footerHint shows the global keys plus the focused field's own hint.
+func (m Questionnaire) footerHint() string {
+	base := "tab/shift+tab move · enter or ctrl+s submit · esc cancel"
+	if m.focus >= 0 && m.focus < len(m.fields) {
+		if h := m.fields[m.focus].help(); h != "" {
+			return h + "   ·   " + base
+		}
+	}
+	return base
 }
 
 func (m Questionnaire) doneView() string {

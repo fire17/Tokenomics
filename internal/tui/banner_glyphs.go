@@ -239,6 +239,40 @@ func bannerPrefixLabel(i int) string {
 	return bannerPrefixes[i].glyph
 }
 
+// bannerPrefixNames are short human names for each glyph (footer legend, #50),
+// indexed parallel to bannerPrefixes so the user can identify and pick a default
+// glyph by name. Index 0 (none) has no name. Kept in sync with bannerPrefixes by
+// TestBannerPrefixNames_InSync.
+var bannerPrefixNames = []string{
+	"",                // (none)
+	"barred triangle", // ◬
+	"up-triangle",     // ▲
+	"small triangle",  // ▴
+	"hollow triangle", // △
+	"framed diamond",  // ⛬
+	"dot triangle",    // ⸫
+	"four dots",       // ⁘
+	"open cross",      // ✜
+	"diamond",         // ❖
+	"filled diamond",  // ◆
+	"hexagon",         // ⬢
+	"four-point star", // ✦
+	"starburst",       // ❂
+	"lozenge",         // ⧫
+	"lightning",       // ⚡
+	"fisheye",         // ◉
+	"benzene ring",    // ⌬
+}
+
+// bannerPrefixName is the human name for prefix index i (footer legend, #50), or
+// "" for the none/out-of-range state.
+func bannerPrefixName(i int) string {
+	if i <= 0 || i >= len(bannerPrefixNames) {
+		return ""
+	}
+	return bannerPrefixNames[i]
+}
+
 // bannerPrefixArtLines returns the big art for prefix index i fit to height, or nil
 // for the none/out-of-range state.
 func bannerPrefixArtLines(i, height int) []string {
@@ -246,6 +280,35 @@ func bannerPrefixArtLines(i, height int) []string {
 		return nil
 	}
 	return fitLines(bannerPrefixes[i].art, height)
+}
+
+// fontGlyphArt holds OPTIONAL per-font 't'-prefix glyph sets, keyed by banner font
+// name and registered by the per-font banner_glyphs_<font>.go files via
+// registerFontGlyphs at package init. Each set is indexed PARALLEL to bannerPrefixes
+// (index 0 = none). A font with no entry here — or with an empty art block at a given
+// index — falls back to the roman art in bannerPrefixes, so the build stays green and
+// there is ZERO visual regression until a given (font, glyph) pair's custom art lands.
+// The roman font itself is never registered here (its art IS bannerPrefixes). (#49)
+var fontGlyphArt = map[string][]bannerPrefix{}
+
+// registerFontGlyphs registers a per-font glyph set (called from each
+// banner_glyphs_<font>.go init()). set must be indexed parallel to bannerPrefixes:
+// index 0 is the "none" state, 1..N mirror the same glyphs in the same order.
+func registerFontGlyphs(font string, set []bannerPrefix) {
+	fontGlyphArt[font] = set
+}
+
+// bannerPrefixArtForFont returns the big art for prefix index i rendered in font's
+// own idiom, fit to height. It PREFERS the font's registered custom glyph set (when
+// that set covers index i with non-empty art) and otherwise FALLS BACK to the roman
+// art via bannerPrefixArtLines — so any not-yet-authored (font, glyph) pair renders
+// in roman rather than breaking. This is the single lookup the banner composer uses,
+// so switching the banner font (f) automatically switches the glyph art. (#49)
+func bannerPrefixArtForFont(font string, i, height int) []string {
+	if set, ok := fontGlyphArt[font]; ok && i > 0 && i < len(set) && len(set[i].art) > 0 {
+		return fitLines(set[i].art, height)
+	}
+	return bannerPrefixArtLines(i, height)
 }
 
 // fitLines resizes art to exactly h rows: taller banners pad the art with blank rows

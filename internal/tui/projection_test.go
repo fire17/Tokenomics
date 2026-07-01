@@ -36,7 +36,9 @@ func TestMenu_SpaceSelectsShowsProjection(t *testing.T) {
 	}
 
 	// Select auto-compaction (idx 2, ×3.67, NA/not-active) then model-auto-select
-	// (idx 13, ×2.0, not-active) by moving the cursor and pressing space.
+	// (idx 13, ×1.3 after the #19 recalibration, not-active) by moving the cursor and
+	// pressing space. (Exact factors are derived from the catalog below, so the recal
+	// can't stale the assertions — only this note.)
 	m = ckey(m, "down")
 	m = ckey(m, "down") // idx 2
 	m = ckey(m, "space")

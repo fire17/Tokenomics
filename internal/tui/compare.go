@@ -327,12 +327,15 @@ func (m Model) columnDelta(i int) columnDelta {
 // rendering
 // ---------------------------------------------------------------------------
 
-// compareColInner is the width of each comparison column box (including its 1-cell
-// horizontal padding); the layout reflows by laying these fixed-width boxes side
-// by side. A row spends 4 cells on the cursor + on/off glyph + gap, so titles are
-// truncated with headroom (compareColInner-8) to keep every row on a single line
-// (leaving margin so no title word-wraps into a second row).
-const compareColInner = 24
+// compareColInner is the MINIMUM content width of each comparison column box (its
+// 1-cell horizontal padding included); on a wider terminal the columns grow to fill
+// the space (compareInnerWidth), up to compareColMax so they never become absurdly
+// sparse. A row spends ~4 cells on the cursor + on/off glyph + gap, so titles are
+// truncated with headroom (inner-8) to keep every row on a single line.
+const (
+	compareColInner = 24
+	compareColMax   = 46
+)
 
 var (
 	compareBoxStyle = lipgloss.NewStyle().
@@ -346,6 +349,27 @@ var (
 				Padding(0, 1).
 				Width(compareColInner)
 )
+
+// compareInnerWidth spreads the N comparison columns across the terminal so the
+// side-by-side view fills the available width (#51). Each box spends 4 cells on its
+// rounded border + horizontal padding; the remaining width is split evenly and
+// clamped to [compareColInner, compareColMax] — so it never shrinks below the
+// legible fixed width (narrow terminals, or width==0 for piped/static output) nor
+// grows unreadably wide.
+func compareInnerWidth(width, n int) int {
+	if width <= 0 || n <= 0 {
+		return compareColInner
+	}
+	const boxChrome = 4 // rounded border (2) + Padding(0,1) (2)
+	inner := width/n - boxChrome
+	if inner < compareColInner {
+		return compareColInner
+	}
+	if inner > compareColMax {
+		return compareColMax
+	}
+	return inner
+}
 
 // compareView renders the side-by-side comparison: each column shows its name,
 // its live compounding multiplier (via ECON-002), a read-only/editable hint, and
@@ -361,16 +385,17 @@ func (m Model) compareView() string {
 	if len(m.columns) == 0 {
 		m.columns = newCompareColumns(m.snap)
 	}
+	inner := compareInnerWidth(m.width, len(m.columns))
 	boxes := make([]string, 0, len(m.columns))
 	for i := range m.columns {
-		boxes = append(boxes, m.compareColumnBox(i))
+		boxes = append(boxes, m.compareColumnBox(i, inner))
 	}
 	grid := lipgloss.JoinHorizontal(lipgloss.Top, boxes...)
 	return head.String() + "\n" + grid
 }
 
-// compareColumnBox renders one column as a bordered box.
-func (m Model) compareColumnBox(i int) string {
+// compareColumnBox renders one column as a bordered box sized to inner (#51).
+func (m Model) compareColumnBox(i, inner int) string {
 	col := m.columns[i]
 	focused := i == m.compareCol
 
@@ -380,7 +405,7 @@ func (m Model) compareColumnBox(i int) string {
 	if focused {
 		nameStyle = accentStyle
 	}
-	b.WriteString(nameStyle.Render(truncate(col.name, compareColInner-2)) + "\n")
+	b.WriteString(nameStyle.Render(truncate(col.name, inner-2)) + "\n")
 	b.WriteString(okStyle.Render(fmt.Sprintf("×%.2f", m.columnScore(i))) + "\n")
 
 	// Savings simulation vs the CURRENT column: $ + token delta and an annualized
@@ -397,14 +422,14 @@ func (m Model) compareColumnBox(i int) string {
 		b.WriteString(dimStyle.Render("(no catalog)"))
 	}
 	for r, e := range m.snap.Catalog {
-		b.WriteString(m.compareRowLine(col, i, r, e) + "\n")
+		b.WriteString(m.compareRowLine(col, i, r, e, inner) + "\n")
 	}
 
 	body := strings.TrimRight(b.String(), "\n")
 	if focused {
-		return compareFocusBoxStyle.Render(body)
+		return compareFocusBoxStyle.Width(inner).Render(body)
 	}
-	return compareBoxStyle.Render(body)
+	return compareBoxStyle.Width(inner).Render(body)
 }
 
 // compareDeltaBlock renders the per-column savings simulation lines under the
@@ -455,7 +480,7 @@ func signedUSDStyle(v float64) lipgloss.Style {
 
 // compareRowLine renders one recommendation row within a column: the cursor (only
 // in the focused column, on the selected row), the on/off mark, and the title.
-func (m Model) compareRowLine(col compareColumn, colIdx, row int, e snapshot.CatalogEntry) string {
+func (m Model) compareRowLine(col compareColumn, colIdx, row int, e snapshot.CatalogEntry, inner int) string {
 	cursor := "  "
 	if colIdx == m.compareCol && row == m.compareRow {
 		cursor = accentStyle.Render("▶ ")
@@ -466,7 +491,7 @@ func (m Model) compareRowLine(col compareColumn, colIdx, row int, e snapshot.Cat
 		glyph = okStyle.Render("●")
 	}
 
-	title := truncate(e.Title, compareColInner-8)
+	title := truncate(e.Title, inner-8)
 	style := valueStyle
 	if col.on[e.ID] {
 		style = okStyle

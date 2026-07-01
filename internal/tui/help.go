@@ -52,6 +52,8 @@ func globalGroups() []bindingGroup {
 		{"session & data", []keyBinding{
 			{"w", "toggle watch (live refresh)"},
 			{".", "cycle bottom status line (action / value / context)"},
+			{"T", "next tip (rotate the tips line)"},
+			{"H", "hide / show the tips line"},
 			{"ctrl+r", "toggle dev-mode auto-reload (re-exec on rebuild)"},
 		}},
 		{"help & quit", []keyBinding{

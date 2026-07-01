@@ -36,9 +36,10 @@ type reorderField struct {
 	set func(p *profile.Profile, ordered []string)
 }
 
-func (f *reorderField) title() string { return f.prompt }
+func (f *reorderField) title() string   { return f.prompt }
+func (f *reorderField) focusable() bool { return true }
 func (f *reorderField) help() string {
-	return "↑/↓ cursor · space select · shift+↑/↓ reorder · enter confirm"
+	return "↑/↓ cursor · space select · shift+↑/↓ reorder"
 }
 func (f *reorderField) enter(*profile.Profile) {}
 
@@ -116,26 +117,33 @@ func (f *reorderField) moveDown() {
 	f.cursor++
 }
 
-func (f *reorderField) view() string {
+func (f *reorderField) view(focused bool) string {
 	var b strings.Builder
 	for i, it := range f.items {
-		cursor := "  "
+		marker := "  "
 		label := dimStyle.Render(it.value)
 		if i == f.cursor {
-			cursor = accentStyle.Render("> ")
-			label = valueStyle.Render(it.value)
+			if focused {
+				marker = accentStyle.Render("> ")
+				label = valueStyle.Render(it.value)
+			} else {
+				marker = labelStyle.Render("· ")
+				label = labelStyle.Render(it.value)
+			}
 		}
 		box := dimStyle.Render("[ ]")
 		if it.selected {
 			box = okStyle.Render("[x]")
 		}
-		fmt.Fprintf(&b, "%s%s %s\n", cursor, box, label)
+		fmt.Fprintf(&b, "%s%s %s\n", marker, box, label)
 	}
+	// order line sits directly under the items (no blank separator) to keep the
+	// single-screen form compact enough to fit an 80x24-ish terminal.
 	order := f.selectedOrder()
 	if len(order) == 0 {
-		b.WriteString("\n" + labelStyle.Render("order: ") + dimStyle.Render("(none selected)"))
+		b.WriteString(labelStyle.Render("order: ") + dimStyle.Render("(none selected)"))
 	} else {
-		b.WriteString("\n" + labelStyle.Render("order: ") + accentStyle.Render(strings.Join(order, " › ")))
+		b.WriteString(labelStyle.Render("order: ") + accentStyle.Render(strings.Join(order, " › ")))
 	}
 	return b.String()
 }

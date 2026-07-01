@@ -59,12 +59,18 @@ func currentTip(idx int) string {
 }
 
 // tipView renders the short rotating TIPS/HINT line of the bottom cluster. The tip
-// is stable per session (seeded once in Run) so it does not flicker between frames;
-// it rotates across launches. Returns "" when the tips catalog is empty.
+// is stable per session (seeded from the profile in Run) so it does not flicker
+// between frames; it rotates deterministically across launches and on the 'T' key.
+// Returns "" when tips are hidden ('H') or the tips catalog is empty. A subtle DIM
+// affordance ("T next · H hide") is appended so the controls stay discoverable.
 func (m Model) tipView() string {
+	if m.tipsDisabled {
+		return ""
+	}
 	t := currentTip(m.tipIdx)
 	if t == "" {
 		return ""
 	}
-	return accentStyle.Render("tip") + dimStyle.Render(" · "+t)
+	return accentStyle.Render("tip") + dimStyle.Render(" · "+t) +
+		dimStyle.Render("  ·  T next · H hide")
 }

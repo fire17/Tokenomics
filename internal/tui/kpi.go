@@ -37,16 +37,26 @@ func kpiStripPreview(s snapshot.Snapshot, width int, projMult float64) string {
 		grade = "N/A"
 	}
 
+	// tokenomics × — when ≥1 rec is space-selected, show the projected-resolution
+	// arrow "×cur → ×proj" with a dim "(if applied)" caveat (#47 Option A), keyed off
+	// the SAME projected total as the Projection panel + banner preview. Reverts to
+	// the plain current × when nothing's selected. The measured letter GRADE is
+	// intentionally NOT previewed — it's a usage rubric, not a function of the ×.
 	cur := s.Rating.TokenomicsMultiplier
-	tokVal := "×" + fmtMult(cur)
+	tokSeg := kpiSeg("tokenomics", "×"+fmtMult(cur), accentStyle)
 	if projMult > cur {
-		tokVal += " → ×" + fmtMult(projMult) // projected preview (#47)
+		val := "×" + fmtMult(cur) + " → ×" + fmtMult(projMult)
+		const caveat = " (if applied)"
+		tokSeg = kpiSegment{
+			plain:  "tokenomics " + val + caveat,
+			styled: dimStyle.Render("tokenomics ") + accentStyle.Render(val) + dimStyle.Render(caveat),
+		}
 	}
 
 	segs := []kpiSegment{
 		kpiSeg("1M", fmtUSD(monthlySpendUSD(s)), accentStyle),
 		kpiSeg("total", fmtUSD(s.Windows.Total.CostUSD), valueStyle),
-		kpiSeg("tokenomics", tokVal, accentStyle),
+		tokSeg,
 		kpiSeg("rating", grade, gradeStyle(grade)),
 		kpiSeg("saved", fmtUSD(s.Savings.TotalUSD), okStyle),
 	}

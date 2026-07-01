@@ -18,9 +18,13 @@ func TestKPI_ProjectedPreview(t *testing.T) {
 	}
 	mustContain(t, base, "×1.3", "current tokenomics ×")
 
-	// Projected > current → the arrow preview.
+	// Projected > current → the arrow preview with a dim "(if applied)" caveat (#47 A).
 	prev := plain(kpiStripPreview(s, 0, 26.4))
 	mustContain(t, prev, "×1.3 → ×26.4", "KPI previews the projected tokenomics × as an arrow")
+	mustContain(t, prev, "(if applied)", "projected arrow carries the (if applied) caveat")
+	if strings.Contains(base, "(if applied)") {
+		t.Error("no projection should not render the (if applied) caveat")
+	}
 	// Rating letter is NOT turned into a projected grade.
 	mustContain(t, prev, "rating", "rating segment still present")
 
