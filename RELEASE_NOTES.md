@@ -6,6 +6,12 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.12 — 2026-07-02 · live rec active-set · band-width on scroll/wave · release notes in Settings
+
+- **Recommendations: 3-state dot + live tokenomics** — the `[ ]`/`[x]` is replaced by a status **dot**: **○ not installed · ● white = available but inactive · ● green = active**. Press **space** on an available rec to toggle it, and the tokenomics recomputes **live from your effective active set** everywhere — top-bar ×, banner score color, projection, status line, and the compare "CURRENT" baseline (new `engine.EffectiveMultiplier` seam reusing the compounding engine). Deactivate an active rec and its multiplier drops out of every number. (#11)
+- **Band-width now bends the scroll + wave modes too** — narrower band = the flowing hues bunch closer, wider = a denser multi-cycle rainbow; `+0%` = the current full rainbow (identical). (#10)
+- **Release notes moved into Settings** — `?` is now **keybindings-only** (with a navigation group so `c` compare · `r` rating · `m` recs show from any view); the full release notes now live in a **scrollable, mouse-supported pane in `S` Settings**. Fixed two stale `?` entries. (#12)
+
 ## v0.1.11 — 2026-07-02 · hue-shift slider
 
 - **Hue-shift slider** — a new Settings control that rotates the **entire banner gradient around the color wheel** (`−180°` · `+0°` center/default · `+180°`), applied to the static cyan→purple gradient **and** every dynamic/animated mode; `+0°` is **pixel-identical** to the current colors. Aligned + mouse click/drag like the other sliders, persisted, reset→0°. (#9)
