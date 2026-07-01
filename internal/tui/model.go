@@ -180,6 +180,11 @@ type Model struct {
 	// or -1 when no drag is in progress. Set on a left-click of a numeric row, updated
 	// on motion, cleared on release — so a drag is locked to the row it started on.
 	settingsDragRow int
+	// #12 — ADDITIVE. settingsRelnotes is true while the scrollable RELEASE-NOTES
+	// sub-pane inside Settings is open (drilled in from the "Release notes" row);
+	// relnotesScroll is its scroll offset (j/k + wheel). See settings.go relnotesView.
+	settingsRelnotes bool
+	relnotesScroll   int
 	// animSpeed scales how fast the banner animation PROGRESSES (1.0 = default speed),
 	// advancing the phase per fixed-rate tick — NOT the frame rate, so it stays smooth;
 	// bandOffset is the SIGNED, CENTERED gradient band-width offset (#8, source of truth):
@@ -390,6 +395,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.view == viewMenu && m.ready {
 			return m.menuWheel(msg), nil
 		}
+		// #12 — ADDITIVE: the Settings release-notes sub-pane scrolls with the wheel.
+		if m.view == viewSettings && m.settingsRelnotes {
+			switch msg.Mouse().Button {
+			case tea.MouseWheelDown:
+				if m.relnotesScroll < m.relnotesMaxScroll() {
+					m.relnotesScroll++
+				}
+			case tea.MouseWheelUp:
+				if m.relnotesScroll > 0 {
+					m.relnotesScroll--
+				}
+			}
+			return m, nil
+		}
 		return m, nil
 
 	// ---- #4 SETTINGS SLIDERS + MOUSE — ADDITIVE (guarded to viewSettings). ----
@@ -397,7 +416,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// every non-settings view these three cases fall through to (m, nil), so the
 	// wheel-only behavior elsewhere is unchanged.
 	case tea.MouseClickMsg:
-		if m.view != viewSettings {
+		if m.view != viewSettings || m.settingsRelnotes {
+			// #12 — ADDITIVE: the release-notes sub-pane has no clickable rows.
 			return m, nil
 		}
 		e := msg.Mouse()
@@ -910,6 +930,10 @@ func (m Model) View() tea.View {
 		content = m.composeScreen(m.compareView())
 	case m.view == viewRating:
 		content = m.composeScreen(m.ratingDrillView())
+	case m.view == viewSettings && m.settingsRelnotes:
+		// #12 — ADDITIVE. The scrollable release-notes sub-pane, drawn through
+		// composeScreen like the settings list so the real banner stays on top.
+		content = m.composeScreen(m.relnotesView())
 	case m.view == viewSettings:
 		// #52 — ADDITIVE. Goes through composeScreen so the REAL header banner draws
 		// on top: adjusting a setting re-renders the live banner preview instantly.

@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-
-	"tokenomics"
 )
 
 // keyBinding is one row of the help overlay: the key(s) and what they do in the
@@ -72,6 +70,14 @@ func globalGroups() []bindingGroup {
 			{"?", "toggle this help"},
 			{"q / ctrl+c", "quit"},
 		}},
+		// #12: an always-visible NAVIGATION group listing the primary dashboard-entry
+		// actions, so 'c' compare / 'r' rating / 'm' recs are discoverable from ANY view
+		// (these keys only fire ON the dashboard — hence the "(from dashboard)" marker).
+		{"navigation (from dashboard)", []keyBinding{
+			{"c", "compare side by side (from dashboard)"},
+			{"r", "rating drill-down (from dashboard)"},
+			{"m / enter", "open recommendations (from dashboard)"},
+		}},
 	}
 }
 
@@ -111,7 +117,7 @@ func (m Model) viewBindings() []keyBinding {
 		}
 	case viewAction:
 		return []keyBinding{
-			{"esc / b / enter", "back to detail"},
+			{"esc / b / h / ← / enter", "back to detail"},
 		}
 	case viewCompare:
 		return []keyBinding{
@@ -126,7 +132,7 @@ func (m Model) viewBindings() []keyBinding {
 		}
 	case viewRating:
 		return []keyBinding{
-			{"esc / b", "back to dashboard"},
+			{"esc / b / h / ←", "back to dashboard"},
 		}
 	case viewSettings:
 		return []keyBinding{
@@ -134,6 +140,7 @@ func (m Model) viewBindings() []keyBinding {
 			{"h / l · ←/→ · -/+", "adjust the focused setting"},
 			{"mouse", "click/drag a slider; click a bool/enum row to toggle/cycle"},
 			{"enter / space", "toggle / cycle the focused setting"},
+			{"Release notes", "enter opens the scrollable notes (j/k · wheel · esc back)"},
 			{"R", "reset all to defaults"},
 			{"esc / S", "close settings"},
 		}
@@ -166,9 +173,10 @@ func (m Model) viewBindings() []keyBinding {
 // view's keybindings plus the always-available global keys, with vim motions
 // documented alongside the arrows (VAL-HELP-001).
 // helpLines builds the full help-overlay content as individual lines (so it can be
-// scrolled, #48): the current view's keys, the global keys GROUPED by purpose, then
-// the FULL release notes — EVERY version entry — from the embedded RELEASE_NOTES.md
-// (so it refreshes on a dev-mode reload).
+// scrolled, #48): the current view's keys followed by the global keys GROUPED by
+// purpose. #12: the '?' overlay is KEYBINDINGS ONLY now — the full release notes moved
+// to a dedicated scrollable section inside the Settings screen (settings.go), so keys
+// are never buried under a wall of notes.
 func (m Model) helpLines() []string {
 	out := []string{panelTitleStyle.Render("Help — keybindings"), ""}
 
@@ -180,19 +188,6 @@ func (m Model) helpLines() []string {
 		out = append(out, "", labelStyle.Render(g.name))
 		for _, kb := range g.keys {
 			out = append(out, helpRow(kb))
-		}
-	}
-
-	if entries := tokenomics.Entries(); len(entries) > 0 {
-		out = append(out, "", panelTitleStyle.Render("Release notes")+dimStyle.Render("  (every version)"))
-		for _, e := range entries {
-			out = append(out, accentStyle.Render(e.Title))
-			for _, bl := range strings.Split(e.Body, "\n") {
-				if bl != "" {
-					out = append(out, valueStyle.Render(bl))
-				}
-			}
-			out = append(out, "")
 		}
 	}
 	return out
@@ -216,9 +211,9 @@ func (m Model) helpMaxScroll() int {
 	return 0
 }
 
-// helpView renders the '?' help overlay: grouped keybindings + the SCROLLABLE full
-// release notes, clipped to a window at m.helpScroll with ▲/▼ indicators when there
-// is more (VAL-HELP-001, #48 — also an in-CLI release-notes view, #38).
+// helpView renders the '?' help overlay: the grouped keybindings (keys only, #12),
+// clipped to a window at m.helpScroll with ▲/▼ indicators when it overflows a short
+// terminal (VAL-HELP-001, #48). Release notes live in Settings now (settings.go).
 func (m Model) helpView() string {
 	lines := m.helpLines()
 	innerH := m.helpInnerH()

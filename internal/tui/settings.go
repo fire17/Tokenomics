@@ -8,6 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"tokenomics"
 )
 
 // Settings screen (#52). A dedicated, self-documenting in-CLI screen that
@@ -36,6 +38,7 @@ const (
 	setStatusMode
 	setTips
 	setWatchInterval
+	setRelnotes // #12 — opens the scrollable release-notes section
 	setReset
 )
 
@@ -61,6 +64,7 @@ func settingsRows() []settingRow {
 		{setStatusMode, "Status line", "Bottom line: next-action / live value / clock+context"},
 		{setTips, "Tips", "Rotating tips line in the bottom cluster (T = next tip)"},
 		{setWatchInterval, "Refresh every", "How often watch mode (w) reloads data"},
+		{setRelnotes, "Release notes", "Read every version — scrollable (j/k · wheel), live-refreshing on reload"},
 		{setReset, "Reset all", "Restore every setting to its default"},
 	}
 }
@@ -180,13 +184,15 @@ func clamp01(f float64) float64 {
 func (m Model) toggleSettings() (tea.Model, tea.Cmd) {
 	if m.view == viewSettings {
 		m.view = m.prevView
+		m.settingsRelnotes = false // #12 leave the release-notes sub-pane on close
 		return m, tea.ClearScreen
 	}
 	m.prevView = m.view
 	m.view = viewSettings
 	m.settingsIdx = 0
 	m.settingsNotice = ""
-	m.settingsDragRow = -1 // #4 no drag in progress on open
+	m.settingsDragRow = -1     // #4 no drag in progress on open
+	m.settingsRelnotes = false // #12 always open on the settings list, not the notes pane
 	return m, tea.ClearScreen
 }
 
@@ -194,6 +200,11 @@ func (m Model) toggleSettings() (tea.Model, tea.Cmd) {
 // moves the cursor, left/right (or -/+) adjusts the focused knob, enter toggles or
 // cycles it, R resets everything, and esc closes back to the previous view.
 func (m Model) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// #12: while the scrollable release-notes sub-pane is open it owns every key —
+	// j/k/g/G scroll, esc/b return to the settings list (q/S are handled globally).
+	if m.settingsRelnotes {
+		return m.updateRelnotes(msg)
+	}
 	rows := settingsRows()
 	switch msg.String() {
 	case "esc":
@@ -219,6 +230,116 @@ func (m Model) updateSettings(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.resetSettings()
 	}
 	return m, nil
+}
+
+// ---- #12 RELEASE-NOTES section (scrollable, inside Settings) ----
+
+// openRelnotes drills from the settings list into the scrollable release-notes pane
+// (reachable from the "Release notes" row via enter/space/←/→/click). It resets the
+// scroll to the top and clears once because the pane geometry differs from the list.
+func (m Model) openRelnotes() (tea.Model, tea.Cmd) {
+	m.settingsRelnotes = true
+	m.relnotesScroll = 0
+	m.settingsNotice = ""
+	return m, tea.ClearScreen
+}
+
+// updateRelnotes handles keys while the release-notes pane is focused: j/k (and the
+// arrows) scroll one line, g/G jump to top/bottom, esc/b return to the settings list.
+func (m Model) updateRelnotes(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "b":
+		m.settingsRelnotes = false
+		return m, tea.ClearScreen
+	case "down", "j":
+		if m.relnotesScroll < m.relnotesMaxScroll() {
+			m.relnotesScroll++
+		}
+	case "up", "k":
+		if m.relnotesScroll > 0 {
+			m.relnotesScroll--
+		}
+	case "g", "home":
+		m.relnotesScroll = 0
+	case "G", "end":
+		m.relnotesScroll = m.relnotesMaxScroll()
+	}
+	return m, nil
+}
+
+// relnotesLines builds the release-notes content as individual lines (so it can be
+// scrolled): a header, then EVERY version from the embedded RELEASE_NOTES.md via
+// tokenomics.Entries() — title + concise body — so it live-refreshes on a dev reload.
+func (m Model) relnotesLines() []string {
+	out := []string{
+		panelTitleStyle.Render("Release notes") + dimStyle.Render("  — every version (live-refreshes on reload)"),
+		"",
+	}
+	entries := tokenomics.Entries()
+	if len(entries) == 0 {
+		return append(out, dimStyle.Render("no release notes found"))
+	}
+	for _, e := range entries {
+		out = append(out, accentStyle.Render(e.Title))
+		for _, bl := range strings.Split(e.Body, "\n") {
+			if bl != "" {
+				out = append(out, valueStyle.Render(bl))
+			}
+		}
+		out = append(out, "")
+	}
+	return out
+}
+
+// relnotesInnerH is the scroll-window height for the release-notes pane: the terminal
+// height minus the header, the pinned footer+status, the box border, and the hint line
+// (mirrors helpInnerH so the two scroll views clip consistently).
+func (m Model) relnotesInnerH() int {
+	h := m.height - lipgloss.Height(m.headerView()) - 2 /*footer+status*/ - 2 /*border*/ - 2 /*hint+margin*/
+	if h < 6 {
+		h = 6
+	}
+	return h
+}
+
+// relnotesMaxScroll is the furthest the pane can scroll (0 when it all fits).
+func (m Model) relnotesMaxScroll() int {
+	if mx := len(m.relnotesLines()) - m.relnotesInnerH(); mx > 0 {
+		return mx
+	}
+	return 0
+}
+
+// relnotesView renders the scrollable release-notes pane: the notes clipped to a
+// window at m.relnotesScroll with ▲/▼ indicators when there is more, and a hint line.
+// Drawn through composeScreen (like settingsView) so the real banner stays on top.
+func (m Model) relnotesView() string {
+	lines := m.relnotesLines()
+	innerH := m.relnotesInnerH()
+	off := m.relnotesScroll
+	if mx := len(lines) - innerH; off > mx {
+		off = mx
+	}
+	if off < 0 {
+		off = 0
+	}
+	end := off + innerH
+	if end > len(lines) {
+		end = len(lines)
+	}
+
+	hint := dimStyle.Render("press esc to return to settings")
+	if len(lines) > innerH {
+		up, down := " ", " "
+		if off > 0 {
+			up = "▲"
+		}
+		if end < len(lines) {
+			down = "▼"
+		}
+		hint = accentStyle.Render(up+down) + dimStyle.Render(" j/k · wheel scroll · esc back to settings")
+	}
+	return panelBoxStyle.Render(strings.Join(lines[off:end], "\n") + "\n\n" + hint)
 }
 
 // adjustSetting changes the focused knob by dir (-1 left / +1 right) and returns
@@ -272,6 +393,9 @@ func (m Model) adjustSetting(kind settingKind, dir int) (tea.Model, tea.Cmd) {
 		i := clampIdx(nearestDurIdx(watchSteps, m.effectiveInterval())+dir, len(watchSteps))
 		m.watchInterval = watchSteps[i]
 		return m, m.persistWatchIntervalCmd()
+	case setRelnotes:
+		// #12: the release-notes row is a "drill-in", not a value knob — ←/→ opens it too.
+		return m.openRelnotes()
 	case setReset:
 		m.settingsNotice = ""
 		return m, nil // reset is enter/R only, not an adjust
@@ -285,6 +409,8 @@ func (m Model) activateSetting(kind settingKind) (tea.Model, tea.Cmd) {
 	switch kind {
 	case setDottedI, setTips:
 		return m.adjustSetting(kind, +1) // toggles ignore direction
+	case setRelnotes:
+		return m.openRelnotes() // #12 — drill into the scrollable release-notes section
 	case setReset:
 		return m.resetSettings()
 	default:
@@ -473,6 +599,8 @@ func (m Model) settingValue(kind settingKind) string {
 		return "shown"
 	case setWatchInterval:
 		return sliderBar(m.watchFrac(), settingsSliderCells) + "  " + m.effectiveInterval().String()
+	case setRelnotes:
+		return dimStyle.Render(fmt.Sprintf("press enter — %d versions", len(tokenomics.Entries())))
 	case setReset:
 		return dimStyle.Render("press enter / R")
 	}
