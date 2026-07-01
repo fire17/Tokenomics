@@ -180,6 +180,54 @@ func NarrowBandW(m, mmax float64, n int, width float64) []string {
 	return out
 }
 
+// offsetBase is the log base of the signed-offset ↔ band-width mapping. Base 6 is
+// chosen so a signed offset f=+1 lands exactly at the full spectrum (width 1.0) and
+// f=0 lands exactly at NarrowBandWidth (1/6): width = base^(f-1) with base=6 gives
+// 6^(-1)=1/6 at f=0 and 6^0=1 at f=+1.
+const offsetBase = 6.0
+
+// WidthForOffset maps a signed CENTERED offset f∈[-1,+1] to an absolute band width
+// on the 0..1 rainbow axis, log-symmetric about the default: f=0 → NarrowBandWidth
+// (1/6) EXACTLY (special-cased so the identity is byte-exact, not float-approximate),
+// f=+1 → 1.0 (full spectrum, colors farthest apart), f=-1 → 1/36 (narrowest, colors
+// nearly identical). The result is always clamped to (0,1]. This is the invertible
+// core of settings #52's signed band-width reframing (VAL-ARCH-001: pure, TUI-free).
+func WidthForOffset(f float64) float64 {
+	if f == 0 {
+		return NarrowBandWidth // exact identity at the default/center
+	}
+	w := math.Pow(offsetBase, f-1)
+	if w <= 0 {
+		return NarrowBandWidth
+	}
+	if w > 1 {
+		w = 1
+	}
+	return w
+}
+
+// OffsetForWidth is the exact inverse of WidthForOffset: it derives the signed
+// CENTERED offset f∈[-1,+1] from an absolute band width w. w == NarrowBandWidth
+// (1/6) → f=0 EXACTLY (special-cased for a byte-exact round trip at the default), so
+// a zero-value / reset Model reads as +0%. Old persisted widths map cleanly onto the
+// signed scale (e.g. 0.6 → ≈+0.72, 0.03 → ≈-0.96), clamped to [-1,+1].
+func OffsetForWidth(w float64) float64 {
+	if w == NarrowBandWidth {
+		return 0 // exact identity at the default/center
+	}
+	if w <= 0 {
+		return 0
+	}
+	f := 1 + math.Log(w)/math.Log(offsetBase)
+	if f < -1 {
+		return -1
+	}
+	if f > 1 {
+		return 1
+	}
+	return f
+}
+
 // hsv converts an HSV color (h in degrees, s and v in [0,1]) to RGB in [0,255]. It
 // backs the periodic hue wheel used by the seamless-loop banner animations.
 func hsv(h, s, v float64) (r, g, b float64) {

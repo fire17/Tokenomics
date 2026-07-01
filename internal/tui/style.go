@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"fmt"
 	"image/color"
+	"math"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -94,6 +96,52 @@ var (
 func panel(title, body string) string {
 	inner := lipgloss.JoinVertical(lipgloss.Left, panelTitleStyle.Render(title), body)
 	return panelBoxStyle.Render(inner)
+}
+
+// ---- #52 signed BAND-WIDTH: static cyan→purple spread-about-midpoint ----
+
+// colorRGB extracts a color.Color's 8-bit-per-channel RGB components in [0,255]
+// (RGBA returns 16-bit values, so >>8 recovers the byte).
+func colorRGB(c color.Color) (r, g, b float64) {
+	cr, cg, cb, _ := c.RGBA()
+	return float64(cr >> 8), float64(cg >> 8), float64(cb >> 8)
+}
+
+// clampChannel rounds and clamps a color component to a valid [0,255] byte.
+func clampChannel(v float64) uint8 {
+	v = math.Round(v)
+	if v < 0 {
+		return 0
+	}
+	if v > 255 {
+		return 255
+	}
+	return uint8(v)
+}
+
+// rgbHex formats an RGB triple as a lowercase "#rrggbb" color.
+func rgbHex(r, g, b float64) color.Color {
+	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", clampChannel(r), clampChannel(g), clampChannel(b)))
+}
+
+// spreadEndpoints spreads the static banner's two endpoint hues (gradFrom, gradTo)
+// about their RGB midpoint by scale s = 1 + f, where f is the signed band-width
+// offset (#52). f=0 (s=1) is a HARD IDENTITY — the literal gradFrom/gradTo are
+// returned so the offset-0 static banner is byte-for-byte identical to today. f<0
+// (s<1) pulls the endpoints toward the midpoint (hues CLOSER; s=0 collapses to a
+// single mid hue); f>0 (s>1) pushes them apart (spanning more of the spectrum;
+// channels clamp at the gamut edges).
+func spreadEndpoints(f float64) (from, to color.Color) {
+	if f == 0 {
+		return gradFrom, gradTo // guaranteed pixel-identical to today
+	}
+	fr, fg, fb := colorRGB(gradFrom)
+	tr, tg, tb := colorRGB(gradTo)
+	mr, mg, mb := (fr+tr)/2, (fg+tg)/2, (fb+tb)/2
+	s := 1 + f
+	from = rgbHex(mr+(fr-mr)*s, mg+(fg-mg)*s, mb+(fb-mb)*s)
+	to = rgbHex(mr+(tr-mr)*s, mg+(tg-mg)*s, mb+(tb-mb)*s)
+	return from, to
 }
 
 // gradientText applies a horizontal (left→right) gradient across every glyph of
