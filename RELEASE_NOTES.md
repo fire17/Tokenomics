@@ -6,6 +6,11 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.8 — 2026-07-01 · settings sliders + mouse · keybindings audit
+
+- **Settings sliders + mouse** — numeric settings (animation speed, gradient band-width, watch interval) now render as **sliders**; in fullscreen you can **click or drag** a slider to set the value, click a boolean to toggle, click an enum to cycle (keyboard `←/→` · `-/+` still work). (#4)
+- **Keybindings audit** — the `?` help overlay, per-view footer hints, and the CLI `--help` are reconciled to the **real current keys** across every view (menu `p`→`d` details; added `n/N` jump · `x` insights · `y` yank · `/` spotlight; dev-mode-default wording), and a dead dashboard `S` sparkline binding (shadowed by the global settings key) was fixed. (#5)
+
 ## v0.1.7 — 2026-07-01 · dev-mode default · recommendations-view refinements
 
 - **Dev-mode auto-reload ON by default** (feel-test phase) — plain `tokenomics` now re-execs on a rebuild and shows this release-notes reload banner; pass `--dev=false` or press `ctrl+r` to disable.
