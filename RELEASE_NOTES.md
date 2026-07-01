@@ -6,6 +6,12 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.10 — 2026-07-01 · slider tuning: ±300% band-width · 0.01×–10× speed · fixed mouse + aligned
+
+- **Band-width range ±300%** — the slider now spans **−300% … +0% (default/center) … +300%**, ~15% per notch, so each tick visibly spreads/compresses the banner. The signed offset is the persisted source of truth; **+0% stays pixel-identical** to the classic look. (Past +100% the dynamic score-band is already full-spectrum, so beyond that it's the static banner that keeps spreading.)
+- **Animation speed 0.01×–10×** — a geometric ladder (with 1.0 still a real notch) covering very-slow to very-fast, always smooth (constant framerate).
+- **Fixed the band-width slider's mouse** — the handle now lands exactly where you click (a stray `closer ` label had shifted its track ~7 cells right), and **all three slider tracks are aligned** to the same column. (#8)
+
 ## v0.1.9 — 2026-07-01 · band-width slider (static + dynamic) · smooth animation at any speed
 
 - **Band-width is now signed & centered** — the settings slider centers at **`+0%` = today's exact default** (pixel-identical), left of center pulls the gradient colors **closer together**, right spreads them **farther apart**. It now drives **both** the static cyan→purple banner **and** the dynamic score-band, recolors the banner **live** as you drag, and reset snaps to center. Sliders are longer (41 cells), finer (0.05 steps), with a centered handle. (#6)
