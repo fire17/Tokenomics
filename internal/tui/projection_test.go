@@ -274,7 +274,9 @@ func TestEffective_Teatest_ToggleMovesNumbersLive(t *testing.T) {
 		return strings.Contains(ansi.Strip(string(b)), "Recommendations — biggest savings first")
 	}, teatest.WithDuration(10*time.Second))
 
-	// plan-arbitrage is row 0 (selected by default) → space deactivates it.
+	// Skip the pinned rank-0 entry so the focus lands on plan-arbitrage, then
+	// SPACE deactivates it.
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
 	tm.Send(tea.KeyPressMsg{Code: tea.KeySpace})
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		out := ansi.Strip(string(b))

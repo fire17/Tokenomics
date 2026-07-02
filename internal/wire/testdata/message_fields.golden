@@ -1,0 +1,22 @@
+# wire.Message ≡ msg.Message parity oracle — transcribed field-for-field from the
+# messaging-owned canonical shape (docs/design/messaging/INTERFACES.md §1, RES-2).
+# Format: <GoFieldName> <json-tag> <reflect.Kind>.
+#
+# This is an INDEPENDENT oracle: it encodes the OWNER (messaging) design, not this
+# mirror, so wire.Message drifting from msg.Message fails TestWireMsgParity even
+# though internal/core/msg does not exist in this workspace yet. When msg.Message
+# lands, the T2-owned parity golden pins the actual cross-package reflect compare;
+# this guards the shape until then. Kind differences that DON'T change reflect.Kind
+# are intentional (msg.Kind is a defined string -> String; wire uses string;
+# msg.Body is json.RawMessage -> Slice; wire uses []byte -> Slice).
+SchemaVersion schema_version string
+Seq seq int64
+ThreadID thread_id string
+From from string
+At at struct
+Kind kind string
+EnvelopeV envelope_v string
+Body body slice
+Rec rec,omitempty ptr
+Rating rating,omitempty ptr
+ClientUUID client_uuid string

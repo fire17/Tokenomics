@@ -1,0 +1,10 @@
+{
+  "schema_version": "1",
+  "kind": "chat",
+  "id": "01JABCDEF0123456789ABCDEFG",
+  "dev_id": "dev_7f3a",
+  "sent_at": "2026-01-02T03:04:05Z",
+  "body": {
+    "text": "hi"
+  }
+}

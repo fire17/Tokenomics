@@ -213,13 +213,35 @@ func isCodexBackupPath(path string) bool {
 	return false
 }
 
+// ParseCodexBytes parses ONE Codex rollout session from its raw bytes, returning
+// the session's single normalized UsageRecord (ok=false when the session carries
+// no usable token_count). It drives the exact >16 MB-line-bounded parse path the
+// file reader uses (parseCodexSessionBytes) — no separate stub — so quality's
+// in-package FuzzParseCodex fuzzes the production parser (VAL-CORE-004). It never
+// panics on arbitrary input: malformed/oversized lines are skipped, matching the
+// file path's behavior.
+func ParseCodexBytes(b []byte) (registry.UsageRecord, bool, error) {
+	return parseCodexSessionBytes(b)
+}
+
 // parseCodexSession returns the single normalized record for one rollout file,
-// or ok=false when the session has no usable token_count.
+// or ok=false when the session has no usable token_count. It reads the file, then
+// delegates to parseCodexSessionBytes so the byte-level parse is shared with the
+// public ParseCodexBytes fuzz seam.
 func parseCodexSession(path string) (registry.UsageRecord, bool, error) {
 	b, err := safeio.ReadFile(path)
 	if err != nil {
 		return registry.UsageRecord{}, false, err
 	}
+	rec, ok, _ := parseCodexSessionBytes(b)
+	return rec, ok, nil
+}
+
+// parseCodexSessionBytes is the byte-level Codex session parser shared by the
+// file reader and the ParseCodexBytes fuzz seam. It always returns a nil error
+// (kept in the signature for symmetry with the file path); a session with no
+// usable token_count is reported as ok=false, never an error.
+func parseCodexSessionBytes(b []byte) (registry.UsageRecord, bool, error) {
 	var (
 		curModel, curEffort   string
 		lastUsage             *codexTokenUsage

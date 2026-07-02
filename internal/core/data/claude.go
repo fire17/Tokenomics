@@ -199,16 +199,42 @@ func claudeFileCached(path string, c *cache.Store) []claudeCachedRec {
 	return recs
 }
 
+// ParseClaudeBytes parses ONE Claude Code JSONL log from its raw bytes, returning
+// every unique-per-file assistant turn as a normalized UsageRecord. It drives the
+// exact parse path the file reader uses (parseClaudeBytesRecords) — reading only
+// type=="assistant" records, summing turn-level usage without adding
+// iterations[], flagging sidechains — so quality's in-package FuzzParseClaude
+// fuzzes the production parser rather than a stub (VAL-CORE-004, the Claude
+// equivalent of ParseCodexBytes). Cross-file dedup is a re-assembly concern and
+// is intentionally out of a single-buffer parse. It never panics on arbitrary
+// input: malformed lines are skipped.
+func ParseClaudeBytes(b []byte) []registry.UsageRecord {
+	recs := parseClaudeBytesRecords(b)
+	out := make([]registry.UsageRecord, 0, len(recs))
+	for _, cr := range recs {
+		out = append(out, cr.Rec)
+	}
+	return out
+}
+
 // parseClaudeFileRecords reads one JSONL file and returns every assistant turn
-// as a claudeCachedRec (pre-dedup, dedup key attached). It is a pure function of
-// the file's bytes with no cross-file state, which is what makes per-file caching
-// and parallelism safe and deterministic. Malformed lines are skipped; a scan
-// error mid-file returns what was parsed so one bad file never sinks the scan.
+// as a claudeCachedRec (pre-dedup, dedup key attached). It reads the file, then
+// delegates to parseClaudeBytesRecords so the byte-level parse is shared with the
+// public ParseClaudeBytes fuzz seam.
 func parseClaudeFileRecords(path string) []claudeCachedRec {
 	b, err := safeio.ReadFile(path)
 	if err != nil {
 		return nil
 	}
+	return parseClaudeBytesRecords(b)
+}
+
+// parseClaudeBytesRecords is the byte-level Claude parser shared by the file
+// reader and the ParseClaudeBytes fuzz seam. It is a pure function of the input
+// bytes with no cross-file state, which is what makes per-file caching and
+// parallelism safe and deterministic. Malformed lines are skipped; a scan error
+// mid-buffer returns what was parsed so one bad line never sinks the whole log.
+func parseClaudeBytesRecords(b []byte) []claudeCachedRec {
 	var out []claudeCachedRec
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024) // lines can be large

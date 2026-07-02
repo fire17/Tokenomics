@@ -53,6 +53,14 @@ func main() {
 }
 
 func run(args []string, stdout, stderr *os.File) int {
+	// Headless subcommands (VAL-HEADLESS-001/002/003): `report` and `policy` are
+	// non-interactive by construction and dispatch before any flag/TTY logic, so
+	// they never prompt and are safe under a pipe. A leading flag (e.g. --json)
+	// falls through to the classic flag-based behavior below (back-compat).
+	if code, handled := dispatchHeadless(args, stdout, stderr); handled {
+		return code
+	}
+
 	fs := flag.NewFlagSet("tokenomics", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -481,6 +489,8 @@ func usage(w *os.File, fs *flag.FlagSet) {
 
 Usage:
   tokenomics [flags]
+  tokenomics report [--json]           emit the full snapshot as JSON (headless)
+  tokenomics policy [--policy PATH]    desired-vs-detected tool-policy report (headless)
 
 Flags:
   --version        print version and exit

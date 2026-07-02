@@ -6,6 +6,10 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.13 — 2026-07-02 · 0SHOT-DISTILATION pinned atop recommendations (mock placeholder)
+
+- **New recommendation `0SHOT-DISTILATION`** pinned to the **very top** of the recommendations list (rank 0, above plan-arbitrage). Currently a clearly-marked **mock placeholder** (○ not-installed, mock ×2) pending real details — flavor draws on *Early HF Waves OPT* and patterns from the Creations registry (nexus · AutoCompact · tracks · doctrine · cship · identify). Multiplier kept deliberately modest so it doesn't skew the live next-best-action or savings math. (feel-test — details TBD)
+
 ## v0.1.12 — 2026-07-02 · live rec active-set · band-width on scroll/wave · release notes in Settings
 
 - **Recommendations: 3-state dot + live tokenomics** — the `[ ]`/`[x]` is replaced by a status **dot**: **○ not installed · ● white = available but inactive · ● green = active**. Press **space** on an available rec to toggle it, and the tokenomics recomputes **live from your effective active set** everywhere — top-bar ×, banner score color, projection, status line, and the compare "CURRENT" baseline (new `engine.EffectiveMultiplier` seam reusing the compounding engine). Deactivate an active rec and its multiplier drops out of every number. (#11)

@@ -1,0 +1,23 @@
+{
+  "schema_version": "1",
+  "seq": 7,
+  "thread_id": "peer:alice+bob",
+  "from": "dev_7f3a",
+  "at": "2026-01-02T03:04:05Z",
+  "kind": "share",
+  "envelope_v": "1",
+  "body": "eyJ0ZXh0IjoibG9vayBhdCB0aGlzIHJlYyJ9",
+  "rec": {
+    "id": "codex-utilization",
+    "title": "Codex Utilization",
+    "category": "harness",
+    "rank": 1,
+    "effective_multiplier": 1.4,
+    "token_multiplier": 0,
+    "cost_multiplier": 0,
+    "action_options": null,
+    "description": ""
+  },
+  "rating": 5,
+  "client_uuid": "01JABCDEF0123456789ABCDEFG"
+}

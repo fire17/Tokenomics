@@ -61,8 +61,14 @@ func TestLoadCatalog_UserEntryAppearsInMenuAndScoreEngine(t *testing.T) {
 	if !(idxDeep >= 0 && idxDeep < idxNew && idxNew < idxAgent) {
 		t.Errorf("new entry not ordered by rank: deepwiki-rs=%d new=%d agent-reach=%d", idxDeep, idxNew, idxAgent)
 	}
-	if list[0].ID != "plan-arbitrage" {
-		t.Errorf("default ordering disturbed: first entry = %s, want plan-arbitrage", list[0].ID)
+	// The pinned mock spotlight (0shot-distilation, Rank 0) sorts to the very top;
+	// plan-arbitrage remains the first REAL (method) entry right after it. Adding a
+	// user entry still does not disturb this default ordering (open-closed).
+	if list[0].ID != "0shot-distilation" {
+		t.Errorf("default ordering disturbed: first entry = %s, want 0shot-distilation (pinned)", list[0].ID)
+	}
+	if list[1].ID != "plan-arbitrage" {
+		t.Errorf("default ordering disturbed: second entry = %s, want plan-arbitrage", list[1].ID)
 	}
 
 	// (2) Consumed by the score engine with NO logic change: build active methods

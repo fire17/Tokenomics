@@ -197,6 +197,24 @@ func TestDetectCompaction(t *testing.T) {
 	}
 }
 
+func TestDetectCompaction_AutocompactSkill(t *testing.T) {
+	// The user's installed `autocompact` skill means auto-compaction is in force
+	// (its nexus watcher compacts at a cap) — a definite enable with no native
+	// setting present at all.
+	srcs := stubSources()
+	srcs.Home = "/home/u"
+	want := filepath.Join("/home/u", ".claude", "skills", "autocompact", "SKILL.md")
+	srcs.FileExists = func(p string) bool { return p == want }
+	if got := DetectCompaction(srcs); got != TriEnabled {
+		t.Errorf("autocompact skill installed → TriEnabled, got %v", got)
+	}
+	// It overrides an explicit native disable — the skill compacts regardless.
+	srcs.Getenv = func(string) string { return "1" }
+	if got := DetectCompaction(srcs); got != TriEnabled {
+		t.Errorf("autocompact skill should override native disable, got %v", got)
+	}
+}
+
 // lastTokenCount takes the LAST token_count event (cumulative), not a sum.
 func TestLastTokenCount_LastNotSum(t *testing.T) {
 	dir := t.TempDir()

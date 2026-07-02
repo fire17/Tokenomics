@@ -197,8 +197,8 @@ func TestMenu_MethodItemsActiveAndNA(t *testing.T) {
 // shows placeholder/mock markdown. The detail text carries each item's vision
 // key points. NO install/enable is performed (mock text only).
 func TestDetail_ActionOptionsAndVisionKeyPoints(t *testing.T) {
-	// plan-arbitrage is index 0 (selected by default on menu entry).
-	m := press(NewModel(menuFixtureSnapshot(), true), "m")
+	// Focus plan-arbitrage explicitly (order-robust: a pinned rank-0 entry may lead).
+	m := menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage")
 	m = press(m, "enter") // menu → action-options (detail)
 	if m.view != viewDetail {
 		t.Fatalf("enter did not open the action-options view, got %v", m.view)
@@ -224,7 +224,13 @@ func TestDetail_ActionOptionsAndVisionKeyPoints(t *testing.T) {
 
 	// The source markdown (what Glamour renders) carries the full vision points,
 	// robust to word-wrapping.
-	planMD := plain(actionMarkdown(menuFixtureSnapshot().Catalog[0], "View details"))
+	var plan snapshot.CatalogEntry
+	for _, e := range menuFixtureSnapshot().Catalog {
+		if e.ID == "plan-arbitrage" {
+			plan = e
+		}
+	}
+	planMD := plain(actionMarkdown(plan, "View details"))
 	for _, kp := range []string{"multi-account router", "trained on", "non-sensitive"} {
 		mustContain(t, planMD, kp, "DETAIL-001 plan-arbitrage vision key point")
 	}
@@ -334,6 +340,7 @@ func TestNav_FullStackBothModes(t *testing.T) {
 func TestNav_Teatest_ForwardAndBack(t *testing.T) {
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(200, 60))
 	tm.Type("m")                                 // dashboard → menu
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})  // skip the pinned rank-0 entry → focus plan-arbitrage
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) // menu → detail (enter)
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) // detail → action (enter)
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {

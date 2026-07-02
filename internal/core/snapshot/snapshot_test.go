@@ -61,8 +61,13 @@ func sample() Snapshot {
 	}
 }
 
-// VAL-ARCH-002: build snapshot → marshal → unmarshal → equal.
+// VAL-SNAPSHOT-002 / VAL-ARCH-002: Parse is the inverse of JSON() and the
+// JSON→Parse→JSON round-trip is byte-stable — for any Snapshot s,
+// JSON(Parse(JSON(s))) == JSON(s) byte-for-byte, over a fixture set (the
+// invariant ETag caching and every downstream golden depend on, RES-9).
 func TestSnapshotRoundTrip(t *testing.T) {
+	// Structural round-trip on the primary fixture: Parse reproduces a
+	// structurally-equal Snapshot.
 	in := sample()
 	data, err := in.JSON()
 	if err != nil {
@@ -77,6 +82,25 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	}
 	if !out.GeneratedAt.Equal(in.GeneratedAt) {
 		t.Errorf("GeneratedAt drifted: %v vs %v", in.GeneratedAt, out.GeneratedAt)
+	}
+
+	// Byte-for-byte JSON(Parse(JSON(s))) == JSON(s) over the fixture set.
+	for i, s := range roundTripFixtures() {
+		j1, err := s.JSON()
+		if err != nil {
+			t.Fatalf("fixture %d JSON(): %v", i, err)
+		}
+		parsed, err := Parse(j1)
+		if err != nil {
+			t.Fatalf("fixture %d Parse(): %v", i, err)
+		}
+		j2, err := parsed.JSON()
+		if err != nil {
+			t.Fatalf("fixture %d re-JSON(): %v", i, err)
+		}
+		if !bytes.Equal(j1, j2) {
+			t.Errorf("fixture %d: JSON(Parse(JSON(s))) not byte-equal to JSON(s):\n j1=%s\n j2=%s", i, j1, j2)
+		}
 	}
 }
 

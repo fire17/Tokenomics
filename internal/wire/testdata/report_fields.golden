@@ -1,0 +1,48 @@
+# wire.ReportFields — the FROZEN telemetry allowlist (DESIGN §9 / RES-8, P18).
+# One allowlisted, scope-prefixed field per line, in ReportFields order. This is
+# the T2-frozen privacy oracle: adding, removing, or renaming a field fails
+# TestReportFieldsAllowlist until this golden + a version bump land. There is NO
+# catch-all entry, and no NEVER-tier field (secrets/paths/prompts/file-contents/
+# env-values/Organization) appears here.
+inventory.system.os
+inventory.system.arch
+inventory.system.tool_version
+inventory.system.go_version
+inventory.harnesses.name
+inventory.harnesses.present
+inventory.harnesses.version
+inventory.harnesses.auth_mode
+inventory.harnesses.plan
+inventory.detection.methods
+inventory.detection.plan_confidence
+inventory.agent_ver
+inventory.cli_ver
+inventory.hostname
+economics.rating.score
+economics.rating.grade
+economics.rating.tokenomics_multiplier
+economics.rating.components
+economics.savings
+economics.windows.day
+economics.windows.week
+economics.windows.month
+economics.windows.total
+economics.wasted_pct
+economics.report.eff_current
+economics.report.eff_desired
+economics.report.delta_ratio
+economics.report.per_rec_compliance
+usage.daily_series
+usage.daily_drivers.models
+usage.daily_drivers.efforts
+usage.records.harness
+usage.records.model
+usage.records.effort
+usage.records.service_tier
+usage.records.speed
+usage.records.timestamp
+usage.records.token_counts
+usage.records.total
+skills.list.name
+skills.list.sha256
+skills.content.blob

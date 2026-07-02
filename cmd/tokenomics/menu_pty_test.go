@@ -167,6 +167,7 @@ func menuNavSession(t *testing.T, bin, mode string) (raw, home, beforeFingerprin
 	send("m")                                        // → menu
 	waitFor("Recommendations — biggest savings")     // menu listed
 	waitFor("Plan arbitrage")                        // catalog item present
+	send("j")                                        // skip the pinned rank-0 entry → focus plan-arbitrage
 	send("\r")                                       // → recommendation detail (action-options)
 	waitFor("View details")                          // action-options view
 	send("\r")                                       // → action placeholder text

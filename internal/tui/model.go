@@ -82,6 +82,20 @@ type Model struct {
 	menuIdx   int
 	actionIdx int
 
+	// ---- RECS REORDER (drag a rec up/down across ALL categories) --------------
+	// reordering is true while the user drags the menuIdx-selected rec into a new
+	// GLOBAL position (entered with 'r' in the recs view). While it is set the menu
+	// renders a flat, header-less list and up/down MOVE the held rec instead of the
+	// cursor; 'r'/enter commit the new order (persisted via saveRecOrder), esc
+	// cancels and restores reorderBackup. recOrder is the persisted rec-ID order,
+	// re-applied to snap.Catalog on load and after every watch refresh. This is
+	// purely presentational — it never affects the effective-set tokenomics. See
+	// reorder_recs.go.
+	reordering    bool
+	reorderBackup []snapshot.CatalogEntry
+	recOrder      []string
+	saveRecOrder  func(order []string)
+
 	// ---- EFFECTIVE ACTIVE SET (recstate #11 R2/R3) — ADDITIVE ----------------
 	// effActivated / effDeactivated are the live overrides the menu SPACE key writes
 	// on top of detection. The EFFECTIVE ACTIVE SET that drives EVERY tokenomics
@@ -346,6 +360,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// scroll/selection/focus.
 		prev := m.snap.Savings.TotalUSD // #13 capture pre-refresh savings for milestone check
 		nm := m.onSnapshot(msg)
+		nm.snap.Catalog = applyRecOrder(nm.snap.Catalog, nm.recOrder) // keep the user's custom order across refreshes
 		// #13 fire a confetti burst when a savings milestone is crossed this refresh.
 		if ms := CrossedMilestone(prev, nm.snap.Savings.TotalUSD); ms > 0 {
 			nm.confetti = NewConfetti(ms)
@@ -732,6 +747,22 @@ func (m Model) updateDashboard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // recommendation's action-options (enter), or go back to the dashboard.
 func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	n := len(m.snap.Catalog)
+	if m.reordering {
+		// Reorder (drag) mode: up/down MOVE the held rec across the whole flat list;
+		// r/enter commit the new order, esc cancels. All other keys are swallowed so
+		// the drag can't be interrupted mid-move.
+		switch msg.String() {
+		case "up", "k":
+			return m.reorderMove(-1), nil
+		case "down", "j":
+			return m.reorderMove(1), nil
+		case "r", "enter":
+			return m.commitReorder(), tea.ClearScreen
+		case "esc":
+			return m.cancelReorder(), tea.ClearScreen
+		}
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc":
 		// R3: esc CLOSES the details section first when it is open, and only backs out to
@@ -795,6 +826,13 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.authoring = &a
 			m.view = viewAuthoring
 			return m, tea.ClearScreen
+		}
+		return m, nil
+	case "r":
+		// Enter REORDER (drag) mode on the selected rec: up/down then move it up or
+		// down across the whole flat list (all categories); r/enter set, esc cancel.
+		if n > 0 {
+			return m.enterReorder(), tea.ClearScreen
 		}
 		return m, nil
 	case "enter", "right", "l":

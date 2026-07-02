@@ -9,7 +9,9 @@ import (
 // description — and the rows no longer carry the "active"/"not present" WORD (the dot
 // conveys status).
 func TestMenu_DescPanel_WideShowsSplitAndNoStatusWord(t *testing.T) {
-	m := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 170, 44)
+	// Focus plan-arbitrage explicitly (order-robust: a pinned rank-0 entry may sit
+	// above it) — its rationale is "Heavy non-sensitive work…".
+	m := sizeModel(menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage"), 170, 44)
 	if !m.detailsShown() {
 		t.Fatal("details section should be shown at a wide width")
 	}
@@ -82,7 +84,7 @@ func TestMenu_DetailsToggle_Wide(t *testing.T) {
 // R3: on a NARROW terminal 'd' force-opens the details section as a FULL-WIDTH panel
 // stacked below the list (there is no room for a side-split); 'd'/esc close it.
 func TestMenu_DetailsToggle_NarrowForceOpen(t *testing.T) {
-	m := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 80, 44)
+	m := sizeModel(menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage"), 80, 44)
 	if m.detailsShown() {
 		t.Fatal("details should be hidden on a narrow terminal by default")
 	}
@@ -153,7 +155,7 @@ func TestMenu_DescPanel_FocusedRec(t *testing.T) {
 // R3: the menu view NEVER shows the bottom notes — the focused description appears
 // once (in the details section) when shown, and nowhere when hidden.
 func TestMenu_DescPanel_NoBottomNotesEver(t *testing.T) {
-	wide := sizeModel(press(NewModel(menuFixtureSnapshot(), true), "m"), 170, 44)
+	wide := sizeModel(menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage"), 170, 44)
 	if !wide.detailsShown() {
 		t.Fatal("details should be shown when wide")
 	}

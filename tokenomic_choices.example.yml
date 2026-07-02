@@ -1,0 +1,41 @@
+# tokenomic_choices.yml — desired AI-harness tool policy (SAMPLE)
+#
+# An admin declares which recommendations developers should have. The headless
+# service reads this file and reports, per tool, whether it is desired, actually
+# present on the machine, and therefore compliant:
+#
+#   tokenomics policy --policy tokenomic_choices.yml
+#
+# It emits a structured "central report" JSON payload on stdout, suitable for a
+# central collector. See docs/headless.md for the full schema.
+#
+# SCOPE (this phase): REPORTING ONLY. Nothing here is installed, enforced, or
+# uploaded. Tool install/enforcement and real central upload are DEFERRED to a
+# later phase; the report's `upload` field is a stub with status "deferred".
+#
+# NOTE: no secrets. This file and the report it produces must never contain
+# credentials, API keys, or tokens — only tool ids and human-readable labels.
+
+# Schema version (currently 1; may be omitted).
+version: 1
+
+# Free-text org label echoed into the report (NOT a secret).
+organization: "Acme Engineering"
+
+# The desired tools. Each entry:
+#   id       (required) — a recommendation id from the tokenomics catalog
+#                         (see `tokenomics report --json` → .catalog[].id).
+#   desired  (optional) — true (default: listing a tool means you want it) or
+#                         false to explicitly opt out (compliant regardless of
+#                         presence; nothing is forbidden this phase).
+#   note     (optional) — a human note carried through to the report.
+tools:
+  - id: cship            # statusline — desired (default)
+  - id: ponytail         # desired
+    desired: true
+  - id: plan-arbitrage   # method: use a subsidized Max plan
+  - id: codex-utilization
+  - id: auto-compaction
+    note: "recommended for long sessions"
+  - id: caveman
+    desired: false       # opted out — reported but not required

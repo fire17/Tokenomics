@@ -56,7 +56,10 @@ func signatureTable() map[string][]Signature {
 		// No-brainer skills ship as Claude skills.
 		"ponytail": {{Kind: SigSkillDir, Param: "ponytail"}},
 		"caveman":  {{Kind: SigSkillDir, Param: "caveman"}},
-		"semble":   {{Kind: SigSkillDir, Param: "semble"}},
+		// Semble ships primarily as a pip/uvx MCP server (uvx --from semble[mcp]
+		// semble) that also exposes a `semble` CLI on PATH, and optionally as a
+		// Claude skill — detect any of the three (present if ANY matches).
+		"semble":   {{Kind: SigMCP, Param: "semble"}, {Kind: SigBinary, Param: "semble"}, {Kind: SigSkillDir, Param: "semble"}},
 		"headroom": {{Kind: SigSkillDir, Param: "headroom"}},
 		// MCP servers.
 		"codebase-memory-mcp": {{Kind: SigMCP, Param: "codebase-memory-mcp"}},
@@ -296,7 +299,7 @@ func autoCompaction(in MethodInputs) MethodResult {
 	case TriEnabled:
 		r.Present = true
 		r.Confidence = "high"
-		r.Note = "auto-compaction setting enabled"
+		r.Note = "auto-compaction enabled"
 	case TriDisabled:
 		r.Confidence = "high"
 		r.Note = "auto-compaction setting disabled"

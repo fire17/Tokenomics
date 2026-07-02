@@ -14,13 +14,22 @@
 package config
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"time"
 )
+
+// maxConfigBytes bounds how many bytes Parse will read from an economics-config
+// document (RES-14, P16). The economics table is small (prices, modifiers, a
+// model list); anything larger is a mistake or a hostile oversized document,
+// refused with an explicit error rather than read unbounded into memory. The
+// 1-byte-over trick (see ParseReader) distinguishes "at the cap" from "over it".
+const maxConfigBytes = 4 << 20 // 4 MiB
 
 //go:embed economics.json
 var defaultEconomicsJSON []byte
@@ -153,10 +162,30 @@ type CostOptions struct {
 	FastMode        bool
 }
 
-// Parse decodes a Config from its JSON form.
+// Parse decodes a Config from its JSON form. It is byte-bounded (see
+// ParseReader): a hostile oversized document is refused with an explicit error
+// rather than read unbounded. A malformed-but-bounded document returns a parse
+// error (callers that want graceful degradation use LoadOrDefault, which falls
+// back to the embedded default — never a fabricated multiplier/price).
 func Parse(data []byte) (Config, error) {
+	return ParseReader(bytes.NewReader(data))
+}
+
+// ParseReader is Parse over a stream. It wraps r in an io.LimitReader capped at
+// maxConfigBytes so an arbitrarily long input can never be read unbounded
+// (RES-14, P16): input beyond the cap is refused with an explicit "too large"
+// error rather than silently truncated. Peak allocation is bounded by the byte
+// cap regardless of the underlying stream's true length.
+func ParseReader(r io.Reader) (Config, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxConfigBytes+1))
+	if err != nil {
+		return Config{}, fmt.Errorf("config: read: %w", err)
+	}
+	if int64(len(raw)) > maxConfigBytes {
+		return Config{}, fmt.Errorf("config: document too large (exceeds %d bytes)", maxConfigBytes)
+	}
 	var c Config
-	if err := json.Unmarshal(data, &c); err != nil {
+	if err := json.Unmarshal(raw, &c); err != nil {
 		return Config{}, fmt.Errorf("config: parse: %w", err)
 	}
 	return c, nil
@@ -198,13 +227,20 @@ func UserConfigPath() string {
 	return base + string(os.PathSeparator) + "tokenomics" + string(os.PathSeparator) + "economics.json"
 }
 
-// Load reads and parses an economics table from a file on disk.
+// Load reads and parses an economics table from a file on disk. It streams the
+// file through the byte-capped ParseReader, so an oversized config file is never
+// slurped whole into memory (RES-14).
 func Load(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return Config{}, fmt.Errorf("config: load %s: %w", path, err)
 	}
-	return Parse(data)
+	defer f.Close()
+	c, err := ParseReader(f)
+	if err != nil {
+		return Config{}, err
+	}
+	return c, nil
 }
 
 // LoadOrDefault returns the table from path if the file exists, otherwise the

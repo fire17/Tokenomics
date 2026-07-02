@@ -1,0 +1,82 @@
+{
+  "schema_version": "1",
+  "config_id": "cfg_main",
+  "rev": "rev_0009",
+  "version": 9,
+  "policy": {
+    "version": 1,
+    "organization": "Acme",
+    "tools": [
+      {
+        "id": "codex-utilization",
+        "desired": true
+      },
+      {
+        "id": "auto-compaction",
+        "desired": null,
+        "note": "recommended"
+      }
+    ]
+  },
+  "sensitivity": {
+    "default_sensitive": true,
+    "non_sensitive_repos": [
+      "github.com/acme/*"
+    ],
+    "required_auth_for_sensitive": [
+      "api",
+      "enterprise"
+    ]
+  },
+  "release": {
+    "version": "0.2.0",
+    "sha256": "abc123",
+    "sig": "cmVsZWFzZS1zaWc=",
+    "ring": "stable"
+  },
+  "waves": [
+    {
+      "pct": 10,
+      "bake_hours": 24,
+      "halt_on_fail_pct": 2,
+      "ring": "canary"
+    },
+    {
+      "pct": 100,
+      "bake_hours": 0,
+      "halt_on_fail_pct": 5,
+      "ring": "stable"
+    }
+  ],
+  "window": {
+    "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "start": "22:00",
+    "end": "06:00",
+    "tz": "device-local"
+  },
+  "freeze": {
+    "id": "frz_1",
+    "ttl_expires_at": "2026-01-02T03:04:05Z",
+    "sig": "ZnJlZXplLXNpZw=="
+  },
+  "trust": {
+    "keys": [
+      {
+        "id": "sub_1",
+        "pub": "cHVia2V5LWJ5dGVz",
+        "not_after": "2026-01-02T03:04:05Z",
+        "role": "subkey"
+      }
+    ],
+    "root_key_id": "root_1",
+    "sig": "dHJ1c3Qtc2ln"
+  },
+  "signed_by": "sub_1",
+  "sig": "ZGVzaXJlZC1zaWc="
+}

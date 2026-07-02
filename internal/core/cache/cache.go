@@ -38,6 +38,28 @@ import (
 // files from an older binary are ignored wholesale rather than mis-decoded.
 const schemaVersion = 2
 
+// Bounded-cache caps (RES-14, P16). Without these a machine with hundreds of
+// thousands of session files, or a few pathologically large ones, could grow the
+// on-disk cache file without limit. Put enforces BOTH caps within a run by
+// evicting the least-recently-touched entries; Save re-enforces them before it
+// serializes, so the persisted file is never larger than maxBytes.
+const (
+	// defaultMaxEntries bounds the number of cached source files retained in a run.
+	defaultMaxEntries = 50_000
+	// defaultMaxBytes bounds the serialized cache file's size (64 MiB).
+	defaultMaxBytes int64 = 64 << 20
+
+	// perEntryOverhead is an UPPER bound on the JSON structure bytes one entry
+	// adds to the serialized file beyond its key+value bytes:
+	// `"<key>":{"s":<int64>,"m":<int64>,"v":<value>}` plus a separator comma —
+	// field names/braces/quotes (~19) + two int64s (<=20 digits each) + comma.
+	// Over-counting keeps the accounted total an upper bound on the real file
+	// size, so "accounted <= maxBytes" guarantees "file <= maxBytes".
+	perEntryOverhead = 64
+	// docOverhead upper-bounds the fixed envelope `{"version":N,"entries":{}}`.
+	docOverhead = 64
+)
+
 // Entry is one cached source file: its stat identity (size + mtime) plus the
 // opaque parsed value the caller stored for it.
 type Entry struct {
@@ -48,16 +70,31 @@ type Entry struct {
 	// touched is in-memory only: set on any Lookup/Put this run so Save can prune
 	// entries whose source file was not visited (e.g. it was deleted).
 	touched bool `json:"-"`
+	// seq is an in-memory recency stamp bumped on every Lookup/Put; the entry with
+	// the smallest seq is the least-recently-touched and is evicted first when a
+	// cap is exceeded. Zero means "not touched this run".
+	seq uint64 `json:"-"`
+	// bytes is the entry's accounted (upper-bound) contribution to the serialized
+	// file, cached so eviction can adjust curBytes without recomputing.
+	bytes int64 `json:"-"`
 }
 
 // Store is an in-memory view of one on-disk cache file, safe for concurrent
 // Lookup/Put from a parse worker pool. It is loaded with Open and flushed with
-// Save; between those calls it is a plain synchronized map.
+// Save; between those calls it is a plain synchronized map bounded by two caps.
 type Store struct {
 	path    string
 	mu      sync.Mutex
 	entries map[string]*Entry
 	dirty   bool // a Put happened → the file must be rewritten on Save
+
+	// Caps and running accounting (all guarded by mu). maxEntries/maxBytes are
+	// fields (not consts) so tests can shrink them to exercise eviction without
+	// inserting tens of thousands of entries; Open seeds the production defaults.
+	maxEntries int
+	maxBytes   int64
+	curBytes   int64  // accounted (upper-bound) serialized size of live entries
+	seqCounter uint64 // monotonic recency source
 }
 
 // diskFile is the serialized form: a version tag plus the entry map.
@@ -82,7 +119,12 @@ func DefaultDir() (string, error) {
 // the caller simply re-parses everything — a cache problem degrades to "slow",
 // never to "wrong" or "crash".
 func Open(path string) *Store {
-	s := &Store{path: path, entries: map[string]*Entry{}}
+	s := &Store{
+		path:       path,
+		entries:    map[string]*Entry{},
+		maxEntries: defaultMaxEntries,
+		maxBytes:   defaultMaxBytes,
+	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return s // missing/unreadable → empty store, full re-parse
@@ -92,7 +134,18 @@ func Open(path string) *Store {
 		return s // corrupt or written by an incompatible version → ignore it
 	}
 	s.entries = df.Entries
+	// Seed the byte accounting from the loaded entries so the very first Put
+	// evicts correctly against a warm store.
+	for k, e := range s.entries {
+		e.bytes = entryBytes(k, e.Value)
+		s.curBytes += e.bytes
+	}
 	return s
+}
+
+// entryBytes returns the accounted (upper-bound) serialized size of one entry.
+func entryBytes(key string, value json.RawMessage) int64 {
+	return int64(len(key)) + int64(len(value)) + perEntryOverhead
 }
 
 // Lookup returns the cached value for path when the entry exists and its stat
@@ -112,6 +165,8 @@ func (s *Store) Lookup(path string, size, modTime int64) (json.RawMessage, bool)
 		return nil, false
 	}
 	e.touched = true
+	s.seqCounter++
+	e.seq = s.seqCounter // touching an entry makes it most-recently-used
 	if e.Size != size || e.ModTime != modTime {
 		return nil, false // file changed → force a re-parse of just this file
 	}
@@ -127,8 +182,41 @@ func (s *Store) Put(path string, size, modTime int64, value json.RawMessage) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entries[path] = &Entry{Size: size, ModTime: modTime, Value: value, touched: true}
+	// Replace-in-place accounting: drop the old entry's byte contribution first.
+	if old, ok := s.entries[path]; ok {
+		s.curBytes -= old.bytes
+	}
+	s.seqCounter++
+	e := &Entry{Size: size, ModTime: modTime, Value: value, touched: true, seq: s.seqCounter}
+	e.bytes = entryBytes(path, value)
+	s.entries[path] = e
+	s.curBytes += e.bytes
 	s.dirty = true
+	s.evictToCaps()
+}
+
+// evictToCaps evicts the least-recently-touched entries until BOTH the entry
+// count and the accounted byte total fit within the caps. Callers hold s.mu.
+// A single entry that alone exceeds the byte budget is dropped too (better to
+// re-parse that file next run than to breach the hard cap) — so the invariant
+// holds unconditionally, even for the just-inserted entry. Eviction bumps the
+// dirty flag so Save persists the smaller set.
+func (s *Store) evictToCaps() {
+	for len(s.entries) > 0 &&
+		(len(s.entries) > s.maxEntries || docOverhead+s.curBytes > s.maxBytes) {
+		var (
+			victimKey string
+			victim    *Entry
+		)
+		for k, e := range s.entries {
+			if victim == nil || e.seq < victim.seq {
+				victimKey, victim = k, e
+			}
+		}
+		delete(s.entries, victimKey)
+		s.curBytes -= victim.bytes
+		s.dirty = true
+	}
 }
 
 // Save prunes entries not visited this run (their source files are gone or out
@@ -144,8 +232,16 @@ func (s *Store) Save() error {
 	for k, e := range s.entries {
 		if !e.touched {
 			delete(s.entries, k)
+			s.curBytes -= e.bytes
 			pruned = true
 		}
+	}
+	// Re-enforce the caps before serializing so the persisted file can never be
+	// larger than maxBytes even if a warm store was loaded already over-cap.
+	before := len(s.entries)
+	s.evictToCaps()
+	if len(s.entries) != before {
+		pruned = true
 	}
 	if !s.dirty && !pruned {
 		s.mu.Unlock()

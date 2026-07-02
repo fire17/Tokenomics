@@ -65,16 +65,22 @@ func categoryTitle(cat string) string {
 func (m Model) menuView() string {
 	var b strings.Builder
 	b.WriteString(panelTitleStyle.Render("Recommendations — biggest savings first") + "\n")
-	b.WriteString(dimStyle.Render("● active · ● available (space toggles) · ○ not installed · enter to open") + "\n")
+	if m.reordering {
+		b.WriteString(accentStyle.Render("⇕ REORDER") + " " + dimStyle.Render("↑/↓ move across all categories · r/enter set · esc cancel") + "\n")
+	} else {
+		b.WriteString(dimStyle.Render("● active · ● available (space toggles) · ○ not installed · enter to open · r reorder") + "\n")
+	}
 
 	if len(m.snap.Catalog) == 0 {
 		b.WriteString("\n  " + dimStyle.Render("(catalog empty)"))
 		return b.String()
 	}
 
+	// In reorder mode the list is flat (category headers suppressed) so a rec can be
+	// dragged anywhere relative to ALL others; the grouped headers return on commit.
 	lastCat := ""
 	for i, e := range m.snap.Catalog {
-		if e.Category != lastCat {
+		if !m.reordering && e.Category != lastCat {
 			b.WriteString("\n" + labelStyle.Render(categoryTitle(e.Category)) + "\n")
 			lastCat = e.Category
 		}
@@ -90,7 +96,11 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 
 	cursor := "  "
 	if i == m.menuIdx {
-		cursor = accentStyle.Render("▶ ")
+		if m.reordering {
+			cursor = accentStyle.Render("⇕ ") // held row being dragged
+		} else {
+			cursor = accentStyle.Render("▶ ")
+		}
 	}
 
 	titleStyle := valueStyle

@@ -62,6 +62,29 @@ func commonActions() []string {
 // double/triple-counting the one underlying "route work to cheaper compute" lever.
 func defaultRecommendations() []registry.Recommendation {
 	return []registry.Recommendation{
+		// -------------------------------------------------------------------
+		// PINNED SPOTLIGHT (mock / placeholder) — 0SHOT-DISTILATION.
+		// Deliberately TOP-PINNED: Rank 0 sorts it above plan-arbitrage (Rank 1),
+		// and its "0"-prefixed ID sorts first alphabetically as a tiebreak, so it
+		// renders FIRST in the menu. Every value here — multiplier, formula,
+		// confidence — is a MOCK placeholder; the user supplies the real details
+		// later. Detection is intentionally NOT wired (no method rule / signature
+		// for this ID), so it renders "not present" (○) rather than a false green.
+		// The modest ×2.0 keeps it below the real inactive levers so it never
+		// hijacks the derived NEXT-BEST-ACTION.
+		// -------------------------------------------------------------------
+		{
+			ID: "0shot-distilation", Title: "0SHOT-DISTILATION",
+			Category: "method", Rank: 0,
+			EffectiveMultiplier: 2.0,
+			Formula:             "mock — placeholder; real derivation TBD (0-shot distillation of Early HF Waves OPT + other patterns from creations)",
+			Rationale:           "(mock — details TBD) Placeholder for a zero-shot distillation lever that distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into a single recommendation. The multiplier, confidence, and detection here are all mock values pending the user's real details.",
+			TokenMultiplier:     1.5, CostMultiplier: 0.9, Confidence: "low",
+			Blurb:         "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — pinned placeholder.",
+			Description:   "(mock — details TBD) Pinned placeholder for a zero-shot distillation lever. Distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into one recommendation. Multipliers and detection are mock; the user supplies the real details later.",
+			Placeholder:   "**(mock — placeholder, pinned to the very top — details TBD.)**\n\n**0SHOT-DISTILATION** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green.",
+			ActionOptions: commonActions(),
+		},
 		{
 			ID: "plan-arbitrage", Title: "Plan arbitrage (subsidized Max plan)",
 			Category: "method", Rank: 1,

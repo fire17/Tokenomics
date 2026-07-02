@@ -18,6 +18,8 @@ func TestDefaultCatalog_EffectiveMultipliers(t *testing.T) {
 
 	// The exact calibrated effective multiplier every recommendation must carry.
 	want := map[string]float64{
+		// pinned spotlight (mock / placeholder — details TBD)
+		"0shot-distilation": 2.0,
 		// originally-confirmed
 		"plan-arbitrage":    40,
 		"codex-utilization": 3.36,

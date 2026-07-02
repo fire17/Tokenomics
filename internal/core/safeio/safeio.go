@@ -132,3 +132,41 @@ func WriteConfigFileAtomic(name string, data []byte, perm os.FileMode) (string, 
 	}
 	return full, nil
 }
+
+// AppendConfigFile appends line to name inside the config dir (creating the dir
+// and any sub-dirs as needed), through the SAME ConfigPath escape guard as
+// WriteConfigFileAtomic: an absolute name or one that escapes via ".." is
+// refused, so an append can never write into a harness data directory
+// (AGENTS.md hard rule #1, VAL-SAFEIO-001 / VAL-SAFETY-001). It returns the
+// absolute path written.
+//
+// DEFERRED SEAM (RES-21): this guarded O_APPEND primitive is provided so the
+// messaging segmentStore candidate can adopt append-log persistence later. The
+// default ndjsonStore does not require it, and the segmentStore is deliberately
+// NOT built this phase — the point of landing the primitive now is that its
+// escape guard is pinned by TestSafeioAppendGuard, so a future consumer inherits
+// the exact ConfigPath confinement rather than re-deriving it.
+func AppendConfigFile(name string, line []byte, perm os.FileMode) (string, error) {
+	full, err := ConfigPath(name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := EnsureConfigDir(); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return "", fmt.Errorf("safeio: create dir for %s: %w", name, err)
+	}
+	f, err := os.OpenFile(full, os.O_APPEND|os.O_CREATE|os.O_WRONLY, perm)
+	if err != nil {
+		return "", fmt.Errorf("safeio: open append %s: %w", full, err)
+	}
+	if _, err := f.Write(line); err != nil {
+		_ = f.Close()
+		return "", fmt.Errorf("safeio: append %s: %w", full, err)
+	}
+	if err := f.Close(); err != nil {
+		return "", fmt.Errorf("safeio: close append %s: %w", full, err)
+	}
+	return full, nil
+}

@@ -16,7 +16,7 @@ import (
 // live in the single-line status bar; it now lives here.)
 func TestNotes_FollowsMenuFocus(t *testing.T) {
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 220, 50)
-	m = press(m, "m") // dashboard → menu, selection on plan-arbitrage (row 0)
+	m = menuAt(m, "plan-arbitrage") // dashboard → menu, focus plan-arbitrage (order-robust)
 
 	notes := plain(m.notesView())
 	for _, want := range []string{"Plan arbitrage", "×40.0", "conf high",
@@ -48,9 +48,11 @@ func TestNotes_FollowsMenuFocus(t *testing.T) {
 // row; on the dashboard (no per-item focus) there are no notes, and the status bar
 // still renders its 3-mode line (mode-1's next-best-action by default).
 func TestNotes_CompareAndDashboard(t *testing.T) {
-	// Compare view: selected row 0 → its notes.
+	// Compare view: focus plan-arbitrage → its notes (order-robust: a pinned
+	// rank-0 entry may lead the catalog).
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 220, 50)
 	m = press(m, "c")
+	m = press(m, "down") // skip the pinned rank-0 entry → plan-arbitrage
 	notes := plain(m.notesView())
 	mustContain(t, notes, "Plan arbitrage", "compare notes track selected row")
 	mustContain(t, notes, "×40.0", "compare notes show effective multiplier")
@@ -69,7 +71,7 @@ func TestNotes_CompareAndDashboard(t *testing.T) {
 // truncating, and the status bar itself stays a single full-width row.
 func TestNotes_WrapAndStatusBarSingleLine(t *testing.T) {
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 40, 20)
-	m = press(m, "m")
+	m = menuAt(m, "plan-arbitrage") // focus the rec whose rationale is "Heavy non-sensitive work…"
 
 	notes := plain(m.notesView())
 	if !strings.Contains(notes, "\n") {
@@ -96,6 +98,7 @@ func TestNotes_WrapAndStatusBarSingleLine(t *testing.T) {
 func TestStatusBar_Teatest_UpdatesOnFocusChange(t *testing.T) {
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(170, 50))
 	tm.Type("m")
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown}) // skip the pinned rank-0 entry → focus plan-arbitrage
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		return strings.Contains(ansi.Strip(string(b)), "Heavy non-sensitive work")
 	}, teatest.WithDuration(10*time.Second))

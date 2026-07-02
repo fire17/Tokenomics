@@ -1,0 +1,6 @@
+{
+  "pct": 10,
+  "bake_hours": 24,
+  "halt_on_fail_pct": 2,
+  "ring": "canary"
+}

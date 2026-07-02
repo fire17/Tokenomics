@@ -88,13 +88,23 @@ func (s Store) index(id string) int {
 	return -1
 }
 
+// DEFERRED SEAM — imported-rec provenance preservation (RES-19b, VAL-CORE-006).
+// Add and Upsert below intentionally hard-set rec.Source = "authored", DISCARDING
+// any imported Source a caller supplies. Preserving an imported provenance is an
+// explicitly deferred, non-v1-blocking core seam: the deferred fix is a dedicated
+// AddImported(rec, source) entrypoint (or making Add/Upsert preserve a non-empty
+// rec.Source). Until it lands, social's imports.json side-table is the provenance
+// source of truth, so v1 ships unblocked. This comment NAMES the seam so the
+// deferral is auditable (grep AddImported) and is NOT silently half-built —
+// TestUserCatalogSourceToday pins the current "always authored" behavior.
+
 // Add inserts rec as a NEW authored recommendation. It normalizes authored
 // defaults, validates (the cheap gate before any write), then errors if the ID
 // collides with a seeded/shipped rec (Reserved) or with a rec already in the
 // store — so Add can never silently shadow a shipped rec or overwrite your own
 // (use Upsert to edit your own).
 func (s *Store) Add(rec registry.Recommendation) error {
-	rec.Source = "authored"
+	rec.Source = "authored" // DEFERRED SEAM (VAL-CORE-006): imported Source discarded; see AddImported note above
 	rec.NormalizeAuthored()
 	if err := rec.Validate(); err != nil {
 		return err
@@ -113,7 +123,7 @@ func (s *Store) Add(rec registry.Recommendation) error {
 // normalizes + validates first. Unlike Add it allows editing your own authored
 // rec, but it still refuses to shadow a seeded/shipped rec.
 func (s *Store) Upsert(rec registry.Recommendation) error {
-	rec.Source = "authored"
+	rec.Source = "authored" // DEFERRED SEAM (VAL-CORE-006): imported Source discarded; see AddImported note above Add
 	rec.NormalizeAuthored()
 	if err := rec.Validate(); err != nil {
 		return err

@@ -1,0 +1,575 @@
+{
+  "schema_version": "1",
+  "generated_at": "2026-07-01T12:00:00Z",
+  "system": {
+    "os": "testos",
+    "arch": "testarch",
+    "hostname": "golden-host",
+    "tool_version": "golden",
+    "go_version": "goX"
+  },
+  "harnesses": [
+    {
+      "name": "claude",
+      "present": false,
+      "models": [
+        {
+          "model": "claude-opus-4-8",
+          "tokens": {
+            "input_tokens": 1000000,
+            "output_tokens": 1000000,
+            "cache_read_tokens": 500000,
+            "cache_creation_tokens": 200000,
+            "total_tokens": 2700000
+          },
+          "cost_usd": 31.5
+        }
+      ],
+      "totals": {
+        "input_tokens": 1000000,
+        "output_tokens": 1000000,
+        "cache_read_tokens": 500000,
+        "cache_creation_tokens": 200000,
+        "total_tokens": 2700000
+      },
+      "cost_usd": 31.5
+    },
+    {
+      "name": "codex",
+      "present": false,
+      "models": null,
+      "totals": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_creation_tokens": 0,
+        "total_tokens": 0
+      },
+      "cost_usd": 0
+    }
+  ],
+  "windows": {
+    "day": {
+      "tokens": {
+        "input_tokens": 1000000,
+        "output_tokens": 1000000,
+        "cache_read_tokens": 500000,
+        "cache_creation_tokens": 200000,
+        "total_tokens": 2700000
+      },
+      "cost_usd": 31.5
+    },
+    "week": {
+      "tokens": {
+        "input_tokens": 1000000,
+        "output_tokens": 1000000,
+        "cache_read_tokens": 500000,
+        "cache_creation_tokens": 200000,
+        "total_tokens": 2700000
+      },
+      "cost_usd": 31.5
+    },
+    "month": {
+      "tokens": {
+        "input_tokens": 1000000,
+        "output_tokens": 1000000,
+        "cache_read_tokens": 500000,
+        "cache_creation_tokens": 200000,
+        "total_tokens": 2700000
+      },
+      "cost_usd": 31.5
+    },
+    "total": {
+      "tokens": {
+        "input_tokens": 1000000,
+        "output_tokens": 1000000,
+        "cache_read_tokens": 500000,
+        "cache_creation_tokens": 200000,
+        "total_tokens": 2700000
+      },
+      "cost_usd": 31.5
+    }
+  },
+  "savings": {
+    "cache_usd": 2.25,
+    "plan_subsidy_multiplier": 0,
+    "subsidized_usd": 0,
+    "subsidized_tokens": 0,
+    "model_swap_usd": 25.2,
+    "compaction_usd": 0.875,
+    "compaction_pct": 70,
+    "tokens_saved": 500000,
+    "tokens_saved_pct": 18.51851851851852,
+    "total_usd": 3.125,
+    "estimates": [
+      "compaction_usd",
+      "model_swap_usd"
+    ],
+    "caveats": [
+      "cache_usd is measured from real cache-read tokens (cache_read × 0.9 × input price)",
+      "plan_subsidy_multiplier is computed live = list-price value of 30-day usage ÷ monthly plan cost, not a hardcoded figure",
+      "subsidized_usd/subsidized_tokens are the plan-covered usage effectively FREE = max(0, list-price value of 30-day usage − prorated plan fee), computed live",
+      "compaction_usd is a CONFIGURABLE ESTIMATE (compaction_savings_fraction of context-write cost)",
+      "model_swap_usd is a hypothetical opportunity if the priciest model's work moved to the cheapest model",
+      "codex 'cheaper/more efficient' claims are configurable estimates with low confidence"
+    ]
+  },
+  "rating": {
+    "score": 44,
+    "grade": "F",
+    "tokenomics_multiplier": 1,
+    "components": [
+      {
+        "name": "cache_hit",
+        "weight": 30,
+        "score": 33.333333333333336
+      },
+      {
+        "name": "model_right_size",
+        "weight": 20,
+        "score": 100
+      },
+      {
+        "name": "context_hygiene",
+        "weight": 20,
+        "score": 71.42857142857143
+      },
+      {
+        "name": "batch",
+        "weight": 15,
+        "score": 0
+      },
+      {
+        "name": "plan_utilization",
+        "weight": 15,
+        "score": 0
+      }
+    ]
+  },
+  "detection": {
+    "auth_mode": "unknown",
+    "plan_confidence": "unknown",
+    "methods": [
+      {
+        "id": "plan-arbitrage",
+        "label": "Plan arbitrage (subsidized Max plan)",
+        "present": false,
+        "confidence": "unknown",
+        "note": "Claude plan undetected"
+      },
+      {
+        "id": "codex-utilization",
+        "label": "Codex utilization for cheaper/efficient work",
+        "present": false,
+        "confidence": "unknown",
+        "note": "no Codex usage data"
+      },
+      {
+        "id": "auto-compaction",
+        "label": "Auto-compaction / context hygiene",
+        "present": false,
+        "confidence": "na",
+        "note": "auto-compaction setting not detectable (NA)"
+      }
+    ]
+  },
+  "daily_drivers": {
+    "models": [
+      {
+        "key": "claude-opus-4-8",
+        "total_tokens": 2700000,
+        "rank": 1
+      }
+    ],
+    "efforts": null
+  },
+  "daily_series": [
+    {
+      "date": "2026-06-18",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-19",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-20",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-21",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-22",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-23",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-24",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-25",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-26",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-27",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-28",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-29",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-06-30",
+      "tokens": 0,
+      "cost_usd": 0
+    },
+    {
+      "date": "2026-07-01",
+      "tokens": 2700000,
+      "cost_usd": 31.5
+    }
+  ],
+  "catalog": [
+    {
+      "id": "0shot-distilation",
+      "title": "0SHOT-DISTILATION",
+      "category": "method",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 2,
+      "formula": "mock — placeholder; real derivation TBD (0-shot distillation of Early HF Waves OPT + other patterns from creations)",
+      "rationale": "(mock — details TBD) Placeholder for a zero-shot distillation lever that distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into a single recommendation. The multiplier, confidence, and detection here are all mock values pending the user's real details.",
+      "token_multiplier": 1.5,
+      "cost_multiplier": 0.9,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — pinned placeholder.",
+      "placeholder": "**(mock — placeholder, pinned to the very top — details TBD.)**\n\n**0SHOT-DISTILATION** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green."
+    },
+    {
+      "id": "plan-arbitrage",
+      "title": "Plan arbitrage (subsidized Max plan)",
+      "category": "method",
+      "present": false,
+      "confidence": "high",
+      "effective_multiplier": 40,
+      "formula": "≈ Max-plan API list-price value ÷ prorated subscription, computed live from real usage; ×40 is the Max-$200 upper-bound anchor (~40× / $8000 API value)",
+      "rationale": "Heavy non-sensitive work on a heavily-subsidized Max plan yields far more list-price value than the flat subscription. The mechanism is straight arbitrage: run heavy, non-sensitive workloads under a heavily-subsidized Max ($200) plan whose API list-price value can far exceed the flat monthly fee. It pays off most for genuinely heavy users and needs a multi-account router so work spreads across accounts and no single one is throttled. The ×40 figure is the Max-$200 upper-bound anchor (~40× / ~$8000 of API list value); it is computed LIVE from your real usage (actual tokens × API list ÷ prorated plan cost) and is defensible only as an upper bound — never a hardcoded 40× / $8000 claim. Caveat: personal accounts may be trained on, so gate this to non-sensitive work and keep sensitive/enterprise work on API or an enterprise plan (confidence: high).",
+      "token_multiplier": 1,
+      "cost_multiplier": 0.1,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Run heavy non-sensitive work under a subsidized Max plan; live list-price value ≫ the flat subscription.",
+      "placeholder": "Run heavy, **non-sensitive** workloads under a heavily-subsidized Max ($200) plan whose API list-price value can far exceed the flat subscription. The exact multiplier is **computed live** from your real usage (actual tokens × API list ÷ prorated plan cost) — it is defensible only as an upper bound and is **never a hardcoded 40× / $8000** claim.\n\n**Needs a multi-account router** to spread work across accounts so no single account is throttled.\n\n**Caveat:** personal accounts may be **trained on**, so gate this to **non-sensitive work**, monitor account usage, and keep sensitive/enterprise work on API or an enterprise plan."
+    },
+    {
+      "id": "codex-utilization",
+      "title": "Codex utilization for cheaper/efficient work",
+      "category": "method",
+      "present": false,
+      "confidence": "medium",
+      "effective_multiplier": 3.36,
+      "formula": "1 / (BasePriceRatio 0.87 × TokenizerCompression 0.77 × AgenticEfficiency 0.44) = 3.36 — Claude Opus 4.8 ≈ 3.36× the cost of GPT-5.5 for equivalent agentic work",
+      "rationale": "Deferring suitable work to Codex (GPT-5.5) is ~3.36× cheaper for comparable quality (base price × tokenizer compression × agentic efficiency). Codex acts as an efficient workhorse for token-heavy work, and because Claude can spawn a Codex subagent, even a Claude-first stack can push suitable work onto it. It helps most on large, routine, or token-heavy sub-tasks where the extra quality of the priciest model is not needed. The ×3.36 combines three factors — base price ratio, GPT tokenizer compression, and agentic efficiency — so Claude Opus 4.8 costs roughly 3.36× a GPT-5.5 run of equivalent agentic work. Caveat: the cheaper / more-token-efficient / similar-performance framing is a low-confidence, caveated estimate (clearly cheaper vs Sonnet, less so vs Opus), shown as a configurable estimate rather than asserted as fact (confidence: medium).",
+      "token_multiplier": 1.3,
+      "cost_multiplier": 0.5,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Defer suitable work to Codex — Claude can spawn a Codex subagent as an efficient workhorse.",
+      "placeholder": "Defer suitable work to Codex as an efficient workhorse. **Claude can spawn a Codex subagent**, so even a Claude-first stack can push token-heavy work onto Codex.\n\nCodex is roughly **2× cheaper** and, as a **configurable estimate**, about **2× more token-efficient** for comparable quality — it can reach similar results for fewer tokens, or double the task horizon at the same token count.\n\n**Caveat:** the \"cheaper / more token-efficient / similar performance\" framing is a **low-confidence, caveated estimate** (clearly cheaper vs Sonnet, less so vs Opus). It is configurable and shown with a caveat, not asserted as fact."
+    },
+    {
+      "id": "auto-compaction",
+      "title": "Auto-compaction / context hygiene",
+      "category": "method",
+      "present": false,
+      "confidence": "medium",
+      "effective_multiplier": 3.67,
+      "formula": "1 / (sum(1..5)/sum(1..10)) = 55/15 = 3.67 — context cost stacks each turn; compacting at ~50% removes most of the accumulated per-turn cost on long tasks",
+      "rationale": "Because context re-processing cost accumulates every turn, compacting earlier removes far more than half the total tokens on long-horizon tasks. Enabling auto-compaction at ~50% context keeps long-running work lean so each turn re-sends far fewer tokens. It matters most on long, multi-turn tasks where a growing transcript is re-read (and re-billed) every single turn; on short tasks the effect is negligible. The ×3.67 reflects that per-turn context cost stacks like sum(1..5)/sum(1..10) = 15/55, so compacting at the halfway point removes the bulk of the accumulated re-processing cost — a large saving computed from real usage, not asserted as a fixed >70% claim. It is scored green only when the compaction setting is detectably enabled, otherwise NA — never falsely green (confidence: medium).",
+      "token_multiplier": 1.7,
+      "cost_multiplier": 0.6,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Auto-compaction at ~50% context keeps long tasks lean; large savings on long-running work.",
+      "placeholder": "Enable **auto-compaction at ~50% context** so long-running tasks re-send far fewer tokens each turn. For long tasks this plausibly saves a large share of cost (computed from real usage, **not asserted** as a fixed \">70%\" claim).\n\nGreen only when the compaction setting is **detectably enabled**; otherwise it shows **NA** (never falsely green)."
+    },
+    {
+      "id": "cship",
+      "title": "cship statusline",
+      "category": "skill",
+      "present": false,
+      "confidence": "high",
+      "effective_multiplier": 1.1,
+      "formula": "qualitative — live cost/context awareness nudges behavior ~10%",
+      "rationale": "Surfacing live cost/usage/context in the statusline makes waste visible, modestly improving behavior. cship is a Rust Claude Code statusline that computes the active model, usage-limits, running cost, and a context-fill bar directly in your prompt, so you notice token waste as it happens rather than after the bill. It helps continuously and passively across every session: it changes no tokens directly, it just nudges you toward leaner habits. The ×1.10 is a qualitative estimate — live cost/context awareness plausibly trims wasteful behavior by roughly 10%. It is already detected present on this machine (confidence: high).",
+      "token_multiplier": 1.05,
+      "cost_multiplier": 0.97,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Rust Claude Code statusline: live model / usage-limits / cost / context bar.",
+      "placeholder": "A Rust Claude Code **statusline** that computes the active model, usage-limits, running cost, and a context-fill bar — surfacing token economics live in your prompt so you notice waste as it happens instead of after the bill. It changes no tokens directly; it is a passive, always-on nudge toward leaner habits, and the ~10% figure is a qualitative estimate. Detected present on this machine."
+    },
+    {
+      "id": "ponytail",
+      "title": "ponytail",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.12,
+      "formula": "1/(1−0.20×0.55)≈1.12 — marketing 47–77% cost-cut is a single-shot artifact; real agentic ≈11% on a cache-read-dominated mix",
+      "rationale": "A no-brainer coding skill (not for testing) that trims routine code-output tokens by steering the model to write leaner code. It touches only the code fraction of output tokens — it does not shrink cache-reads, file-reads, searches, or logs, and it slightly adds a per-turn ruleset overhead — so it helps most during build-heavy coding and is near-inert during read/debug/refactor phases. The headline 47–77% cost-cut is a single-shot artifact (the author himself retracted it); the defensible end-to-end agentic figure is roughly −20% cost, and because total spend is dominated by cheap cache-reads the whole-session effect lands at ~11%, i.e. ×1.12. A real but modest win, not a headline multiplier (confidence: low).",
+      "token_multiplier": 1.1,
+      "cost_multiplier": 0.95,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "No-brainer coding skill (not for testing) that trims routine token overhead.",
+      "placeholder": "A no-brainer skill for **coding** (but not for testing) that steers the model to write leaner code, trimming the code fraction of output tokens. It does not shrink cache-reads, file-reads, searches, or logs and slightly adds a per-turn ruleset overhead, so it helps most in build-heavy work and is near-inert during read/debug/refactor. The headline 47–77% cost-cut was retracted by the author as a single-shot artifact; the defensible whole-session effect is ~11% because cheap cache-reads dominate total spend. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "caveman",
+      "title": "caveman",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.04,
+      "formula": "1/(1−0.28×0.30×0.45)≈1.04 — output$-share × compressible-prose-share × honest per-prose reduction",
+      "rationale": "Cuts verbal context — inter-step narration, plan/explanation prose, and wrap-up summaries — without touching the code itself. It preserves code, diffs, tool-call args, error strings and URLs verbatim and leaves thinking/reasoning tokens untouched, so it only ever compresses the compressible-prose sliver of visible output. That makes it most useful in chatty, explanation- or review-heavy sessions and least useful in dense coding, where output is mostly code and reasoning it cannot compress (independent benchmarks measured only ~13–21% blended output reduction on real coding tasks). The marketing ~75% output cut applies only to that narrow prose slice, so on a coding-heavy dollar mix the net effect is ~4%, i.e. ×1.04 — the lowest-leverage of the output-focused tools (confidence: low).",
+      "token_multiplier": 1.1,
+      "cost_multiplier": 0.95,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Cuts verbal context without affecting code.",
+      "placeholder": "A no-brainer skill that **cuts verbal context** (narration, plan/explanation prose, summaries) without affecting the code itself — it preserves code, diffs, tool-call args, error strings, URLs, and thinking/reasoning tokens verbatim. It only compresses the compressible-prose sliver of visible output, so it helps most in chatty, explanation- or review-heavy sessions and least in dense coding (independent benchmarks saw only ~13–21% blended reduction there). The ~75% marketing cut applies only to that narrow slice, so the whole-session effect is ~4%. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "semble",
+      "title": "Semble",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.08,
+      "formula": "1/(1−0.13×0.60)≈1.08 — search/read $-slice × reduction after discounting the strawman 98% headline",
+      "rationale": "Replaces find/grep + read with a far more token-efficient semantic search tool, cutting the tokens spent locating symbols, callers, and definitions. It touches only the exploratory search/navigation loop — it does not shrink model output/edits, full reads of files you are about to edit, or the system prompt — so it helps most during heavy monorepo exploration and least when editing already-known files. Its own benchmarks show ~98% fewer tokens than grep+read at high recall, but that applies only to isolated search, which is ~13% of real dollar spend (and field reports are mixed, with one test even showing grep winning end-to-end). Discounting the 98% headline down to that slice yields a whole-session effect of ~8%, i.e. ×1.08 (confidence: low).",
+      "token_multiplier": 1.1,
+      "cost_multiplier": 0.95,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Replaces find/grep with far more token-efficient search tool calls.",
+      "placeholder": "Replaces `find` and `grep` with a **much more token-efficient semantic search tool**, cutting the tokens spent locating symbols, callers, and definitions. It does not touch model output/edits, full reads of files you are about to edit, or the system prompt, so it helps most during heavy monorepo exploration and least when editing already-known files. Its ~98%-fewer-tokens benchmark holds only for isolated search (~13% of real dollar spend, with mixed field reports), so the whole-session effect is ~8%. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "headroom",
+      "title": "headroom",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.16,
+      "formula": "1/(1−0.27×0.50)≈1.16 — tool-output/log $-slice × net compression",
+      "rationale": "Reversibly compresses the injected-context firehose — file-reads, code-search dumps, and tool/test/build/MCP logs — so the raw output does not fill the context window. Because each injected chunk is cache-written once and then re-read every later turn, shrinking it cuts both the write and every recurring read, which compounds over long sessions; it helps most on long, tool- and log-heavy runs and least on short, pure-code sessions. Accuracy-preserving compression on structured/tool content is only ~19–32% (the 90%+ peaks are noisy log dumps, not a blended coding day), so on the ~27% tool-output/log dollar slice at ~50% realized reduction the whole-session effect is ~16%, i.e. ×1.16 (confidence: low).",
+      "token_multiplier": 1.1,
+      "cost_multiplier": 0.95,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Summarizes tool calls, logs, and output to reclaim context.",
+      "placeholder": "**Summarizes tool calls, logs, and command output** so the raw firehose does not fill the context window. Each injected chunk is cache-written once then re-read every later turn, so compressing it cuts both the write and every recurring read — a saving that compounds on long, tool- and log-heavy sessions and is small on short, pure-code work. Accuracy-preserving compression on structured/tool content is only ~19–32% (the 90%+ peaks are noisy log dumps), so on the ~27% log/tool slice at ~50% reduction the whole-session effect is ~16%. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "codebase-memory-mcp",
+      "title": "codebase-memory-mcp",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.1,
+      "formula": "1/(1−0.12×0.70)≈1.10 — structural-nav $-slice × reduction (shaded from the 10× paper for schema overhead/rework)",
+      "rationale": "An MCP server that caches a structural map of the codebase so agents skip re-grepping and re-reading the same files to orient turn after turn. It substitutes only for structural navigation — it does not touch expensive output/code-gen, the real source an edit must read, or test/build logs — so it helps most on large or unfamiliar monorepos and cross-session re-orientation. The marketing 99% / 120× figure is a hand-picked structural-query demo; the reproducible number is ~10× fewer tokens per structural query at ~90% answer-quality parity. Applied to the ~12% of spend that is structural navigation, that nets a whole-session effect of ~10%, i.e. ×1.10 (confidence: low).",
+      "token_multiplier": 1.2,
+      "cost_multiplier": 0.9,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "MCP server that caches codebase memory to avoid re-reading files.",
+      "placeholder": "An **MCP server** that caches a structural map of the codebase so agents avoid re-grepping and re-reading the same files to orient turn after turn. It substitutes only for structural navigation — not expensive output/code-gen, the source an edit must actually read, or test/build logs — so it helps most on large or unfamiliar monorepos and cross-session re-orientation. The 99% / 120× headline is a hand-picked structural-query demo; the reproducible figure is ~10× fewer tokens per structural query, which on the ~12% navigation slice nets a ~10% whole-session effect. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "deepwiki-rs",
+      "title": "deepwiki-rs",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.04,
+      "formula": "1/(1−0.08×0.50)≈1.04 — architecture-discovery $-slice × reduction",
+      "rationale": "Generates a compact, precomputed repo wiki (a C4-style architecture digest) so agents read a concise summary instead of walking the whole source tree to orient. It substitutes only for the orientation/discovery slice — the grep + tree-walk + read-to-trace-call-paths done before any code is written — so it helps most on cold starts in large or unfamiliar repos and little on warm, already-loaded sessions. The producer's ~90–95% figures are generation-side or single-scenario numbers; discount them for staleness (the snapshot drifts from HEAD, so the agent still greps to verify) and for the fact that a digest answers where/how, not the line-level code an edit still needs. On the ~8% orientation slice this nets ~4%, i.e. ×1.04 (confidence: low).",
+      "token_multiplier": 1.15,
+      "cost_multiplier": 0.92,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Generates compact repo wikis so agents read summaries, not whole trees.",
+      "placeholder": "Generates a **compact, precomputed repo wiki** (a C4-style architecture digest) so agents read a concise summary instead of walking the whole source tree. It substitutes only for orientation/discovery — the grep + tree-walk + read-to-trace-call-paths done before any code is written — so it helps most on cold starts in large or unfamiliar repos and little on warm sessions. The producer's ~90–95% numbers are generation-side or single-scenario; discounted for staleness and for a digest answering where/how (not the line-level code an edit needs), the ~8% orientation slice nets ~4%. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "agent-reach",
+      "title": "Agent-Reach",
+      "category": "super-tool",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.03,
+      "formula": "1/(1−0.15×0.15)≈1.03 — web read/search $-slice × modest reduction incl. avoided failed round-trips",
+      "rationale": "Gives agents seamless, high-quality online search so a single turn can find and read what it needs instead of failing and retrying. It is mostly a capability upgrade rather than a token optimizer: the token effect comes from cleaner web reads and fewer failed round-trips, and it helps most on research- or docs-heavy tasks that touch the web. Because web read/search is a small slice of a coding-heavy dollar mix and the realized reduction is modest, the whole-session effect is only ~3%, i.e. ×1.03 (confidence: low).",
+      "token_multiplier": 1.3,
+      "cost_multiplier": 0.85,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Seamless high-quality online search for agents; fewer round-trips.",
+      "placeholder": "A super tool that lets agents do **seamless, high-quality online search**, so a single turn can find and read what it needs instead of failing and retrying. It is mostly a capability upgrade rather than a token optimizer — the token effect comes from cleaner web reads and fewer failed round-trips — and it helps most on research- or docs-heavy tasks. Because web search is a small slice of a coding-heavy dollar mix, the whole-session effect is only ~3%. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "no-mistakes-pipeline",
+      "title": "no-mistakes pipeline (generic quality-gate)",
+      "category": "super-tool",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.02,
+      "formula": "1/((1−0.24×0.35)+0.06)≈1.02 — rework $-slice × reduction minus gate overhead",
+      "rationale": "A generic quality-gate pipeline that gates code on quality checks to cut the rework tokens spent re-fixing mistakes downstream. It helps most on error-prone, multi-step changes where a mistake would otherwise trigger expensive re-work loops, and less on simple, low-risk edits. There is no single canonical product, so this is modeled as a generic quality gate and flagged low-confidence. The gate itself adds per-run overhead that partly offsets the saved rework, so on the ~24% rework slice the net whole-session effect is only ~2%, i.e. ×1.02 (confidence: low).",
+      "token_multiplier": 1.2,
+      "cost_multiplier": 0.85,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Quality-gate that improves code shipment and cuts rework tokens.",
+      "placeholder": "Improves code shipment by gating on quality, cutting the **rework tokens** spent re-fixing mistakes downstream. It helps most on error-prone, multi-step changes where a mistake would otherwise trigger expensive re-work loops, and less on simple edits. There is no single canonical product, so this is modeled as a **generic quality-gate pipeline** and flagged low-confidence; the gate itself adds per-run overhead that offsets much of the saved rework, netting only ~2% on the ~24% rework slice."
+    },
+    {
+      "id": "babysitter",
+      "title": "Babysitter (PR-Babysitter)",
+      "category": "super-tool",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.08,
+      "formula": "1/(1−0.12+0.05)≈1.08 — early-caught drift/rework $-slice minus monitor overhead",
+      "rationale": "A turn-by-turn quality monitor (PR-Babysitter) that supervises long agent runs and catches drift early, before it snowballs into expensive rework. It helps most on long, autonomous runs where an unsupervised agent can wander off-track for many turns; it adds a small per-turn monitoring overhead that offsets some of the saving. There is a name collision (a5c-ai vs PR-Babysitter) — this entry is pinned to PR-Babysitter. Netting the early-caught drift/rework against the monitor overhead gives a whole-session effect of ~8%, i.e. ×1.08 (confidence: low).",
+      "token_multiplier": 1.2,
+      "cost_multiplier": 0.85,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Turn-by-turn quality monitor that supervises long agent runs.",
+      "placeholder": "A **turn-by-turn quality monitor** that supervises long agent runs and catches drift early, before it snowballs into expensive rework. It helps most on long, autonomous runs where an unsupervised agent can wander off-track for many turns, and adds a small per-turn monitoring overhead that offsets some of the saving. Name collision (a5c-ai vs PR-Babysitter) — **pinned to PR-Babysitter**; netting drift/rework against overhead gives ~8%. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "model-auto-select",
+      "title": "Model auto-select (per-task optimal model)",
+      "category": "extended",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.3,
+      "formula": "1/(1 − share×reduction) = 1/(1 − 0.40×0.45) ≈ 1.22, nudged to ×1.3 for the downstream cache-read trim; range ×1.1–×1.7 — route only the ~40% routable slice off Opus (5/25), mostly to Sonnet (3/15) not Haiku (1/5)",
+      "rationale": "Running every task on the priciest model wastes money; letting subagents, agent teams, and ultracode auto-select the cheapest adequate model per task right-sizes spend to each task's importance, simplicity, and (later) budget. But only the ROUTABLE slice moves off Opus — the fraction of dollars on routine edits, boilerplate, test/doc generation, and simple refactors (~40% central, 0.20–0.65 range) — and for a coding agent the realistic downshift target is Sonnet (0.6× Opus), not Haiku; the expensive Opus core (orchestration, hard reasoning, long-context cache-reads) dominates dollars even when routine sub-tasks dominate by count. So the honest whole-session effect is 1/(1−0.40×0.45) ≈ ×1.22, nudged to ×1.3 (~23% blended cut) for the second-order trim to the downstream cache-read tax when cheaper/terser workers emit less context to re-read. The prior ×2 (\"halve blended cost\") is a Haiku-everything fantasy that survives only as the bulk-routine-fan-out ceiling — the honest range is ×1.1 (uniformly-hard work, little to downshift) to ×1.7 (bulk-routine fan-out). It helps most on mixed workloads with many simple sub-tasks and little on uniformly hard work. Confidence stays low pending per-user calibration against real traces, which would lift it to medium (confidence: low).",
+      "token_multiplier": 1.25,
+      "cost_multiplier": 0.8,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Subagents / teams / ultracode pick the optimal model per task importance & budget.",
+      "placeholder": "Have subagents, agent teams, and ultracode **automatically choose the optimal model** for each task given its importance, simplicity, and (later) budget — routing simple work off Opus (5/25) down to Sonnet (3/15) or Haiku (1/5) instead of running everything on the most expensive model. Only the **routable slice** (~40% of dollars: routine edits, boilerplate, tests/docs, simple refactors) moves, mostly to **Sonnet (0.6× Opus)** not Haiku, while the expensive Opus core (orchestration, hard reasoning, long-context cache-reads) still dominates dollars. So the honest blended effect is **~×1.3** (~23% cut), not the ×2 \"halve blended cost\" figure — which survives only as the bulk-routine-fan-out ceiling. It helps most on mixed workloads with many simple sub-tasks and little on uniformly hard work. **Low-confidence** (range ×1.1–×1.7), pending per-user calibration against real traces."
+    },
+    {
+      "id": "claude-codex-deferral",
+      "title": "Claude→Codex deferral (efficient workers)",
+      "category": "extended",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.3,
+      "formula": "1/(1 − share×reduction) = 1/(1 − 0.35×0.667) ≈ 1.30; range ×1.15–×1.7 — ×3.36 is codex-utilization's PER-WORK figure, so the honest whole-session value is the slice-diluted ×3.36 (~35% of dollars deferred at ~×3 per-work); Overlap with codex-utilization / model-auto-select",
+      "rationale": "Deferring suitable Claude subagent work to Codex (GPT-5.5) is genuinely cheaper on that work — but ×3.36 is codex-utilization's PER-WORK figure (base price × tokenizer compression × agentic efficiency: the value of Codex on the work you actually give it), and deferral is by definition PARTIAL: a Claude-first driver offloads only some token-heavy, routine sub-work. Applying the full per-work ×3.36 as a whole-session multiplier double-counts the same routing lever — and if codex-utilization (×3.36) were also active, the naive product ×11.3 would come from one underlying mechanism. The honest whole-session value is the slice-diluted ×3.36: 1/(1−0.35×0.667) ≈ ×1.3 (~35% of dollars deferred at ~×3 per-work after coordination overhead), a real ~23% blended cut. It helps most when a Claude-first stack fans out many routine sub-tasks that do not need the top model's quality; it does NOT touch the main Claude orchestrator or the harder work where Opus's SWE-bench-Pro lead matters. Flagged as an Overlap with codex-utilization (and model-auto-select) so the compounding engine counts only the strongest routing lever. Range ×1.15–×1.7; confidence low — it inherits codex-utilization's medium-confidence base economics, but the deferred share and Claude-first coordination overhead are workload-dependent and unmeasured (clearly cheaper vs Sonnet, weaker vs Opus) (confidence: low).",
+      "token_multiplier": 1.3,
+      "cost_multiplier": 0.5,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Defer Claude subagents to Codex as cheaper, more token-efficient workers.",
+      "placeholder": "**Defer Claude subagents to Codex** as efficient workers: Codex is more token-efficient and cheaper for comparable quality, so routine sub-work is cheaper without changing your main driver.\n\nThe per-*work* edge is codex-utilization's **×3.36**, but deferral is **partial** — only a slice of dollars is offloaded — so the honest **whole-session** value is the slice-diluted **~×1.3** (~35% deferred at ~×3 per-work; range ×1.15–×1.7). Carrying the full ×3.36 would **double-count** the Codex lever, so this entry is flagged **Overlap** with Codex utilization (and model auto-select) and does not compound with them.\n\n**Caveat:** the cheaper / more-efficient framing is a **low-confidence, caveated estimate** (clearly cheaper vs Sonnet, weaker vs Opus per SWE-bench Pro; see also Codex utilization).",
+      "incompatible_with": [
+        "codex-utilization",
+        "model-auto-select"
+      ]
+    }
+  ],
+  "next_best_action": {
+    "rec_key": "plan-arbitrage",
+    "rec_name": "Plan arbitrage (subsidized Max plan)",
+    "projected_multiplier": 40,
+    "projected_monthly_usd_gain": 30.7125
+  },
+  "wasted_pct": 99.95134900765285
+}

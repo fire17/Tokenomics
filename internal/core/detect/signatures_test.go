@@ -54,6 +54,34 @@ func TestSignature_MCP(t *testing.T) {
 	}
 }
 
+func TestSignature_Semble_MCP(t *testing.T) {
+	// Semble is detectable via its mcpServers entry (its primary uvx/pip MCP
+	// install form), not only as a Claude skill dir — MCP fires first.
+	srcs := stubSources()
+	srcs.Home = "/home/u"
+	claudeJSON := filepath.Join("/home/u", ".claude.json")
+	srcs.ReadFile = func(p string) ([]byte, error) {
+		if p == claudeJSON {
+			return []byte(`{"mcpServers":{"semble":{"command":"semble"}}}`), nil
+		}
+		return nil, errNoFile
+	}
+	got := DetectTool(srcs, "semble", SignaturesForID("semble"))
+	if !got.Present || got.MatchedBy != SigMCP {
+		t.Fatalf("semble MCP entry not detected: %+v", got)
+	}
+}
+
+func TestSignature_Semble_Binary(t *testing.T) {
+	// Semble is also detectable as a `semble` CLI on PATH (pip/uvx install).
+	srcs := stubSources()
+	srcs.LookPath = func(name string) (string, bool) { return "/bin/" + name, name == "semble" }
+	got := DetectTool(srcs, "semble", SignaturesForID("semble"))
+	if !got.Present || got.MatchedBy != SigBinary {
+		t.Fatalf("semble binary not detected: %+v", got)
+	}
+}
+
 func TestSignature_MCP_ProjectLocal(t *testing.T) {
 	srcs := stubSources()
 	srcs.Home = "/home/u"

@@ -193,6 +193,14 @@ func Plans(srcs Sources) []PlanResult {
 // When neither is present it returns TriUnknown so the method rule reports NA,
 // never a false green.
 func DetectCompaction(srcs Sources) Tristate {
+	// The user's own auto-compaction skill (the AutoCompact project's `autocompact`
+	// nexus watcher) actively compacts at a context cap — so an installed
+	// `autocompact` skill means auto-compaction is IN FORCE even if native Claude
+	// Code auto-compaction is off. Treat its presence as a definite enable, checked
+	// before the native env/settings signals it can legitimately override.
+	if skillDirPresent(srcs, "autocompact") {
+		return TriEnabled
+	}
 	if srcs.Getenv != nil {
 		for _, k := range []string{"DISABLE_AUTOCOMPACT", "CLAUDE_CODE_DISABLE_AUTO_COMPACT"} {
 			if isTruthy(srcs.Getenv(k)) {

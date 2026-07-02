@@ -1,0 +1,18 @@
+{
+  "keys": [
+    {
+      "id": "root_1",
+      "pub": "cm9vdC1wdWI=",
+      "not_after": "2026-01-02T03:04:05Z",
+      "role": "root"
+    },
+    {
+      "id": "sub_1",
+      "pub": "c3ViLXB1Yg==",
+      "not_after": "2026-01-02T03:04:05Z",
+      "role": "subkey"
+    }
+  ],
+  "root_key_id": "root_1",
+  "sig": "dHJ1c3Qtc2ln"
+}

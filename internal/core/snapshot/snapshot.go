@@ -261,12 +261,15 @@ type CatalogEntry struct {
 	// carries its full detail into the snapshot for any frontend to render. Source
 	// badges provenance ("authored"); the multiplier BAND (Min/Max) is display/
 	// uncertainty only and is NEVER used by the compounding engine.
-	URL           string                  `json:"url,omitempty"`
-	UseCase       string                  `json:"use_case,omitempty"`
-	MultiplierMin float64                 `json:"multiplier_min,omitempty"`
-	MultiplierMax float64                 `json:"multiplier_max,omitempty"`
-	Setup         map[string]HarnessSetup `json:"setup,omitempty"`
-	Source        string                  `json:"source,omitempty"`
+	URL           string  `json:"url,omitempty"`
+	UseCase       string  `json:"use_case,omitempty"`
+	MultiplierMin float64 `json:"multiplier_min,omitempty"`
+	MultiplierMax float64 `json:"multiplier_max,omitempty"`
+	// Setup is the snapshot's only map-typed field; JSON byte-determinism
+	// (VAL-SNAPSHOT-001) still holds because encoding/json emits map keys in
+	// sorted order — see the package doc and the richSample determinism test.
+	Setup  map[string]HarnessSetup `json:"setup,omitempty"`
+	Source string                  `json:"source,omitempty"`
 }
 
 // HarnessSetup mirrors registry.HarnessSetup in the snapshot contract: a rec's

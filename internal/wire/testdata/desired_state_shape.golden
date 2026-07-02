@@ -1,0 +1,18 @@
+# wire.DesiredState canonical field shape — transcribed from RECONCILIATION RES-7.
+# Format: <GoFieldName> <reflect.Kind>. This is the checked-in oracle for
+# VAL-WIRE-002; a renamed, reordered, missing, or extra field fails the test.
+# The full RES-7 superset: headless's {SchemaVersion,ConfigID,Rev,Version,Policy,
+# SignedBy,Sig} sketch is a read-subset view over this.
+SchemaVersion string
+ConfigID string
+Rev string
+Version uint64
+Policy struct
+Sensitivity struct
+Release ptr
+Waves slice
+Window struct
+Freeze ptr
+Trust ptr
+SignedBy string
+Sig slice

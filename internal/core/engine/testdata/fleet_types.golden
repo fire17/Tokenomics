@@ -1,0 +1,16 @@
+DevInput
+  Catalog []snapshot.CatalogEntry (slice)
+  CurrentActive map[string]bool (map)
+  DesiredActive map[string]bool (map)
+  TotalTokens30d int64 (int64)
+DevDelta
+  DevID string (string)
+  Current float64 (float64)
+  Desired float64 (float64)
+  Ratio float64 (float64)
+  Weight float64 (float64)
+FleetDeltaResult
+  SchemaVersion string (string)
+  PerDev []engine.DevDelta (slice)
+  Aggregate float64 (float64)
+  Formula string (string)

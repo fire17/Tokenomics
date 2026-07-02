@@ -171,6 +171,14 @@ type RunResult struct {
 // RunResult describing whether a dev-mode reload (re-exec) was requested.
 func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	m := NewModel(s, opts.Fullscreen)
+	// Recs reorder (drag across all categories): seed the persisted global rec order,
+	// apply it to the catalog for display, and wire the best-effort persister a
+	// committed reorder calls. A self-contained TUI concern (dedicated rec_order.json
+	// via safeio) — no engine/profile change. Applied here so the resume cursor and
+	// every render see the user's order.
+	m.recOrder = loadRecOrder()
+	m.snap.Catalog = applyRecOrder(m.snap.Catalog, m.recOrder)
+	m.saveRecOrder = func(order []string) { _ = saveRecOrderToDisk(order) }
 	if opts.Font != "" {
 		m.bannerFont = ResolveFont(opts.Font)
 	}
