@@ -1,0 +1,50 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Tokenomics control-plane API",
+    "version": "v1",
+    "description": "The /v1 spine surface"
+  },
+  "paths": {
+    "/v1/me": {
+      "get": {
+        "summary": "Get current session"
+      }
+    },
+    "/v1/fleet": {
+      "get": {
+        "summary": "List devices with pagination"
+      }
+    },
+    "/v1/fleet/events": {
+      "get": {
+        "summary": "Fleet events SSE stream"
+      }
+    },
+    "/v1/fleet/versions": {
+      "get": {
+        "summary": "Version histogram and pending waves"
+      }
+    },
+    "/v1/configs": {
+      "get": {
+        "summary": "List configs"
+      }
+    },
+    "/v1/audit": {
+      "get": {
+        "summary": "Audit log"
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "This OpenAPI document"
+      }
+    },
+    "/v1/healthz": {
+      "get": {
+        "summary": "Health check"
+      }
+    }
+  }
+}
