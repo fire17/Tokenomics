@@ -1,0 +1,74 @@
+// Code-split route views (VAL-SPA-004). Each heavy, non-initial-route view is
+// fetched on first navigation via a native dynamic import() — with esbuild
+// Splitting=true + Format=esm (owned by the build side, cmd/tokenomicsd/web.go),
+// every import() target becomes its own output chunk, so the entry bundle no
+// longer carries the config editor, deploy console, per-dev drill, skill viewer,
+// or audit log. Shared deps of two split views (e.g. markdown.tsx across detail
+// + skills) hoist into a common chunk automatically.
+//
+// We deliberately do NOT use preact/compat's lazy()+Suspense: compat is not
+// vendored, and adding it would trip the supply-chain allowlist (rule 8). This
+// minimal hook-based loader reproduces the same behavior with ZERO new
+// dependency, using only the already-vendored preact + preact/hooks, and is
+// CSP-safe (chunks are same-origin ESM, no CDN). The router imports these
+// wrappers in place of the static views; the wrappers share the views' names
+// and prop shapes, so the router body is otherwise unchanged.
+import type { ComponentType } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+
+/**
+ * lazyView returns a component that dynamically imports its module on mount and
+ * renders the named export once resolved. `load` MUST be a bare `() =>
+ * import('…')` arrow so esbuild sees a static import() specifier and can carve
+ * the chunk (a computed specifier would defeat splitting).
+ */
+function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string): ComponentType<P> {
+  return function LazyView(props: P) {
+    // setComp stores a COMPONENT (itself a function), so it must use the
+    // functional updater form — `setComp(Comp)` would call Comp as an updater.
+    const [Comp, setComp] = useState<ComponentType<P> | null>(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+      let alive = true;
+      load()
+        .then((mod) => {
+          if (alive) setComp(() => mod[name] as ComponentType<P>);
+        })
+        .catch(() => {
+          if (alive) setFailed(true);
+        });
+      return () => {
+        alive = false;
+      };
+    }, []);
+
+    if (failed) {
+      return (
+        <div class="view-lazy warn" role="alert" data-lazy-error="1">
+          Failed to load this view — check your connection and reload.
+        </div>
+      );
+    }
+    if (!Comp) {
+      return (
+        <div class="view-lazy muted" aria-busy="true" data-lazy-loading="1">
+          Loading…
+        </div>
+      );
+    }
+    return <Comp {...props} />;
+  };
+}
+
+// ---- split boundaries -------------------------------------------------------
+// Names + prop shapes mirror the real views so router.tsx only swaps the import
+// source. `.jsx` specifiers resolve to the `.tsx` sources (repo convention).
+
+export const ConfigsView = lazyView<Record<never, never>>(() => import('./views/configs.jsx'), 'ConfigsView');
+export const DeployView = lazyView<Record<never, never>>(() => import('./views/deploy.jsx'), 'DeployView');
+export const AuditView = lazyView<Record<never, never>>(() => import('./views/audit.jsx'), 'AuditView');
+export const DevDetailView = lazyView<{ devId: string }>(() => import('./views/detail.jsx'), 'DevDetailView');
+// DevSkillsView + SkillView co-reside in skills.tsx → one shared skills chunk.
+export const DevSkillsView = lazyView<{ devId: string }>(() => import('./views/skills.jsx'), 'DevSkillsView');
+export const SkillView = lazyView<{ sha: string }>(() => import('./views/skills.jsx'), 'SkillView');

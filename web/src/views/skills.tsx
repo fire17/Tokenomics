@@ -1,0 +1,123 @@
+// Skill views: per-device roster (names + content hashes) and the CAS content
+// viewer. Content is fetched from GET /v1/skills/{sha256} — content-addressed,
+// so both the in-memory map and the browser HTTP cache hold it forever
+// (cache-forever-by-hash); a cached open renders with zero network. The blob is
+// rendered as SANITIZED markdown (VDOM-only, no innerHTML) so embedded HTML/
+// script can never execute.
+import { useEffect, useState } from 'preact/hooks';
+import { getDevSkills, getSkillContent } from '../api.js';
+import { skillContent } from '../store.jsx';
+import { t } from '../i18n.js';
+import { renderMarkdown } from '../markdown.jsx';
+import { RouteLink } from '../router.jsx';
+import type { SkillRosterEntry } from '../api.gen.js';
+
+export function DevSkillsView({ devId }: { devId: string }) {
+  const [skills, setSkills] = useState<SkillRosterEntry[] | null>(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    getDevSkills(devId)
+      .then(setSkills)
+      .catch((e) => setErr(String(e)));
+  }, [devId]);
+
+  return (
+    <div class="view-skills">
+      <h2>
+        {t('skills.title')} <span class="muted">{t('skills.dev', { devId })}</span>
+      </h2>
+      {err && <p class="warn">{err}</p>}
+      {skills === null && !err && <p class="muted">{t('skills.loading')}</p>}
+      {skills !== null && skills.length === 0 && (
+        <p class="muted">{t('skills.none_visible')}</p>
+      )}
+      {skills !== null && skills.length > 0 && (
+        <table class="skills-table">
+          <thead>
+            <tr>
+              <th>{t('skills.col_name')}</th>
+              <th>{t('skills.col_harness')}</th>
+              <th>{t('skills.col_seen')}</th>
+              <th>{t('skills.col_hash')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {skills.map((s) => (
+              <tr key={s.sha256} data-skill-sha={s.sha256}>
+                <td>
+                  <RouteLink href={'/skills/' + s.sha256 + '?name=' + encodeURIComponent(s.name)}>
+                    {s.name}
+                  </RouteLink>
+                </td>
+                <td>{s.harness}</td>
+                <td>{s.seen_at}</td>
+                <td class="mono muted">{s.sha256.slice(0, 12)}…</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+export function SkillView({ sha }: { sha: string }) {
+  const [content, setContent] = useState<string | null>(() => skillContent.get(sha) ?? null);
+  const [err, setErr] = useState('');
+  const [timing, setTiming] = useState<{ ms: number; source: 'cached' | 'cold' } | null>(null);
+  const [raw, setRaw] = useState(false);
+
+  const name = new URLSearchParams(window.location.search).get('name') || sha.slice(0, 12);
+
+  useEffect(() => {
+    const t0 = performance.now();
+    const hit = skillContent.get(sha);
+    if (hit !== undefined) {
+      setContent(hit);
+      const ms = performance.now() - t0;
+      setTiming({ ms, source: 'cached' });
+      return;
+    }
+    getSkillContent(sha)
+      .then((text) => {
+        skillContent.set(sha, text);
+        setContent(text);
+        const ms = performance.now() - t0;
+        setTiming({ ms, source: 'cold' });
+      })
+      .catch((e) => setErr(String(e)));
+  }, [sha]);
+
+  return (
+    <div class="view-skill">
+      <h2>{name}</h2>
+      <p class="muted mono">{t('skills.sha256', { sha })}</p>
+      {timing && (
+        <p
+          class="muted"
+          data-skill-timing-ms={timing.ms.toFixed(1)}
+          data-skill-timing-source={timing.source}
+        >
+          {t('skills.opened_in', { ms: timing.ms.toFixed(1), source: timing.source })}
+        </p>
+      )}
+      {err && <p class="warn">{err}</p>}
+      {content === null && !err && <p class="muted">{t('skills.loading')}</p>}
+      {content !== null && (
+        <div>
+          <button class="btn" onClick={() => setRaw(!raw)}>
+            {raw ? t('skills.toggle_rendered') : t('skills.toggle_raw')}
+          </button>
+          {raw ? (
+            <pre class="md-code" data-skill-raw="">
+              {content}
+            </pre>
+          ) : (
+            <div data-skill-rendered="">{renderMarkdown(content)}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

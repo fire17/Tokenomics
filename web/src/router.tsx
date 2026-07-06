@@ -1,28 +1,58 @@
-import { h } from 'preact';
+// History-API router. Routes:
+//   /                    home / fleet overview (HomeView)
+//   /fleet               full fleet heatboard (W-SPA-FLEET)
+//   /configs             config editor / assignment
+//   /audit               audit log view
+//   /devs/{id}/skills    device skill roster
+//   /skills/{sha256}     skill content viewer
+import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
+// Initial / light views load eagerly (home + fleet are landing surfaces).
+import { HomeView } from './views/home.jsx';
+import { FleetView } from './views/fleet.jsx';
+import { UsageView } from './views/usage.jsx';
+import { EnrollView } from './views/enroll.jsx';
+import { SuggestionsView } from './views/suggestions.jsx';
+import { RolloutView } from './views/rollout.jsx';
+// Heavy, non-initial-route views are code-split (VAL-SPA-004): loaded on first
+// navigation via dynamic import(). Same names + prop shapes as the real views,
+// so the routing below is unchanged. See lazyviews.tsx.
+import {
+  AuditView,
+  ConfigsView,
+  DeployView,
+  DevDetailView,
+  DevSkillsView,
+  SkillView,
+} from './lazyviews.jsx';
 
 const currentRoute = signal(typeof window !== 'undefined' ? window.location.pathname : '/');
 
-// Simple History-API router
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     currentRoute.value = window.location.pathname;
   });
 }
 
-function navigate(path: string) {
-  if (typeof window !== 'undefined') {
-    window.history.pushState({}, '', path);
-    currentRoute.value = path;
-  }
+export function navigate(path: string): void {
+  window.history.pushState({}, '', path);
+  currentRoute.value = path.split('?')[0];
 }
 
-function RouteLink({ href, children }: { href: string; children: any }) {
+export function RouteLink({ href, children }: { href: string; children: ComponentChildren }) {
+  const path = currentRoute.value;
+  // Active when the path matches exactly, or (for non-root links) is nested
+  // under the link — so the shell nav can mark the current section.
+  const active = path === href || (href !== '/' && path.startsWith(href));
   return (
-    <a href={href} onClick={(e) => {
-      e.preventDefault();
-      navigate(href);
-    }}>
+    <a
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        navigate(href);
+      }}
+    >
       {children}
     </a>
   );
@@ -31,34 +61,47 @@ function RouteLink({ href, children }: { href: string; children: any }) {
 export function Router() {
   const path = currentRoute.value;
 
-  if (path === '/' || path === '/fleet') {
+  if (path === '/') {
+    return <HomeView />;
+  }
+  if (path === '/fleet') {
     return <FleetView />;
   }
   if (path === '/configs') {
     return <ConfigsView />;
   }
-  if (path === '/assign') {
-    return <AssignView />;
+  if (path === '/deploy') {
+    return <DeployView />;
+  }
+  if (path === '/rollout') {
+    return <RolloutView />;
+  }
+  if (path === '/suggestions') {
+    return <SuggestionsView />;
   }
   if (path === '/audit') {
     return <AuditView />;
   }
+  if (path === '/usage') {
+    return <UsageView />;
+  }
+  if (path === '/enroll') {
+    return <EnrollView />;
+  }
+  const devSkills = /^\/devs\/([^/]+)\/skills$/.exec(path);
+  if (devSkills) {
+    return <DevSkillsView devId={decodeURIComponent(devSkills[1])} />;
+  }
+  // Per-dev detail drill (VAL-FLEET-020/021/022/027/029/032). Checked AFTER the
+  // more-specific /devs/{id}/skills route so that never shadows the roster page.
+  const devDetail = /^\/devs\/([^/]+)$/.exec(path);
+  if (devDetail) {
+    return <DevDetailView devId={decodeURIComponent(devDetail[1])} />;
+  }
+  const skill = /^\/skills\/([0-9a-fA-F]{64})$/.exec(path);
+  if (skill) {
+    return <SkillView sha={skill[1].toLowerCase()} />;
+  }
 
   return <div class="view-404">Page not found: {path}</div>;
-}
-
-function FleetView() {
-  return <div class="view-fleet"><h2>Fleet</h2><p>Device list - TODO</p></div>;
-}
-
-function ConfigsView() {
-  return <div class="view-configs"><h2>Configs</h2><p>Config list - TODO</p></div>;
-}
-
-function AssignView() {
-  return <div class="view-assign"><h2>Assign</h2><p>Assignment wizard - TODO</p></div>;
-}
-
-function AuditView() {
-  return <div class="view-audit"><h2>Audit</h2><p>Audit log - TODO</p></div>;
 }

@@ -1,79 +1,258 @@
-import { h } from 'preact';
-import { signal, effect } from '@preact/signals';
-import { sessionState, loadingState, errorState } from './app.jsx';
+// App shell: SSO login screen, capability-gated navigation and admin actions
+// (what the viewer role cannot do is hidden — and independently enforced
+// server-side), plus the app-level status banners: amber offline/staleness,
+// "live paused, retrying" chip, and the coalescing chip.
+import type { ComponentChildren } from 'preact';
+import { signal } from '@preact/signals';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { authError, authLoading, can, login, logout, sessionState } from './session.jsx';
+import { coalescing, freeze, offline, retryDelayMs, rollouts, sseStatus, stalenessLabel } from './store.jsx';
+import { postFreeze } from './api.js';
+import { RouteLink } from './router.jsx';
+import { t } from './i18n.js';
+import { makeAnnouncer, type Announcement } from './live.js';
 
-// Initialize auth on mount
-initAuth();
+// uiDir is the app-wide writing direction (VAL-UI-009). Flipping it to 'rtl'
+// exercises the logical-property layout: every margin/padding/inset in
+// styles.css is logical (inline-start/end), so the shell, heatboard, rails,
+// drawers, and histogram mirror coherently with no physical left/right
+// assumption. The dir is plumbed onto <html> (for the SPA-wide floor) and onto
+// the app-shell root here.
+export const uiDir = signal<'ltr' | 'rtl'>('ltr');
 
-export function Shell({ children }: { children: any }) {
+/** toggleDir flips the app between LTR and RTL — the RTL evidence toggle. */
+export function toggleDir(): void {
+  uiDir.value = uiDir.value === 'rtl' ? 'ltr' : 'rtl';
+}
+
+export function Shell({ children }: { children: ComponentChildren }) {
   const session = sessionState.value;
-  const loading = loadingState.value;
-  const error = errorState.value;
+  const dir = uiDir.value;
 
-  if (loading) {
-    return <div class="app-loading">Loading...</div>;
+  // Reflect the chosen direction on the document root so the whole SPA (incl.
+  // the below-floor upgrade notice) mirrors, not just the app-shell subtree.
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.documentElement.dir = dir;
+  }, [dir]);
+
+  if (authLoading.value) {
+    return <div class="app-loading">Loading…</div>;
   }
 
   if (!session) {
-    return (
-      <div class="app-auth">
-        <div class="auth-box">
-          <h1>Tokenomics Admin</h1>
-          <p>Redirecting to login...</p>
-        </div>
-      </div>
-    );
+    return <LoginView />;
   }
 
-  const isViewer = session.role === 'viewer';
+  const isOffline = offline.value;
+  const offlineTip = 'Server unreachable — writes are blocked while offline';
 
   return (
-    <div class="app-shell">
+    <div class="app-shell" dir={dir}>
       <header class="app-header">
-        <h1>Tokenomics Admin</h1>
-        <nav class="app-nav">
-          <a href="/">Fleet</a>
-          <a href="/configs">Configs</a>
-          {!isViewer && <a href="/assign">Assign</a>}
-          <a href="/audit">Audit</a>
-          <span class="user-info">{session.subject} ({session.role})</span>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 15 L9 9 L13 12 L20 5" />
+              <path d="M15 5 H20 V10" />
+            </svg>
+          </span>
+          <span class="brand-name">
+            <b>Tokenomics</b>
+            <span class="brand-tag">Admin</span>
+          </span>
+        </div>
+        <nav class="app-nav" aria-label="Primary">
+          <RouteLink href="/">{t('nav.home')}</RouteLink>
+          <RouteLink href="/fleet">{t('nav.fleet')}</RouteLink>
+          {/* Usage/cost dashboard — read_fleet capability (spine also enforces it). */}
+          {can('read_fleet') && <RouteLink href="/usage">{t('nav.usage')}</RouteLink>}
+          {/* Configs is capability-gated UX; the spine enforces config_write too. */}
+          {can('config_write') && <RouteLink href="/configs">{t('nav.configs')}</RouteLink>}
+          {/* Deploy: assign/deploy a config to one/all devs (deploy capability;
+              the spine enforces it too, VAL-DEPLOY-*). */}
+          {can('deploy') && <RouteLink href="/deploy">{t('nav.deploy')}</RouteLink>}
+          {/* Staged-rollout / version view (W-SPA-ROLLOUT) — read_fleet. */}
+          {can('read_fleet') && <RouteLink href="/rollout">{t('nav.rollout')}</RouteLink>}
+          {/* Suggestion review queue — config_write capability (VAL-DEPLOY-014). */}
+          {can('config_write') && <RouteLink href="/suggestions">{t('nav.suggestions')}</RouteLink>}
+          {/* Enrollment token management — manage_admins capability. */}
+          {can('manage_admins') && <RouteLink href="/enroll">{t('nav.enroll')}</RouteLink>}
+          {/* Audit is capability-gated UX; the spine enforces read_audit too. */}
+          {can('read_audit') && <RouteLink href="/audit">{t('nav.audit')}</RouteLink>}
         </nav>
+        <div class="app-actions">
+          <button
+            class="btn btn-quiet icon-btn"
+            data-action="toggle-dir"
+            title={t('shell.toggle_dir')}
+            aria-label={t('shell.toggle_dir')}
+            aria-pressed={dir === 'rtl'}
+            onClick={toggleDir}
+          >
+            {dir === 'rtl' ? 'RTL' : 'LTR'}
+          </button>
+          {can('freeze') && <FreezeButton disabled={isOffline} tip={offlineTip} />}
+          <span class="user-info user" data-role={session.role} title={`${session.sub} (${session.role})`}>
+            <span class="user-who">
+              <b>{session.sub}</b>
+              {session.email && <span class="user-org">{orgLabel(session.email)}</span>}
+            </span>
+            <span class="role-pill">{session.role}</span>
+            <span class="avatar" aria-hidden="true">{initials(session.sub)}</span>
+          </span>
+          <button
+            class="btn btn-quiet icon-btn"
+            data-action="logout"
+            disabled={isOffline}
+            title={isOffline ? offlineTip : 'Sign out'}
+            aria-label="Sign out"
+            onClick={() => void logout()}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <path d="M16 17l5-5-5-5M21 12H9" />
+            </svg>
+          </button>
+        </div>
       </header>
-      {error && <div class="app-error">{error}</div>}
-      <main class="app-main">
-        {children}
-      </main>
+
+      {freeze.value.active && (
+        <div class="banner banner-freeze" data-banner="freeze">
+          FLEET FROZEN — emergency kill-switch active
+        </div>
+      )}
+      {isOffline && (
+        <div class="banner banner-stale" data-banner="stale">
+          Server unreachable — showing cached data read-only · {stalenessLabel()}
+        </div>
+      )}
+      {sseStatus.value === 'retrying' && (
+        <span class="chip chip-retry" data-chip="retry">
+          live paused, retrying… ({Math.round(retryDelayMs.value / 100) / 10}s)
+        </span>
+      )}
+      {coalescing.value && (
+        <span class="chip chip-coalescing" data-chip="coalescing">
+          coalescing updates
+        </span>
+      )}
+
+      <LiveRegion />
+
+      <main class="app-main">{children}</main>
     </div>
   );
 }
 
-let authInitialized = false;
+// LiveRegion is the app's coalesced/throttled screen-reader channel
+// (VAL-UI-002): rollout + staleness updates announce POLITELY, summarized and
+// rate-limited (never one message per SSE event); a freeze announces ASSERTIVELY
+// and immediately. Two DOM regions back the two politeness levels.
+function LiveRegion() {
+  const [polite, setPolite] = useState('');
+  const [assertive, setAssertive] = useState('');
+  const announcer = useRef(
+    makeAnnouncer((a: Announcement) => {
+      if (a.politeness === 'assertive') setAssertive(a.text);
+      else setPolite(a.text);
+    }),
+  );
 
-function initAuth() {
-  if (authInitialized || typeof window === 'undefined') return;
-  authInitialized = true;
+  // Announce rollout progress — coalesced across a flood of `rollout` events to
+  // a single throttled summary rather than per-event spam.
+  const rollMap = rollouts.value;
+  useEffect(() => {
+    const ids = Object.keys(rollMap);
+    if (ids.length === 0) return;
+    const halted = ids.filter((id) => rollMap[id].halted).length;
+    const top = Math.max(...ids.map((id) => rollMap[id].pct));
+    announcer.current.announce(
+      'rollout',
+      halted > 0
+        ? t('rollout.halted') + ' · ' + t('live.rollout', { pct: top + '%' })
+        : t('live.rollout', { pct: top + '%' }),
+    );
+  }, [rollMap]);
 
-  checkAuth();
+  // Connection state changes announce politely (coalesced with rollout).
+  const status = sseStatus.value;
+  useEffect(() => {
+    announcer.current.announce('staleness', t('live.staleness', { state: status }));
+  }, [status]);
+
+  // A freeze is an emergency — assertive + immediate (bypasses the throttle).
+  const frozen = freeze.value.active;
+  useEffect(() => {
+    if (frozen) announcer.current.announce('freeze', t('live.freeze'));
+  }, [frozen]);
+
+  useEffect(() => () => announcer.current.dispose(), []);
+
+  return (
+    <>
+      <div class="sr-only" aria-live="polite" aria-atomic="true" data-live="polite">
+        {polite}
+      </div>
+      <div class="sr-only" role="alert" aria-live="assertive" aria-atomic="true" data-live="assertive">
+        {assertive}
+      </div>
+    </>
+  );
 }
 
-async function checkAuth() {
-  try {
-    const resp = await fetch('/v1/me', { credentials: 'include' });
-    if (resp.status === 401) {
-      // Redirect to home (spine OIDC will be set up there)
-      window.location.href = '/';
-      return;
-    }
-    if (resp.ok) {
-      const session = await resp.json();
-      sessionState.value = session;
-      loadingState.value = false;
-    } else {
-      errorState.value = `Auth failed: ${resp.status}`;
-      loadingState.value = false;
-    }
-  } catch (e) {
-    errorState.value = `Auth error: ${e}`;
-    loadingState.value = false;
-  }
+// initials derives a compact 1–2 char avatar label from the principal's
+// subject (e.g. "k.rivera" → "KR", "auditor" → "AU").
+function initials(sub: string): string {
+  const parts = sub.split(/[.@_\-\s]+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return sub.slice(0, 2).toUpperCase();
+}
+
+// orgLabel shows the identity-provider domain under the username, when present.
+function orgLabel(email: string): string {
+  const at = email.indexOf('@');
+  return at >= 0 ? email.slice(at + 1) : email;
+}
+
+function LoginView() {
+  return (
+    <div class="app-auth">
+      <div class="auth-box">
+        <h1>Tokenomics Admin</h1>
+        <p class="muted">Sign in with your organization's identity provider.</p>
+        {authError.value && <p class="warn">{authError.value}</p>}
+        <button class="btn btn-primary" data-action="sso-login" onClick={login}>
+          Sign in with SSO
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// FreezeButton is an ADMIN action (CapFreeze): viewers never see it. The POST
+// initiates the four-eyes freeze (queued until a distinct approver co-signs).
+function FreezeButton({ disabled, tip }: { disabled: boolean; tip: string }) {
+  const [note, setNote] = useState('');
+  return (
+    <span>
+      <button
+        class="btn btn-danger"
+        data-action="freeze"
+        disabled={disabled}
+        title={disabled ? tip : 'Initiate the emergency fleet freeze (four-eyes)'}
+        onClick={async () => {
+          try {
+            // Fleet-wide freeze carries a TTL (VAL-DEPLOY-011 {ttl}); default 1h.
+            const resp = await postFreeze('spa-initiated', 3600);
+            setNote(resp.ok || resp.status === 202 ? 'freeze queued for approval' : `freeze: ${resp.status}`);
+          } catch {
+            setNote('freeze failed (offline?)');
+          }
+        }}
+      >
+        Freeze fleet
+      </button>
+      {note && <span class="muted"> {note}</span>}
+    </span>
+  );
 }
