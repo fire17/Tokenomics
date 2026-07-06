@@ -1,0 +1,7 @@
+{"schema_version":"1","action":"request","peer":"dev-b"}
+{"schema_version":"1","action":"accept","peer":"dev-b"}
+{"schema_version":"1","action":"decline","peer":"dev-b"}
+{"schema_version":"1","action":"cancel","peer":"dev-b"}
+{"schema_version":"1","action":"unfriend","peer":"dev-b"}
+{"schema_version":"1","action":"block","peer":"dev-b"}
+{"schema_version":"1","action":"unblock","peer":"dev-b"}

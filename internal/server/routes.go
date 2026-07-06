@@ -1,0 +1,176 @@
+package server
+
+import "net/http"
+
+// routes builds the /v1 mux. Go 1.22+ method+wildcard patterns give correct
+// 404 (unknown path) and 405 (known path, wrong method) for free, and named
+// wildcards ({id},{sha256},{v},{dev}) are read via r.PathValue. Routes are
+// append-only (P20). Auth transport is the SEAM-AUTH non-goal; capability checks
+// live in the handlers.
+//
+// Non-goal routes (enroll/desired/report, PUT skill upload, the SPA) are owned by
+// their own slices and are intentionally absent here.
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+
+	// Idempotency-Key cache for admin (OIDC-session) mutations (RES-11a). Created
+	// once here and captured by the mutation wrappers below; a replay with the same
+	// key returns the original result and runs the side effect exactly once.
+	ic := newIdemCache()
+
+	// Health/readiness — unauthenticated, leaks nothing (VAL-SRV-002).
+	mux.HandleFunc("GET /v1/healthz", s.handleHealthz)
+
+	// ---- SSO / RBAC (this track) -------------------------------------------
+	// OIDC Auth-Code+PKCE login flow (VAL-RBAC-009): login begins the flow, the
+	// callback exchanges the code and mints a cookie session, logout destroys it.
+	mux.HandleFunc("GET /v1/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("GET /v1/auth/callback", s.handleAuthCallback)
+	mux.HandleFunc("POST /v1/auth/logout", s.handleAuthLogout)
+	// Single-use argon2id break-glass emergency access (VAL-RBAC-006).
+	mux.HandleFunc("POST /v1/auth/break-glass", s.handleBreakGlass)
+	// Authenticated principal identity + role + CSRF token (VAL-RBAC-002).
+	mux.HandleFunc("GET /v1/me", s.handleMe)
+	// Hash-chained, tamper-evident audit log of privileged actions (VAL-AUDIT-001/002).
+	// The audit MIDDLEWARE (buildChain) appends one entry per successful admin
+	// mutation; this route reads the chain (Auditor-capability gated) and, with
+	// ?verify=1, runs the tamper-detection pass. It supersedes the earlier
+	// AdminStore-backed handleAuditLog — the DESIGN §17 log IS hash-chained; the
+	// RBAC-grant audit remains directly available via the AdminStore.
+	mux.HandleFunc("GET /v1/audit", s.handleAudit)
+	// Fleet-wide deploy (four-eyes for target="*", VAL-RBAC-003) and the emergency
+	// freeze kill-switch (four-eyes, VAL-RBAC-004). Cookie-session mutations are
+	// CSRF-guarded (VAL-RBAC-008) and Idempotency-Key-deduped.
+	mux.HandleFunc("POST /v1/deploy", s.withCSRF(s.withIdempotency(ic, s.handleDeploy)))
+	mux.HandleFunc("POST /v1/freeze", s.withCSRF(s.withIdempotency(ic, s.handleFreeze)))
+
+	// Assignments (§B assign a config to one/all devs) + deploy history. A
+	// single-dev assignment activates immediately; a fleet-wide ("*") assignment
+	// is created pending behind a four-eyes approval and does not execute until a
+	// distinct approver co-signs (VAL-DEPLOY-001/002/003). Manual deploy is
+	// POST /v1/deploy {assignment_id} above; periodic runs fire server-side.
+	mux.HandleFunc("POST /v1/assignments", s.withCSRF(s.withIdempotency(ic, s.handleCreateAssignment)))
+	mux.HandleFunc("GET /v1/assignments", s.handleListAssignments)
+	mux.HandleFunc("DELETE /v1/assignments/{id}", s.withCSRF(s.withIdempotency(ic, s.handleDeleteAssignment)))
+	mux.HandleFunc("GET /v1/deploys", s.handleDeployHistory)
+
+	// OpenAPI document over all /v1 admin routes, embedding the policy.Policy
+	// JSON-schema (RES-22, VAL-OPENAPI-001).
+	mux.HandleFunc("GET /v1/openapi.json", s.handleOpenAPI)
+
+	// Admin SSE stream (VAL-SRV-003).
+	mux.HandleFunc("GET /v1/fleet/events", s.handleFleetEvents)
+
+	// Paged fleet feed — the SPA store's snapshot source (VAL-FLEET-001
+	// substrate; VAL-SPA-018/025 refetch target).
+	mux.HandleFunc("GET /v1/fleet", s.handleFleetList)
+
+	// Dev-agent TRANSPORT (mTLS): authoritative inbox pull, at-least-once outbox
+	// with client-UUID dedupe, and the agent nudge SSE stream (VAL-PROTO-001/002/003).
+	mux.HandleFunc("GET /v1/inbox", s.handleInbox)
+	mux.HandleFunc("POST /v1/outbox", s.handleOutbox)
+	mux.HandleFunc("GET /v1/nudge", s.handleNudge)
+
+	// Authoritative friend-edge read (RES-FRIEND item 4, VAL-FRIEND-010/014):
+	// backs Substrate.Friends + friends-only presence. mTLS, per-cert
+	// rate-limited like the other agent data routes.
+	mux.HandleFunc("GET /v1/friends", s.handleFriendsRead)
+
+	// Agent central-report ingest (mTLS): gzip cr2 CentralReport + consented subset
+	// stored verbatim, natural-key idempotent, missing-sha reconcile
+	// (VAL-REPORT-001..005, VAL-IDEM-002).
+	mux.HandleFunc("POST /v1/report", s.handleReport)
+
+	// Signed desired-state pull (RES-7) + the root-signed trust-bundle fallback:
+	// ETag/304-gated agent fast paths (VAL-DESIRED-001/008).
+	mux.HandleFunc("GET /v1/desired", s.handleDesired)
+	mux.HandleFunc("GET /v1/trust", s.handleTrust)
+
+	// Version inventory + per-dev inventory (VAL-SRV-011/012).
+	mux.HandleFunc("GET /v1/fleet/versions", s.handleFleetVersions)
+	mux.HandleFunc("GET /v1/inventory/{dev}", s.handleInventory)
+
+	// Fleet usage/cost — cost is server-DERIVED from consented usage tokens via
+	// config.CostUSD, never a consented ReportField (PRIV-001, RES-8).
+	mux.HandleFunc("GET /v1/fleet/usage", s.handleFleetUsage)
+
+	// Consent lifecycle (RES-8 §9, ADR-S10, P18): admin plane may ONLY revoke
+	// (forced opt-out, never grant-on-behalf); the dev-agent plane self-services its
+	// own grant/revoke. A revoke runs the two-phase purge + records the proof
+	// (CONSENT-004..007). NOT CSRF-wrapped — the agent plane authenticates by mTLS,
+	// not a browser session.
+	mux.HandleFunc("POST /v1/consent", s.handleConsent)
+
+	// Skills roster + content (VAL-SRV-004/005/006) + streamed CAS blob upload
+	// (VAL-REPORT-006; exempt from the 256KB envelope cap, own ≤5MB cap).
+	mux.HandleFunc("GET /v1/devs/{id}/skills", s.handleDevSkills)
+	mux.HandleFunc("GET /v1/skills/{sha256}", s.handleSkillContent)
+	mux.HandleFunc("PUT /v1/skills/{sha256}", s.handleSkillUpload)
+
+	// Suggestions accept/reject — spine owns the write (VAL-SRV-007). Mutations are
+	// Idempotency-Key-deduped (VAL-IDEM-001). GET lists the SuggestionReviewQueue
+	// (VAL-DEPLOY-014).
+	mux.HandleFunc("GET /v1/suggestions", s.handleListSuggestions)
+	mux.HandleFunc("POST /v1/suggestions/{id}/accept", s.withCSRF(s.withIdempotency(ic, s.handleSuggestionAccept)))
+	mux.HandleFunc("POST /v1/suggestions/{id}/reject", s.withCSRF(s.withIdempotency(ic, s.handleSuggestionReject)))
+
+	// Org default (singleton) + four-eyes queue (VAL-SRV-008/009/010). Mutations are
+	// Idempotency-Key-deduped (VAL-IDEM-001).
+	mux.HandleFunc("PUT /v1/configs/{id}/default", s.withCSRF(s.withIdempotency(ic, s.handleSetOrgDefault)))
+	mux.HandleFunc("DELETE /v1/configs/default", s.withCSRF(s.withIdempotency(ic, s.handleClearOrgDefault)))
+	// The rev-scoped clear shape is NOT canonical — there is one org default, so
+	// clearing uses the singleton path above. This explicit stub returns 404 to
+	// steer callers to it (VAL-SRV-009: the rev-scoped DELETE is not routed).
+	mux.HandleFunc("DELETE /v1/configs/{id}/default", s.handleRevScopedClearRejected)
+	mux.HandleFunc("GET /v1/approvals", s.handleListApprovals)
+	mux.HandleFunc("POST /v1/approvals/{id}/approve", s.withCSRF(s.withIdempotency(ic, s.handleApprove)))
+	mux.HandleFunc("POST /v1/approvals/{id}/reject", s.withCSRF(s.withIdempotency(ic, s.handleRejectApproval)))
+
+	// Verified rollback: re-assign a prior immutable rev, bump DesiredState.Version,
+	// re-sign with the online sub-key, and audit the action (VAL-SIGN-004). CSRF- +
+	// Idempotency-guarded like the other admin mutations.
+	mux.HandleFunc("POST /v1/configs/{id}/rollback", s.withCSRF(s.withIdempotency(ic, s.handleRollback)))
+
+	// Config read surface (readable drafts/org-default — supports SRV-007/008/009 evidence)
+	// + the SPA config editor's save/delete/preview surface (VAL-CONFIG-001/002/003;
+	// preview VAL-CONFIG-009..016). Save/delete are CSRF- + Idempotency-guarded admin
+	// mutations; preview is a compute-only read of the edited candidate policy.
+	mux.HandleFunc("GET /v1/configs", s.handleListConfigs)
+	mux.HandleFunc("POST /v1/configs", s.withCSRF(s.withIdempotency(ic, s.handleCreateConfig)))
+	mux.HandleFunc("POST /v1/configs/{id}/preview", s.handlePreviewConfig)
+	// DELETE the content-addressed rev {id}. The literal singleton path
+	// DELETE /v1/configs/default is a MORE-SPECIFIC pattern (registered above) and
+	// wins for "default", so this never shadows the org-default clear (VAL-CONFIG-005).
+	mux.HandleFunc("DELETE /v1/configs/{id}", s.withCSRF(s.withIdempotency(ic, s.handleDeleteConfig)))
+
+	// Admin thread read — metadata + (for non-auditors) chat body. The read-only
+	// Auditor principal is served metadata ONLY: chat bodies are filtered out
+	// server-side (the auditor PII carve-out, VAL-AUDIT-003).
+	mux.HandleFunc("GET /v1/threads/{id}", s.handleThread)
+	// Admin→dev SEND (§D bidirectional chat, GAP-001): CSRF + Idempotency-wrapped
+	// like every cookie-authed admin mutation; CapMessageDev-gated in the handler.
+	mux.HandleFunc("POST /v1/threads/{id}", s.withCSRF(s.withIdempotency(ic, s.handleThreadPost)))
+
+	// Release pointer (signed; self-update apply is an adjacent seam, VAL-SRV-013).
+	mux.HandleFunc("GET /v1/releases/{v}", s.handleRelease)
+
+	// Device enrollment + identity (RES-15, VAL-ENROLL-001..006). enroll is
+	// token-authed, renew is mTLS-current-cert-authed (both handled in-handler, not
+	// via the admin auth seam); the enrollment-token admin slice is capability-gated.
+	mux.HandleFunc("POST /v1/enroll", s.handleEnroll)
+	mux.HandleFunc("POST /v1/renew", s.handleRenew)
+	mux.HandleFunc("POST /v1/enroll/token", s.withCSRF(s.withIdempotency(ic, s.handleMintEnrollToken)))
+	mux.HandleFunc("GET /v1/enroll/tokens", s.handleListEnrollTokens)
+	// Pending (unused/unrevoked/unexpired) tokens for the onboarding surface —
+	// the revocable list (VAL-FLEET-017/018).
+	mux.HandleFunc("GET /v1/enroll/pending", s.handlePendingEnrollTokens)
+	mux.HandleFunc("DELETE /v1/enroll/token/{id}", s.withCSRF(s.withIdempotency(ic, s.handleRevokeEnrollToken)))
+
+	// Device offboarding (RES-FRIEND item 5, VAL-FRIEND-015/016): denylist every
+	// cert serial issued to the dev + centrally purge its friend edges and
+	// blocks rows. Enrollment-lifecycle admin slice pattern: capability-gated
+	// in-handler (see offboard.go).
+	mux.HandleFunc("POST /v1/devs/{id}/revoke", s.handleRevokeDev)
+
+	return mux
+}

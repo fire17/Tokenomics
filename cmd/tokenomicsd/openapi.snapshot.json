@@ -1,49 +1,447 @@
 {
-  "openapi": "3.0.3",
-  "info": {
-    "title": "Tokenomics control-plane API",
-    "version": "v1",
-    "description": "The /v1 spine surface"
+  "components": {
+    "schemas": {
+      "Policy": {
+        "properties": {
+          "locks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "string"
+          },
+          "sensitivity": {
+            "properties": {
+              "default_sensitive": {
+                "type": "boolean"
+              },
+              "non_sensitive_repos": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "required_auth_for_sensitive": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "default_sensitive",
+              "non_sensitive_repos",
+              "required_auth_for_sensitive"
+            ],
+            "type": "object"
+          },
+          "tools": {
+            "items": {
+              "properties": {
+                "desired": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "pin": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "tools"
+        ],
+        "type": "object"
+      }
+    }
   },
+  "info": {
+    "description": "The /v1 spine surface. The Policy component is the headless-owned policy.Policy JSON-schema (RES-22).",
+    "title": "Tokenomics control-plane API",
+    "version": "v1"
+  },
+  "openapi": "3.0.3",
   "paths": {
-    "/v1/me": {
+    "/v1/approvals": {
       "get": {
-        "summary": "Get current session"
+        "operationId": "get_v1_approvals",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Pending four-eyes approval queue."
       }
     },
-    "/v1/fleet": {
-      "get": {
-        "summary": "List devices with pagination"
+    "/v1/approvals/{id}/approve": {
+      "post": {
+        "operationId": "post_v1_approvals_id_approve",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Co-sign a four-eyes op."
       }
     },
-    "/v1/fleet/events": {
-      "get": {
-        "summary": "Fleet events SSE stream"
-      }
-    },
-    "/v1/fleet/versions": {
-      "get": {
-        "summary": "Version histogram and pending waves"
+    "/v1/approvals/{id}/reject": {
+      "post": {
+        "operationId": "post_v1_approvals_id_reject",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Reject a four-eyes op."
       }
     },
     "/v1/configs": {
       "get": {
-        "summary": "List configs"
+        "operationId": "get_v1_configs",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "List named configs + the org default."
+      },
+      "post": {
+        "operationId": "post_v1_configs",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Save a policy as a content-addressed rev (dedupes)."
       }
     },
-    "/v1/audit": {
-      "get": {
-        "summary": "Audit log"
+    "/v1/configs/default": {
+      "delete": {
+        "operationId": "delete_v1_configs_default",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Clear the org default (four-eyes)."
       }
     },
-    "/v1/openapi.json": {
+    "/v1/configs/{id}": {
+      "delete": {
+        "operationId": "delete_v1_configs_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Delete a content-addressed config rev."
+      }
+    },
+    "/v1/configs/{id}/default": {
+      "put": {
+        "operationId": "put_v1_configs_id_default",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Set the org default (four-eyes)."
+      }
+    },
+    "/v1/configs/{id}/preview": {
+      "post": {
+        "operationId": "post_v1_configs_id_preview",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Preview the diff + fleet delta of an edited policy."
+      }
+    },
+    "/v1/desired": {
       "get": {
-        "summary": "This OpenAPI document"
+        "operationId": "get_v1_desired",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Signed per-dev desired-state pull (ETag/304)."
+      }
+    },
+    "/v1/devs/{id}/revoke": {
+      "post": {
+        "operationId": "post_v1_devs_id_revoke",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Revoke/offboard a device: denylist its certs + purge friend edges/blocks."
+      }
+    },
+    "/v1/devs/{id}/skills": {
+      "get": {
+        "operationId": "get_v1_devs_id_skills",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Device skill roster (no blob content)."
+      }
+    },
+    "/v1/enroll": {
+      "post": {
+        "operationId": "post_v1_enroll",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Device enrollment (token-authed)."
+      }
+    },
+    "/v1/enroll/token": {
+      "post": {
+        "operationId": "post_v1_enroll_token",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Mint a single-use enrollment token."
+      }
+    },
+    "/v1/enroll/token/{id}": {
+      "delete": {
+        "operationId": "delete_v1_enroll_token_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Revoke an enrollment token."
+      }
+    },
+    "/v1/enroll/tokens": {
+      "get": {
+        "operationId": "get_v1_enroll_tokens",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "List outstanding enrollment tokens."
+      }
+    },
+    "/v1/fleet/events": {
+      "get": {
+        "operationId": "get_v1_fleet_events",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Admin fleet-events SSE stream."
+      }
+    },
+    "/v1/fleet/versions": {
+      "get": {
+        "operationId": "get_v1_fleet_versions",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Pre-aggregated version-drift histogram."
+      }
+    },
+    "/v1/friends": {
+      "get": {
+        "operationId": "get_v1_friends",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Agent authoritative friend-edge read (mTLS)."
       }
     },
     "/v1/healthz": {
       "get": {
-        "summary": "Health check"
+        "operationId": "get_v1_healthz",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Liveness/readiness probe (unauthenticated)."
+      }
+    },
+    "/v1/inbox": {
+      "get": {
+        "operationId": "get_v1_inbox",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Agent inbox pull (mTLS)."
+      }
+    },
+    "/v1/inventory/{dev}": {
+      "get": {
+        "operationId": "get_v1_inventory_dev",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Per-device consented inventory subset."
+      }
+    },
+    "/v1/nudge": {
+      "get": {
+        "operationId": "get_v1_nudge",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Agent nudge SSE stream (mTLS)."
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "get_v1_openapi_json",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "This OpenAPI document (RES-22)."
+      }
+    },
+    "/v1/outbox": {
+      "post": {
+        "operationId": "post_v1_outbox",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Agent outbox send (mTLS); dedupes on client_uuid."
+      }
+    },
+    "/v1/releases/{v}": {
+      "get": {
+        "operationId": "get_v1_releases_v",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Signed release pointer."
+      }
+    },
+    "/v1/renew": {
+      "post": {
+        "operationId": "post_v1_renew",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Device cert renewal (mTLS-authed)."
+      }
+    },
+    "/v1/report": {
+      "post": {
+        "operationId": "post_v1_report",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Agent central-report ingest (mTLS); cr2, natural-key idempotent."
+      }
+    },
+    "/v1/skills/{sha256}": {
+      "get": {
+        "operationId": "get_v1_skills_sha256",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Skill blob content (capability + consent gated)."
+      },
+      "put": {
+        "operationId": "put_v1_skills_sha256",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Skill blob upload (streamed CAS, ≤5MB)."
+      }
+    },
+    "/v1/suggestions/{id}/accept": {
+      "post": {
+        "operationId": "post_v1_suggestions_id_accept",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Accept a config suggestion (writes an org-config-draft)."
+      }
+    },
+    "/v1/suggestions/{id}/reject": {
+      "post": {
+        "operationId": "post_v1_suggestions_id_reject",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Reject a config suggestion."
+      }
+    },
+    "/v1/trust": {
+      "get": {
+        "operationId": "get_v1_trust",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Root-signed trust-bundle fallback."
       }
     }
   }

@@ -1,3 +1,4 @@
+//go:build ignore
 // +build ignore
 
 package main
@@ -5,15 +6,18 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
 )
 
 func main() {
-	// Build the SPA using esbuild
+	// Build the SPA using esbuild (Go API — zero Node.js at build time).
 	// Find repo root by looking for go.mod
 	var repoRoot string
 	for _, candidate := range []string{
@@ -43,7 +47,14 @@ func main() {
 	}
 	distDir = absDistDir
 
-	if err := os.MkdirAll(distDir, 0755); err != nil {
+	// Clean the whole dist tree so exactly one main-*.js entry + a fresh set of
+	// split chunks/ live in dist (a non-recursive file sweep would leak stale
+	// chunks under dist/chunks/ across builds).
+	if err := os.RemoveAll(distDir); err != nil {
+		fmt.Fprintf(os.Stderr, "clean dist: %v\n", err)
+		os.Exit(1)
+	}
+	if err := os.MkdirAll(distDir, 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "create dist: %v\n", err)
 		os.Exit(1)
 	}
@@ -54,71 +65,74 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Vendored runtime deps (web/vendor/): preact + signals module builds are
+	// committed to the repo and BUNDLED into the output, so the served app is
+	// fully self-contained — no CDN/import-map, which is what lets the spine
+	// enforce a strict `script-src 'self'` CSP (VAL-SPA-017).
+	vendorAbs := func(rel string) string {
+		p, err := filepath.Abs(filepath.Join(repoRoot, rel))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "abs vendor %s: %v\n", rel, err)
+			os.Exit(1)
+		}
+		if _, err := os.Stat(p); err != nil {
+			fmt.Fprintf(os.Stderr, "vendored dep missing: %s\n", p)
+			os.Exit(1)
+		}
+		return p
+	}
+	aliases := map[string]string{
+		"preact":               vendorAbs("web/vendor/preact/preact.module.js"),
+		"preact/hooks":         vendorAbs("web/vendor/preact-hooks/hooks.module.js"),
+		"preact/jsx-runtime":   vendorAbs("web/vendor/preact-jsx-runtime/jsxRuntime.module.js"),
+		"@preact/signals":      vendorAbs("web/vendor/signals/signals.module.js"),
+		"@preact/signals-core": vendorAbs("web/vendor/signals-core/signals-core.module.js"),
+	}
+
 	fmt.Fprintf(os.Stderr, "Building SPA:\n  repo: %s\n  entry: %s\n  dist: %s\n", repoRoot, entryPoint, distDir)
 
-	// Verify the entry point exists
-	info, err := os.Stat(entryPoint)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: entry point stat failed: %v\n", err)
-		os.Exit(1)
-	}
-	fmt.Fprintf(os.Stderr, "  entry exists: %v bytes\n", info.Size())
-
 	result := api.Build(api.BuildOptions{
-		EntryPoints: []string{entryPoint},
-		Outdir:      distDir,
-		Bundle:      true,
-		Write:       true,  // Actually write files to disk
+		EntryPoints:       []string{entryPoint},
+		Outdir:            distDir,
+		Bundle:            true,
+		Write:             true,
+		Metafile:          true,
 		MinifyWhitespace:  true,
 		MinifyIdentifiers: true,
 		MinifySyntax:      true,
-		Sourcemap:   api.SourceMapExternal,
-		Format:      api.FormatESModule,
+		Sourcemap:         api.SourceMapExternal,
+		Format:            api.FormatESModule,
+		// Route-split lazy views (web/src/lazyviews.tsx): every dynamic import()
+		// becomes its own output chunk, so the config editor / deploy / per-dev
+		// detail / audit / skill-viewer leave the initial fleet-route bundle and
+		// load on first navigation (VAL-SPA-004). Splitting requires Format=esm.
+		Splitting: true,
 		Loader: map[string]api.Loader{
 			".tsx": api.LoaderTSX,
 			".ts":  api.LoaderTS,
 		},
-		JSX:      api.JSXAutomatic,
+		JSX:             api.JSXAutomatic,
 		JSXImportSource: "preact",
-		// Mark preact ecosystem as external (loaded from CDN/import-map)
-		External: []string{"preact", "@preact/signals", "@preact/*"},
-		// Content-hashing for immutable caching
+		Alias:           aliases,
+		// Content-hashing for immutable caching. Split chunks land under
+		// dist/chunks/ so the top level of dist holds ONLY the main-* entry assets
+		// (updateIndexHTML + the bundle-budget gate key off that).
 		EntryNames: "[name]-[hash]",
-		LogLevel: api.LogLevelInfo,
+		ChunkNames: "chunks/[name]-[hash]",
+		LogLevel:   api.LogLevelInfo,
 	})
 
 	fmt.Fprintf(os.Stderr, "Build complete: %d errors, %d warnings\n", len(result.Errors), len(result.Warnings))
-
-	// Check what was actually created
-	if entries, err := os.ReadDir(distDir); err == nil {
-		fmt.Fprintf(os.Stderr, "Files in dist:\n")
-		for _, e := range entries {
-			info, _ := e.Info()
-			fmt.Fprintf(os.Stderr, "  %s (%d bytes)\n", e.Name(), info.Size())
-		}
-	} else {
-		fmt.Fprintf(os.Stderr, "Failed to list dist dir: %v\n", err)
+	for _, e := range result.Errors {
+		fmt.Fprintf(os.Stderr, "  error: %v\n", e)
+	}
+	for _, w := range result.Warnings {
+		fmt.Fprintf(os.Stderr, "  warning: %v\n", w)
+	}
+	if len(result.Errors) > 0 {
+		os.Exit(1)
 	}
 
-	if len(result.Errors) > 0 || len(result.Warnings) > 0 {
-		if len(result.Errors) > 0 {
-			fmt.Fprintf(os.Stderr, "esbuild errors:\n")
-			for _, err := range result.Errors {
-				fmt.Fprintf(os.Stderr, "  %v\n", err)
-			}
-		}
-		if len(result.Warnings) > 0 {
-			fmt.Fprintf(os.Stderr, "esbuild warnings:\n")
-			for _, warn := range result.Warnings {
-				fmt.Fprintf(os.Stderr, "  %v\n", warn)
-			}
-		}
-		if len(result.Errors) > 0 {
-			os.Exit(1)
-		}
-	}
-
-	// Write the bundle size report and update index.html
 	if entries, err := os.ReadDir(distDir); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && filepath.Ext(e.Name()) == ".js" {
@@ -126,6 +140,17 @@ func main() {
 				fmt.Printf("SPA bundle: %s (%d bytes)\n", e.Name(), info.Size())
 			}
 		}
+	}
+
+	// Write the initial critical-path manifest so the bundle-budget gate
+	// (VAL-SPA-002/003) measures the REAL first-load payload — the entry plus the
+	// shared chunks it STATICALLY imports (the preact/signals runtime + landing
+	// view) — and NOT the lazy view chunks (configs/deploy/detail/skills/audit),
+	// which are fetched only on navigation. Derived from esbuild's metafile so it
+	// stays correct as the chunk graph changes.
+	if err := writeInitialManifest(distDir, result.Metafile); err != nil {
+		fmt.Fprintf(os.Stderr, "write initial manifest: %v\n", err)
+		os.Exit(1)
 	}
 
 	// Update the index.html to reference the built bundle
@@ -136,6 +161,104 @@ func main() {
 	}
 
 	fmt.Fprintf(os.Stderr, "SPA build complete\n")
+}
+
+// writeInitialManifest parses esbuild's metafile and writes
+// dist/initial-manifest.json: the sorted basenames (relative to dist) of the
+// entry bundle, the entry CSS, and every chunk reachable from the entry via a
+// STATIC import (kind "import-statement") — i.e. the true first-load payload.
+// Lazy view chunks, reached only via "dynamic-import", are excluded.
+func writeInitialManifest(distDir, metafileJSON string) error {
+	var mf struct {
+		Outputs map[string]struct {
+			Imports []struct {
+				Path string `json:"path"`
+				Kind string `json:"kind"`
+			} `json:"imports"`
+			EntryPoint string `json:"entryPoint"`
+			CSSBundle  string `json:"cssBundle"`
+		} `json:"outputs"`
+	}
+	if err := json.Unmarshal([]byte(metafileJSON), &mf); err != nil {
+		return fmt.Errorf("parse metafile: %w", err)
+	}
+
+	// Index outputs by their path RELATIVE TO dist (metafile keys are cwd-relative
+	// or absolute; we normalize on the last "dist/" segment so "chunks/…" is kept).
+	type edge struct{ rel, kind string }
+	type node struct {
+		imports []edge
+		css     string
+	}
+	byRel := map[string]node{}
+	var entryRel string
+	for outPath, o := range mf.Outputs {
+		rel := distRel(outPath)
+		imps := make([]edge, 0, len(o.Imports))
+		for _, im := range o.Imports {
+			imps = append(imps, edge{distRel(im.Path), im.Kind})
+		}
+		byRel[rel] = node{imports: imps, css: distRel(o.CSSBundle)}
+		if o.EntryPoint != "" && strings.HasPrefix(rel, "main-") && strings.HasSuffix(rel, ".js") {
+			entryRel = rel
+		}
+	}
+	if entryRel == "" {
+		return fmt.Errorf("metafile: no main-*.js entry output found")
+	}
+
+	// BFS the entry's STATIC import graph.
+	initial := map[string]bool{}
+	queue := []string{entryRel}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if initial[cur] {
+			continue
+		}
+		initial[cur] = true
+		for _, im := range byRel[cur].imports {
+			if im.kind == "import-statement" && !initial[im.rel] {
+				queue = append(queue, im.rel)
+			}
+		}
+	}
+	// The entry CSS is always on the critical path (linked in <head>).
+	if css := byRel[entryRel].css; css != "" && css != "." {
+		initial[css] = true
+	}
+
+	files := make([]string, 0, len(initial))
+	for f := range initial {
+		files = append(files, f)
+	}
+	sort.Strings(files)
+
+	out, err := json.MarshalIndent(struct {
+		Entry string   `json:"entry"`
+		Files []string `json:"files"`
+	}{Entry: entryRel, Files: files}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(distDir, "initial-manifest.json"), append(out, '\n'), 0o644)
+}
+
+// distRel normalizes a metafile path to its location relative to the dist dir,
+// keeping any "chunks/" subdir. Metafile paths may be cwd-relative or absolute;
+// we key on the last "dist/" segment.
+func distRel(p string) string {
+	if p == "" {
+		return ""
+	}
+	p = filepath.ToSlash(p)
+	if i := strings.LastIndex(p, "/dist/"); i >= 0 {
+		return p[i+len("/dist/"):]
+	}
+	if strings.HasPrefix(p, "dist/") {
+		return p[len("dist/"):]
+	}
+	return filepath.Base(p)
 }
 
 func updateIndexHTML(indexPath string, distDir string) error {
@@ -170,8 +293,10 @@ func updateIndexHTML(indexPath string, distDir string) error {
 	}
 	sri := "sha256-" + base64SRI(bundleContent)
 
-	// Generate index.html with the built bundle reference
-	// The bundle is in dist/ subdirectory, so reference it with /dist/ prefix
+	// Generate index.html referencing only same-origin assets: the bundle is
+	// self-contained (vendored preact), so the page runs clean under the strict
+	// `script-src 'self'` CSP the server sends (VAL-SPA-017). No import map, no
+	// inline script, no CDN.
 	html := fmt.Sprintf(`<!doctype html>
 <html lang="en">
 <head>
@@ -179,32 +304,22 @@ func updateIndexHTML(indexPath string, distDir string) error {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Tokenomics Admin</title>
   <meta name="color-scheme" content="light dark" />
-  %s
-  <script type="importmap">
-  {
-    "imports": {
-      "preact": "https://esm.sh/preact@10.19.2",
-      "preact/": "https://esm.sh/preact@10.19.2/",
-      "@preact/signals": "https://esm.sh/@preact/signals@1.2.2"
-    }
-  }
-  </script>
+%s  <script type="module" src="/dist/%s" integrity="%s"></script>
 </head>
 <body>
   <main id="app"></main>
-  <script type="module" src="/dist/%s" integrity="%s"></script>
 </body>
 </html>
 `, cssRef(cssFile), bundleFile, sri)
 
-	return os.WriteFile(indexPath, []byte(html), 0644)
+	return os.WriteFile(indexPath, []byte(html), 0o644)
 }
 
 func cssRef(cssFile string) string {
 	if cssFile == "" {
 		return ""
 	}
-	return fmt.Sprintf(`  <link rel="stylesheet" href="/dist/%s" />`, cssFile)
+	return fmt.Sprintf("  <link rel=\"stylesheet\" href=\"/dist/%s\" />\n", cssFile)
 }
 
 func base64SRI(data []byte) string {
