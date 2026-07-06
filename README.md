@@ -12,8 +12,10 @@ toward improvements. It ships as a single static binary.
 > JSON snapshot contract, native + ccusage data providers, harness/method
 > detection, the interactive Charm TUI (dashboard · first-run questionnaire ·
 > recommendations menu · side-by-side compare · settings), and the non-interactive
-> headless backbone (`report` / `policy`) are all in place. Recommendation
-> **actions are placeholders** (descriptive text only) — real install/enable is a
+> headless backbone (`report` · `policy [lint]` · `apply` · `config` · `recs` ·
+> `profile` · `desired` · `msg` · `agent`) are all in place, alongside the
+> enterprise control-plane server (`cmd/tokenomicsd`). Recommendation **install
+> actions are placeholders** (descriptive text only) — real install/enable is a
 > later phase (see [Out of scope](#out-of-scope)).
 
 ## Build & run
@@ -29,6 +31,37 @@ go build -o tokenomics ./cmd/tokenomics   # single static binary
 ```
 
 Requires Go 1.26+. `go vet ./...` and `go test ./...` are green.
+
+**Platform:** Unix (macOS / Linux) is supported and tested. Windows is unverified —
+the `--dev` auto-reload re-execs the rebuilt binary with `syscall.Exec`, which is
+Unix-only; the rest of the tool is portable Go, but the dev-reload path won't build
+or run on Windows as-is.
+
+## Quality gates
+
+`make ci` is the single merge gate — every check below must be green before a change
+lands (each is also runnable standalone; run `make help` for the full list):
+
+| Gate | `make` target | What it enforces |
+| --- | --- | --- |
+| **Vet** | `vet` | `go vet ./...` — suspicious constructs. |
+| **Lint** | `lint` | `golangci-lint` + gofumpt formatting; the write-primitive guard (config writes only via `safeio`). |
+| **Test** | `test` | `go test ./...` — unit/contract suites, incl. the arch layering invariant, the SPA gates, the man-page drift check, and the version↔RELEASE_NOTES parity guard. |
+| **Race** | `race` | `go test -race` on the concurrency-bearing packages. |
+| **Coverage** | `cover-check` | Tier-1 per-package floors + a 1.0pp ratchet (coverage never regresses). |
+| **Benchmarks** | `bench-check` | Latency budgets for the hot paths (assemble, ingest, headless). |
+| **Fuzz smoke** | `fuzz-smoke` | Short fuzz run over the parsers/decoders — must find zero crashers. |
+| **Goldens** | `golden` | Byte-deterministic snapshot/render goldens (regen via the package's documented flag/env). |
+| **Supply chain** | `vuln` / `dep-allowlist` / `sbom` | `govulncheck`, the reviewed dependency allowlist, and a CycloneDX SBOM. |
+| **Reproducibility** | `repro` / `repro-build` | Byte-identical rebuilds (`-trimpath`, `CGO_ENABLED=0`). |
+| **Leak / sweep** | `leak` / `sweep-check` | Goroutine-leak delta = 0; no stray junk build artifacts get tracked. |
+
+Segregated (not in `make ci`): `make test-pty` (serialized terminal-interaction
+suite), `make man` / `make man-check` (regenerate + drift-check `man/tokenomics.1`
+from the CLI flag registry), and `make release-check` (the release discipline gate —
+asserts `internal/version/version.go` and the newest `RELEASE_NOTES.md` entry advanced
+together; `scripts/release.sh` never edits either file). `make release` cuts a full
+reproducible, checksummed, tagged release behind a green `make ci`.
 
 ## Run modes
 
@@ -53,17 +86,49 @@ recommendation; also `a` in the recs menu). Press `?` in the UI for keybindings.
 
 ### Headless backbone
 
-Two non-interactive subcommands for automation / enterprise consumption
-(full detail in [`docs/headless.md`](docs/headless.md)):
+A non-interactive verb surface for automation / enterprise consumption, all
+dispatched **before** any flag/TTY logic (full detail in
+[`docs/headless.md`](docs/headless.md)). Every verb is pipe-safe: it never
+prompts, never opens the TUI, and never prints a secret value.
 
-| Command | Emits |
+| Command | Emits / does |
 | --- | --- |
 | `tokenomics report [--json] [--provider native\|ccusage]` | the full snapshot as JSON (identical to `tokenomics --json`) |
-| `tokenomics policy [--policy PATH] [--provider …]` | a **central-report** payload: per-tool desired/present/compliant status from `tokenomic_choices.yml`, plus a summary, headline economics, and a deferred-upload stub |
+| `tokenomics policy [--policy PATH] [--provider …]` | a **central-report** payload: per-tool desired/present/compliant status from `tokenomic_choices.yml`, plus summary, headline economics, and a deferred-upload stub |
+| `tokenomics policy lint [--policy PATH]` | schema-lints the policy file (exit `0` valid / `3` invalid) |
+| `tokenomics apply [--policy PATH \| --from-cache] [--dry-run] [--json]` | reconciles the machine to a desired policy; exit code reflects the outcome (7-code ladder below) |
+| `tokenomics config get\|set\|list\|keys\|path …` | read/write the effective economics table (atomic, `0600`) |
+| `tokenomics recs [list\|order\|move\|reset\|path] …` | inspect/reorder the recommendations **display order** (purely presentational) |
+| `tokenomics recs set <id> <not-installed\|available\|active\|auto>` | override a rec's status (writes the same `rec_overrides.json` the TUI cycle key does; `auto` clears the override, reverting to detection) |
+| `tokenomics recs status [--json] [--provider …]` | each rec's detected vs. effective status + provenance (folds overrides over detection) |
+| `tokenomics recs add --title T --multiplier M […]` | author a new local rec headlessly (the CLI twin of `--author` / the recs-menu `a` key) |
+| `tokenomics profile get\|set\|list\|keys\|path …` | read/write the questionnaire profile + UI preferences |
+| `tokenomics desired author\|diff\|dry-run …` | admin-side DesiredState authoring, structured diff, and reconcile preview |
+| `tokenomics msg inbox\|send\|read\|consent\|suggest\|share\|import\|chat\|friends …` | the local messaging store (threads, dev↔dev chat/friends, rec/config shares) |
+| `tokenomics agent consent\|report\|sync\|verify-release …` | device-side consent state, consent-filtered outbound report, signed-DesiredState pull, and release-pointer verification |
 
-Exit codes: `0` success · `2` bad flag / unknown subcommand · `1` config error or a
-missing/unreadable/invalid policy file. Headless commands **never** prompt and
-**never** print a secret value.
+**General exit codes:** `0` success · `2` bad flag / unknown subcommand · `1`
+config error or a missing/unreadable/invalid input file.
+
+**`apply` exit ladder** (7 outcomes, precedence **2 > 1 > 3 > 6 > 4 > 5 > 0**):
+
+| Code | Meaning |
+| --- | --- |
+| `0` | converged — machine already matches the desired policy |
+| `1` | internal error |
+| `2` | usage error (bad flag / mutually-exclusive `--policy` + `--from-cache`) |
+| `3` | policy failure |
+| `4` | drift — desired ≠ detected |
+| `5` | converged-from-cache (advisory) |
+| `6` | sensitivity violation |
+
+### Enterprise control plane (`cmd/tokenomicsd`)
+
+A separate server binary (`go build ./cmd/tokenomicsd`) hosts the enterprise
+control plane over TLS 1.3: an OIDC-cookie admin plane and an mTLS agent plane,
+an embedded admin SPA (Preact + signals, strict CSP), and an encrypted-at-rest
+messages store. It is **not** built by `make build` (which builds only the CLI).
+See `scripts/dev-enterprise.sh` for the local dev loop.
 
 ## Architecture: a UI-agnostic core behind a frontend seam
 
