@@ -1,12 +1,3 @@
-// Package snapshot defines the single typed, JSON-serializable value that the
-// Tokenomics core engine emits and that every frontend (the Charm TUI, the
-// headless JSON entrypoint, and any future frontend candidate) consumes.
-//
-// This package is the core→frontend contract (VAL-ARCH-002). It is a leaf
-// package: it imports only the standard library and MUST NOT import any
-// presentation/TUI package (VAL-ARCH-001). The JSON shape produced here is the
-// stable contract a non-Go frontend (Node+Ink, Python+Textual, ...) would read
-// (VAL-ARCH-003).
 package snapshot
 
 import (
@@ -183,6 +174,14 @@ type Savings struct {
 	TokensSaved    int64   `json:"tokens_saved"`
 	TokensSavedPct float64 `json:"tokens_saved_pct"`
 	TotalUSD       float64 `json:"total_usd"`
+	// UnpricedModels lists the model names present in the measured usage that the
+	// pricing catalog has NO entry for, so their real tokens contribute $0 to every
+	// cost/savings figure above. It is the honest counterpart to a NEW model showing
+	// live tokens but silent $0 cost: the display layer surfaces a caveat naming
+	// these models (a fresh Claude/Codex model lands here until economics.json gains
+	// its price row). Sorted + deduped by the core (economics.CostBreakdown.Unpriced);
+	// omitempty keeps the JSON clean when every used model is priced.
+	UnpricedModels []string `json:"unpriced_models,omitempty"`
 	// Estimates names the figures that are configurable estimates rather than
 	// realized/measured savings — the display layer flags these with a caveat.
 	Estimates []string `json:"estimates,omitempty"`

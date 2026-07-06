@@ -1,22 +1,3 @@
-// Package policy implements the enterprise tool-policy surface (VAL-HEADLESS-002).
-//
-// An admin declares a DESIRED tool policy — which recommendations developers
-// should have — in a YAML file named tokenomic_choices.yml. The headless
-// service reads it, compares each declared tool against what the machine
-// actually has (the snapshot's detection-driven catalog presence), and emits a
-// structured "central report" payload suitable for a central collector.
-//
-// SCOPE (AGENTS.md hard rule #3, VAL-HEADLESS-002): this is REPORTING ONLY.
-// No install, no enforcement, and no real upload happen here. The central
-// report carries an Upload stub whose status is "deferred" and documents that
-// enforcement/install and real upload are a later phase. Keeping the interfaces
-// clean for that phase is the point of this package.
-//
-// This is a core engine package (VAL-ARCH-001): it imports only the standard
-// library, the leaf snapshot contract, and the YAML parser — never a
-// presentation/TUI package. It prints no secret values (AGENTS.md hard rule #6):
-// only tool ids, presence booleans, host facts already in the snapshot, and
-// headline economics — never a credential, key, token, or account identifier.
 package policy
 
 import (
@@ -53,29 +34,113 @@ const maxAliasExpansion = 1 << 20 // 1,048,576 nodes
 
 // CentralReportSchemaVersion identifies the central-report JSON contract. Bump
 // it when the payload shape changes in a way a central collector must notice.
-const CentralReportSchemaVersion = "cr1"
+//
+// cr2 (RES-5) is additive over cr1: it introduces the optional embedded
+// `reconcile` brief (nil on the report-only `policy` path, set on `apply`) plus
+// the optional `policy.rev`/`policy.locks` echoes. Every other field is
+// byte-stable, so a v1 policy's `policy` output is identical to the cr1 golden
+// except the `schema_version` value (VAL-POLICY-017). Spine's version-tolerant
+// ingest (unknown schema_version ⇒ log+ack) accepts cr2 unchanged (RES-6).
+const CentralReportSchemaVersion = "cr2"
 
-// supportedPolicyVersion is the tokenomic_choices.yml schema version this build
-// understands. Version 0 (omitted) is treated as the current version.
-const supportedPolicyVersion = 1
+// defaultPolicyVersion fixes the schema discriminator's zero value: an omitted
+// top-level `version:` is read as v1 (P20, ADR-T1-3), preserving the shipped
+// desired-based behavior. Normalize() and normalizeVersion() map 0 → this.
+const defaultPolicyVersion = 1
+
+// isSupportedPolicyVersion reports whether v is a tokenomic_choices.yml schema
+// version this build understands. v1 shipped (single `tools:` array + per-entry
+// `desired:`); v2 enriches each entry with `state`/`pin` and adds top-level
+// `rev`/`locks`/`sensitivity` (DESIGN §3.1). Validate() rejects anything else
+// (P20 — an unknown future version fails closed rather than being mis-read).
+func isSupportedPolicyVersion(v int) bool { return v == 1 || v == 2 }
 
 // PolicyFileName is the canonical desired-tool policy file name.
 const PolicyFileName = "tokenomic_choices.yml"
 
+// State is a v2 tool's declared desired state (DESIGN §3.1). It supersedes the
+// v1 boolean `desired:`; `state:` wins when both appear. `forbidden` is v2-only
+// and enforcement-deferred in Phase-1 (ADR-T1-11): a forbidden-present tool is
+// reported non-compliant for dashboard honesty, but no removal is performed.
+type State string
+
+const (
+	// StateRequired means the tool must be present (and, once applied, active AND working).
+	StateRequired State = "required"
+	// StateForbidden means the tool must NOT be present (present ⇒ non-compliant; no removal Phase-1).
+	StateForbidden State = "forbidden"
+	// StateOptional means the tool is never enforced — always compliant.
+	StateOptional State = "optional"
+)
+
+// isValidState reports whether s is one of the three known v2 states. An empty
+// state is valid at the type level (it means "unset — migrate from `desired:`");
+// callers that require a resolved state use Resolved().
+func isValidState(s State) bool {
+	return s == StateRequired || s == StateForbidden || s == StateOptional
+}
+
+// Verdict is the SOLE compliance primitive (RES-5, VAL-POLICY-016): every
+// desired-vs-detected decision in this package — the `policy` report, the
+// `apply` reconcile brief, and any SPA projection — routes through it, so the
+// truth table cannot drift between surfaces. Given a resolved State and the
+// detected facts (present on the machine; pendingRestart = present-but-not-yet-
+// effective, e.g. installed this run and awaiting a harness restart), it returns
+// the pair (desired, compliant):
+//
+//	required:  desired=true,  compliant = present && !pendingRestart
+//	optional:  desired=false, compliant = true                       (never enforced)
+//	forbidden: desired=false, compliant = !present                   (present ⇒ non-compliant)
+//
+// An unrecognized state is treated as required (the Resolved() default; callers
+// always pass a Resolved() value, never empty). On the report-only `policy` path
+// pendingRestart is always false — restart detection is an apply-phase concern.
+func Verdict(state State, present, pendingRestart bool) (desired, compliant bool) {
+	switch state {
+	case StateForbidden:
+		return false, !present
+	case StateOptional:
+		return false, true
+	default: // StateRequired and the safe fallback
+		return true, present && !pendingRestart
+	}
+}
+
 // ToolPolicy declares one tool's desired state in the admin policy. Desired is
-// a pointer so an omitted `desired:` (the common case — listing a tool means
-// you want it) defaults to true, while an explicit `desired: false` marks a
-// tool the org has deliberately opted out of (not required this phase; never
-// forbidden — there is no enforcement).
+// the v1 field: a pointer so an omitted `desired:` (the common case — listing a
+// tool means you want it) defaults to true, while an explicit `desired: false`
+// marks a tool the org opted out of. State is the v2 successor (see Resolved);
+// Pin is the v2 approved-Setup revision consumed only by the Phase-2 executor
+// (recorded + lint-checked here, never acted on this phase).
 type ToolPolicy struct {
 	ID      string `yaml:"id" json:"id"`
 	Desired *bool  `yaml:"desired,omitempty" json:"desired"`
+	State   State  `yaml:"state,omitempty" json:"state,omitempty"` // v2, supersedes Desired
+	Pin     string `yaml:"pin,omitempty" json:"pin,omitempty"`     // v2 Phase-2 hash-pin (recorded, not acted on)
 	Note    string `yaml:"note,omitempty" json:"note,omitempty"`
 }
 
 // Wanted reports whether this tool is desired by the policy (default true when
-// `desired:` is omitted).
+// `desired:` is omitted). It is the shipped v1 predicate; v2 code uses Resolved.
 func (t ToolPolicy) Wanted() bool { return t.Desired == nil || *t.Desired }
+
+// Resolved returns the migrated v2 State for this tool (DESIGN §3.1 migration
+// table): an explicit State wins; else the v1 Desired maps `true → required`
+// and `false → optional` (NOT forbidden — v1 had no enforcement, so `false`
+// only meant "always compliant"); else (both absent) the tool is `required`
+// (listing a tool means you want it — the v1 Wanted() default).
+func (t ToolPolicy) Resolved() State {
+	if t.State != "" {
+		return t.State
+	}
+	if t.Desired != nil {
+		if *t.Desired {
+			return StateRequired
+		}
+		return StateOptional
+	}
+	return StateRequired
+}
 
 // Policy is the parsed desired-tool policy (tokenomic_choices.yml). Organization
 // is a free-text label for the central collector; it MUST NOT contain secrets
@@ -84,7 +149,34 @@ func (t ToolPolicy) Wanted() bool { return t.Desired == nil || *t.Desired }
 type Policy struct {
 	Version      int          `yaml:"version" json:"version"`
 	Organization string       `yaml:"organization,omitempty" json:"organization,omitempty"`
+	Rev          string       `yaml:"rev,omitempty" json:"rev,omitempty"` // v2: admin-set monotonic revision, echoed to the report
 	Tools        []ToolPolicy `yaml:"tools" json:"tools"`
+	// Locks are rec ids the dev may NOT locally override. v2: recorded +
+	// lint-checked + echoed to the spine as org intent; the org⊕dev-local MERGE
+	// that consumes it is a named Phase-2 seam (SEAM-POLICY-MERGE), NOT built here.
+	Locks []string `yaml:"locks,omitempty" json:"locks,omitempty"`
+	// Sensitivity is the v2 single-owner sensitivity classifier (ADR-16). nil ⇒
+	// the classifier is disabled (opt-in via policy, P3); once present it is
+	// fail-closed (see SensitivityPolicy.Classify).
+	Sensitivity *SensitivityPolicy `yaml:"sensitivity,omitempty" json:"sensitivity,omitempty"`
+}
+
+// Normalize returns a canonical v2 form of the policy (DESIGN §3.1): the
+// discriminator is resolved to a concrete version (an omitted `version:`
+// becomes defaultPolicyVersion, i.e. v1), and every tool's State is set to its
+// Resolved() value while the v1 Desired field is cleared to nil. It is a pure
+// function — the receiver is not mutated (Tools is deep-copied) — so a v1 file
+// migrates to explicit v2 states without disturbing the parsed original.
+func (p Policy) Normalize() Policy {
+	out := p
+	out.Version = normalizeVersion(p.Version)
+	out.Tools = make([]ToolPolicy, len(p.Tools))
+	for i, t := range p.Tools {
+		t.State = t.Resolved()
+		t.Desired = nil
+		out.Tools[i] = t
+	}
+	return out
 }
 
 // Parse decodes a Policy from tokenomic_choices.yml bytes, then validates it.
@@ -201,8 +293,8 @@ var errAliasBomb = fmt.Errorf("policy: yaml alias expansion exceeds %d nodes (bi
 // Validate checks the policy is well-formed enough to report against: a known
 // schema version, at least one tool, and every tool a non-empty, unique id.
 func (p Policy) Validate() error {
-	if p.Version != 0 && p.Version != supportedPolicyVersion {
-		return fmt.Errorf("policy: unsupported version %d (supported: %d)", p.Version, supportedPolicyVersion)
+	if p.Version != 0 && !isSupportedPolicyVersion(p.Version) {
+		return fmt.Errorf("policy: unsupported version %d (supported: 1, 2)", p.Version)
 	}
 	if len(p.Tools) == 0 {
 		return fmt.Errorf("policy: no tools declared (add a `tools:` list)")
@@ -313,12 +405,21 @@ type ReportHost struct {
 	ToolVersion string `json:"tool_version"`
 }
 
-// PolicyMeta echoes the policy's identifying metadata (never any secret).
+// PolicyMeta echoes the policy's identifying metadata (never any secret). Rev
+// and Locks are v2 echoes (RES-5): Rev carries the admin's monotonic revision on
+// BOTH the `policy` and `apply` reports (VAL-POLICY-019 — apply does not rely on
+// ReconcileBrief.PolicyRev, which is nil on the report-only path); Locks echoes
+// the org's non-overridable rec ids verbatim as intent (VAL-POLICY-024 — recorded
+// and echoed, no org⊕dev merge runs this phase; SEAM-POLICY-MERGE is deferred).
+// Both are omitempty, so a v1 policy that sets neither stays byte-identical to the
+// cr1 golden (VAL-POLICY-017).
 type PolicyMeta struct {
-	Version      int    `json:"version"`
-	Organization string `json:"organization,omitempty"`
-	Source       string `json:"source"`
-	ToolCount    int    `json:"tool_count"`
+	Version      int      `json:"version"`
+	Organization string   `json:"organization,omitempty"`
+	Source       string   `json:"source"`
+	ToolCount    int      `json:"tool_count"`
+	Rev          string   `json:"rev,omitempty"`
+	Locks        []string `json:"locks,omitempty"`
 }
 
 // TokenomicsBrief is the headline economics a central collector wants alongside
@@ -353,6 +454,12 @@ type CentralReport struct {
 	Summary       ComplianceSummary `json:"summary"`
 	Tokenomics    TokenomicsBrief   `json:"tokenomics"`
 	Upload        UploadStatus      `json:"upload"`
+	// Reconcile is the embedded apply-phase brief (RES-5, cr2). It is nil on the
+	// report-only `policy` path — the `reconcile` key is then omitted entirely
+	// (VAL-POLICY-018) — and set by applyplan.BuildReconcileReport on `apply`.
+	// The builder lives in applyplan (which imports policy one-way, breaking the
+	// cycle); the TYPES live here so policy stays a leaf (VAL-POLICY-025).
+	Reconcile *ReconcileBrief `json:"reconcile,omitempty"`
 }
 
 // deferredUploadNote is the single source of the enforcement/upload deferral
@@ -378,10 +485,16 @@ func BuildCentralReport(pol Policy, source string, snap snapshot.Snapshot, now t
 	missing, unknown := []string{}, []string{}
 	var desiredCount, presentCount, compliantCount int
 	for _, tp := range pol.Tools {
-		desired := tp.Wanted()
 		entry, known := present[tp.ID]
 		isPresent := known && entry.Present
-		compliant := !desired || isPresent
+		// Route every verdict through the single compliance primitive (RES-5),
+		// keyed on the tool's resolved State. For a v1 policy this is byte-identical
+		// to the shipped desired-boolean logic (required→desired, optional→!desired,
+		// both compliant iff present); for a genuinely-v2 policy it additionally
+		// makes a forbidden-and-present tool non-compliant (VAL-POLICY-023), which
+		// the old `!desired || present` shortcut wrongly reported compliant. The
+		// report path never pends a restart, so pendingRestart is false here.
+		desired, compliant := Verdict(tp.Resolved(), isPresent, false)
 
 		tc := ToolCompliance{
 			ID:        tp.ID,
@@ -441,6 +554,8 @@ func BuildCentralReport(pol Policy, source string, snap snapshot.Snapshot, now t
 			Organization: pol.Organization,
 			Source:       source,
 			ToolCount:    len(pol.Tools),
+			Rev:          pol.Rev,   // v2 echo, both paths (VAL-POLICY-019)
+			Locks:        pol.Locks, // v2 echo, org intent (VAL-POLICY-024)
 		},
 		Tools:   tools,
 		Summary: summary,
@@ -460,11 +575,12 @@ func BuildCentralReport(pol Policy, source string, snap snapshot.Snapshot, now t
 	}
 }
 
-// normalizeVersion maps an omitted (0) version to the current schema version so
-// the report always names a concrete version.
+// normalizeVersion maps an omitted (0) version to defaultPolicyVersion (v1) so
+// the report and Normalize() always name a concrete version. A version-less
+// file is therefore read as v1, preserving shipped desired-based behavior.
 func normalizeVersion(v int) int {
 	if v == 0 {
-		return supportedPolicyVersion
+		return defaultPolicyVersion
 	}
 	return v
 }

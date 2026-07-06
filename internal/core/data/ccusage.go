@@ -61,7 +61,10 @@ func NewNpxCcusageProvider() *CcusageProvider {
 // compile-time proof the ccusage provider satisfies the seam.
 var _ registry.DataProvider = (*CcusageProvider)(nil)
 
-func (p *CcusageProvider) ID() string          { return "ccusage" }
+// ID returns the provider's stable registry identifier ("ccusage").
+func (p *CcusageProvider) ID() string { return "ccusage" }
+
+// DisplayName returns the human-readable provider label.
 func (p *CcusageProvider) DisplayName() string { return "ccusage (optional external provider)" }
 
 func (p *CcusageProvider) command() []string {

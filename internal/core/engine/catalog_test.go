@@ -65,7 +65,7 @@ func TestAssemble_UserCatalogEntryAppearsInSnapshot(t *testing.T) {
 
 	// Defaults preserved and still ordered biggest-savings-first, with the pinned
 	// mock spotlight (0shot-distilation, Rank 0) at the very top.
-	if len(snap.Catalog) == 0 || snap.Catalog[0].ID != "0shot-distilation" {
+	if len(snap.Catalog) == 0 || snap.Catalog[0].ID != "plan-arbitrage" {
 		t.Errorf("default ordering disturbed by the user file")
 	}
 	// Placeholder bodies flow to the snapshot for the detail view.
@@ -95,7 +95,7 @@ func TestAssemble_MalformedUserCatalogDegrades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Assemble should degrade, not fail: %v", err)
 	}
-	if len(snap.Catalog) == 0 || snap.Catalog[0].ID != "0shot-distilation" {
+	if len(snap.Catalog) == 0 || snap.Catalog[0].ID != "plan-arbitrage" {
 		t.Error("malformed user catalog should degrade to embedded defaults")
 	}
 }

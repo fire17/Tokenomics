@@ -1,0 +1,6 @@
+# RES-3b: two DISTINCT server-computed fleet figures over one fixture fleet.
+# aggregate_multiplier = ABSOLUTE token-weighted geo-mean of per-dev EffectiveMultiplier.
+# fleet_delta.aggregate = desired/current RATIO exp(sum w_i * ln delta_i).
+# Swapping one for the other turns this golden red.
+aggregate_multiplier (absolute) = 2.000000
+fleet_delta.aggregate (ratio)   = 2.639016

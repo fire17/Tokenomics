@@ -1,12 +1,3 @@
-// Package safeio centralizes the filesystem policy from AGENTS.md hard rule #1:
-// harness data (~/.claude, ~/.codex, cship config) is READ-ONLY, and the
-// tool's own writes go ONLY under its config dir (~/.config/tokenomics or
-// $XDG_CONFIG_HOME/tokenomics). Routing all reads/writes through this package
-// keeps that invariant auditable and prevents an accidental write into a
-// harness directory.
-//
-// This is a core engine package (VAL-ARCH-001): standard library only, never a
-// presentation/TUI package.
 package safeio
 
 import (
@@ -69,7 +60,85 @@ func ConfigPath(name string) (string, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return "", fmt.Errorf("safeio: config name %q escapes config dir", name)
 	}
+	// Symlink-escape guard (VAL-TEST-004): the lexical check above is necessary but
+	// NOT sufficient — a symlink COMPONENT pre-planted inside the config dir (e.g.
+	// `<cfg>/evil -> /etc`) would pass the lexical test yet redirect the eventual
+	// write outside the config dir. Resolve the deepest already-existing ancestor of
+	// the target (never walking above the config dir) and fail closed if its REAL
+	// location lands outside the config dir's real location. If the config dir does
+	// not exist yet, no such planted symlink can exist, so the lexical guard stands.
+	if err := checkNoSymlinkEscape(dir, full); err != nil {
+		return "", err
+	}
 	return full, nil
+}
+
+// checkNoSymlinkEscape fails closed when the deepest existing ancestor of full
+// (at or below dir) resolves, through symlinks, to a location outside dir. It is
+// the structural half of "the tool only writes under its own config dir": the
+// lexical guard blocks `..`/absolute names, this blocks symlink redirection.
+func checkNoSymlinkEscape(dir, full string) error {
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		// Config dir absent/unreadable → nothing planted under it can redirect us.
+		return nil
+	}
+	// Find the deepest ancestor of full that already exists on disk. Because full
+	// is lexically within dir and dir exists, this walk always terminates at dir
+	// or a descendant of it — it never inspects a path above the config dir.
+	anc := filepath.Dir(full)
+	for {
+		if _, statErr := os.Lstat(anc); statErr == nil {
+			break
+		}
+		if anc == dir {
+			return nil
+		}
+		anc = filepath.Dir(anc)
+	}
+	realAnc, err := filepath.EvalSymlinks(anc)
+	if err != nil {
+		return nil
+	}
+	rel, err := filepath.Rel(realDir, realAnc)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return fmt.Errorf("safeio: config path resolves outside config dir via a symlink (%s -> %s)", anc, realAnc)
+	}
+	return nil
+}
+
+// CreatePrivate ensures the file at path exists with owner-only (0600) mode,
+// creating it (and any parent dirs, 0700) if absent and tightening the mode on an
+// existing file. Unlike the ConfigPath-confined writers above, this is a general
+// 0600-create primitive for data files the tool owns OUTSIDE the config dir — the
+// control-plane SQLite file (VAL-SEC-009), whose path an operator chooses. It
+// centralizes the "at-rest data files are never world-readable" policy so callers
+// do not each re-derive the mode bits. It does not truncate existing content.
+func CreatePrivate(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("safeio: create dir for %s: %w", path, err)
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("safeio: create %s: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("safeio: close %s: %w", path, err)
+	}
+	// Tighten an already-existing file (a prior umask-relaxed create) to 0600.
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("safeio: chmod %s: %w", path, err)
+	}
+	return nil
+}
+
+// ChmodPrivate tightens an existing path to 0600 when it exists, ignoring a
+// missing file (e.g. SQLite -wal/-shm sidecars that may not be present yet).
+func ChmodPrivate(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return nil //nolint:nilerr // absent sidecar is fine
+	}
+	return os.Chmod(path, 0o600)
 }
 
 // WriteConfigFile writes data to name inside the config dir (creating the dir

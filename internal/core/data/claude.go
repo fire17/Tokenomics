@@ -1,27 +1,9 @@
-// Package data implements usage ingestion for the Tokenomics core engine: the
-// native JSONL parsers for Claude Code and Codex, an aggregation helper, and
-// the DataProvider implementations (native default + optional ccusage) that
-// yield the normalized registry.UsageRecord handoff type.
-//
-// Parsing correctness (AGENTS.md) is the whole point of this package and the
-// source of otherwise-silent wrong numbers:
-//   - Claude: only type=="assistant" records carry tokens; sum the turn-level
-//     message.usage and do NOT also add usage.iterations[] (that double-counts
-//     the same turn); dedupe on requestId/uuid; flag sidechains.
-//   - Codex: for token_count events take the LAST cumulative total_token_usage
-//     per session (never sum events); exclude stale backup dirs.
-//
-// All input roots are injectable so the behavior is proven deterministically
-// against fixtures, not only the live machine.
-//
-// This is a core engine package (VAL-ARCH-001): it imports only the standard
-// library and the core registry/safeio packages, never a presentation/TUI
-// package.
 package data
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -35,7 +17,8 @@ import (
 )
 
 // ParseOptions configures a cached, parallel parse of one harness's logs. It is
-// shared by the Claude and Codex parsers.
+// shared by the Claude and Codex parsers. The parse is bounded by the ctx passed
+// alongside it (see ParseClaudeWith/ParseCodexWith).
 type ParseOptions struct {
 	// Roots to scan; empty uses that harness's default roots.
 	Roots []string
@@ -109,23 +92,31 @@ type claudeCachedRec struct {
 // so one bad line never sinks a whole file. See ParseClaudeWith for the cached
 // form.
 func ParseClaude(roots ...string) ([]registry.UsageRecord, error) {
-	return ParseClaudeWith(ParseOptions{Roots: roots})
+	return ParseClaudeWith(context.Background(), ParseOptions{Roots: roots})
 }
 
 // ParseClaudeWith is ParseClaude with an injectable persistent cache and worker
-// count. On a warm cache, files whose path+size+mtime are unchanged are served
-// from the cache and never re-read; new or changed files are parsed and their
-// entries refreshed. The output is identical to ParseClaude regardless of cache
-// state or worker count.
-func ParseClaudeWith(opts ParseOptions) ([]registry.UsageRecord, error) {
+// count, bounded by ctx. On a warm cache, files whose path+size+mtime are
+// unchanged are served from the cache and never re-read; new or changed files
+// are parsed and their entries refreshed. The output is identical to ParseClaude
+// regardless of cache state or worker count. A cancelled ctx aborts the walk and
+// the worker pool at the next file boundary and returns ctx.Err() with no
+// records (never a half-parsed partial).
+func ParseClaudeWith(ctx context.Context, opts ParseOptions) ([]registry.UsageRecord, error) {
 	roots := opts.Roots
 	if len(roots) == 0 {
 		roots = DefaultClaudeRoots()
 	}
-	files := collectClaudeFiles(roots)
-	per := mapFilesParallel(files, opts.Workers, func(path string) []claudeCachedRec {
+	files := collectClaudeFiles(ctx, roots)
+	if err := ctx.Err(); err != nil {
+		return nil, err // cancelled during the walk
+	}
+	per := mapFilesParallel(ctx, files, opts.Workers, func(path string) []claudeCachedRec {
 		return claudeFileCached(path, opts.Cache)
 	})
+	if err := ctx.Err(); err != nil {
+		return nil, err // cancelled during the parse → no half-parsed partial
+	}
 
 	// Re-assembly is strictly sequential in walk order with a SINGLE dedup set
 	// spanning every file and root — exactly the original ParseClaude semantics.
@@ -149,18 +140,27 @@ func ParseClaudeWith(opts ParseOptions) ([]registry.UsageRecord, error) {
 
 // collectClaudeFiles returns the *.jsonl files under roots in the exact order
 // the original scan visited them: each root in turn, lexical within a root.
-// Absent/unreadable roots and subtrees are skipped, never fatal.
-func collectClaudeFiles(roots []string) []string {
+// Absent/unreadable roots and subtrees are skipped, never fatal. A cancelled ctx
+// stops the walk promptly (SkipAll); the caller re-checks ctx.Err() after.
+func collectClaudeFiles(ctx context.Context, roots []string) []string {
 	var files []string
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
+		if ctx.Err() != nil {
+			break
+		}
 		info, err := os.Stat(root)
 		if err != nil || !info.IsDir() {
 			continue // absent root → no data, not an error
 		}
-		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		// The callback swallows per-file errors (returns nil), so WalkDir's
+		// own return is always nil here; skip on the off chance the root races away.
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return filepath.SkipAll // cancelled → stop descending this tree
+			}
 			if err != nil {
 				return nil // unreadable subtree → skip, keep going
 			}

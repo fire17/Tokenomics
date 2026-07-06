@@ -1,16 +1,3 @@
-// Package profile defines the user preferences the first-run questionnaire
-// collects and the load/save policy for the tool's own profile file.
-//
-// The profile persists ONLY under the tool's config dir
-// (~/.config/tokenomics or $XDG_CONFIG_HOME/tokenomics) — never into a harness
-// data directory. All writes route through the safeio guard so that invariant
-// is structural (AGENTS.md hard rule #1, VAL-SAFETY-001). No credential/secret
-// VALUES are ever stored: only auth MODE labels ("oauth"/"api"/"unknown") and
-// plan tier names.
-//
-// This is a core engine package (VAL-ARCH-001): it imports only the standard
-// library and core safeio, never a presentation/TUI package. The Charm
-// questionnaire (presentation) depends on this; the reverse never happens.
 package profile
 
 import (
@@ -178,11 +165,24 @@ func Load() (Profile, error) {
 	return Parse(data)
 }
 
-// Parse decodes a profile from its JSON form.
+// Parse decodes a profile from its JSON form. Every load funnels through here,
+// so the migration seam runs on this path (in memory only): a newer/unrecognized
+// schema_version is preserved-and-warned, never discarded; garbage falls through
+// to the malformed-document error below.
 func Parse(data []byte) (Profile, error) {
+	migrated, _, mErr := Migrate(data)
+	if mErr != nil {
+		return Profile{}, mErr
+	}
 	var p Profile
-	if err := json.Unmarshal(data, &p); err != nil {
+	if err := json.Unmarshal(migrated, &p); err != nil {
 		return Profile{}, fmt.Errorf("profile: parse: %w", err)
+	}
+	// Stamp the current schema on an unstamped profile so a loaded profile always
+	// reports which contract it satisfies (in memory only — never a disk rewrite;
+	// only the user-initiated Save persists this).
+	if p.SchemaVersion == "" {
+		p.SchemaVersion = SchemaVersion
 	}
 	return p, nil
 }

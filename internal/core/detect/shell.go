@@ -35,9 +35,13 @@ import (
 type OSFamily string
 
 const (
+	// OSWindows is the Windows OS family.
 	OSWindows OSFamily = "windows"
-	OSDarwin  OSFamily = "darwin"
-	OSLinux   OSFamily = "linux"
+	// OSDarwin is the macOS (Darwin) OS family.
+	OSDarwin OSFamily = "darwin"
+	// OSLinux is the Linux OS family.
+	OSLinux OSFamily = "linux"
+	// OSUnknown means the OS family could not be determined.
 	OSUnknown OSFamily = "unknown"
 )
 
@@ -46,19 +50,22 @@ const (
 type ShellKind string
 
 const (
-	// PowerShell variants. ShellPwsh is cross-platform PowerShell 7+ (the `pwsh`
-	// binary); ShellPowerShell is Windows' built-in Windows PowerShell / the
-	// generic "it's PowerShell but we only inferred it from the environment".
-	ShellPwsh       ShellKind = "pwsh"
+	// ShellPwsh is cross-platform PowerShell 7+ (the `pwsh` binary).
+	ShellPwsh ShellKind = "pwsh"
+	// ShellPowerShell is Windows' built-in Windows PowerShell (or the generic
+	// "it's PowerShell but we only inferred it from the environment").
 	ShellPowerShell ShellKind = "powershell"
 
-	// Windows legacy command interpreter.
+	// ShellCmd is the Windows legacy command interpreter (cmd.exe).
 	ShellCmd ShellKind = "cmd"
 
-	// POSIX-family shells.
+	// ShellBash is the POSIX bash shell.
 	ShellBash ShellKind = "bash"
-	ShellZsh  ShellKind = "zsh"
-	ShellSh   ShellKind = "sh"
+	// ShellZsh is the POSIX zsh shell.
+	ShellZsh ShellKind = "zsh"
+	// ShellSh is the POSIX sh shell.
+	ShellSh ShellKind = "sh"
+	// ShellFish is the fish shell.
 	ShellFish ShellKind = "fish"
 
 	// ShellUnknown means no signal was strong enough to name a shell.

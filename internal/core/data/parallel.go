@@ -1,6 +1,7 @@
 package data
 
 import (
+	"context"
 	"runtime"
 	"sync"
 )
@@ -14,7 +15,13 @@ import (
 // This is the only source of parallelism in ingestion: file DISCOVERY (the walk
 // order) and RE-ASSEMBLY (dedup / append) stay strictly sequential in the
 // callers, so parallel output is byte-identical to a serial parse.
-func mapFilesParallel[T any](files []string, workers int, fn func(path string) T) []T {
+//
+// Cancellation: ctx is checked at every file boundary — the dispatcher stops
+// scheduling new files and each worker stops taking new ones the moment ctx is
+// done, so a large parse aborts promptly (within one in-flight file per worker).
+// Slots for un-parsed files keep their zero value; callers detect the abort via
+// ctx.Err() and discard the (now partial) result rather than emit wrong totals.
+func mapFilesParallel[T any](ctx context.Context, files []string, workers int, fn func(path string) T) []T {
 	out := make([]T, len(files))
 	if len(files) == 0 {
 		return out
@@ -27,6 +34,9 @@ func mapFilesParallel[T any](files []string, workers int, fn func(path string) T
 	}
 	if workers <= 1 {
 		for i, f := range files {
+			if ctx.Err() != nil {
+				break // cancelled → stop; remaining slots stay zero
+			}
 			out[i] = fn(f)
 		}
 		return out
@@ -39,12 +49,22 @@ func mapFilesParallel[T any](files []string, workers int, fn func(path string) T
 		go func() {
 			defer wg.Done()
 			for i := range idx {
+				if ctx.Err() != nil {
+					continue // cancelled → drain the channel without parsing
+				}
 				out[i] = fn(files[i])
 			}
 		}()
 	}
 	for i := range files {
-		idx <- i
+		select {
+		case <-ctx.Done():
+			// Stop feeding work; close idx so workers drain and exit.
+			close(idx)
+			wg.Wait()
+			return out
+		case idx <- i:
+		}
 	}
 	close(idx)
 	wg.Wait()

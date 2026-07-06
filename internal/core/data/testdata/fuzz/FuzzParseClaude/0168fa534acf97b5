@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"tYpe\":\"assistant\",\"requestId\":\"c\"}\n{\"tYpe\":\"assistant\",\"requestId\":\"c\",\"messAge\":{\"usAge\":{\"input_tokens\":1}}}")

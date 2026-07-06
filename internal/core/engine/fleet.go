@@ -235,7 +235,8 @@ func devID(d DevInput) string {
 	copy(cat, d.Catalog)
 	sort.Slice(cat, func(i, j int) bool { return cat[i].ID < cat[j].ID })
 	for _, e := range cat {
-		io.WriteString(h, e.ID)
+		// hash.Hash.Write / io.WriteString to it never return an error.
+		_, _ = io.WriteString(h, e.ID)
 		h.Write([]byte{0})
 		var fb [8]byte
 		binary.BigEndian.PutUint64(fb[:], math.Float64bits(e.EffectiveMult()))
@@ -243,7 +244,7 @@ func devID(d DevInput) string {
 		inc := append([]string(nil), e.IncompatibleWith...)
 		sort.Strings(inc)
 		for _, x := range inc {
-			io.WriteString(h, x)
+			_, _ = io.WriteString(h, x)
 			h.Write([]byte{0})
 		}
 		h.Write([]byte{'\n'})
@@ -268,7 +269,8 @@ func writeActive(h io.Writer, m map[string]bool) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		io.WriteString(h, k)
-		h.Write([]byte{0})
+		// h is always a hash.Hash here; its Write never returns an error.
+		_, _ = io.WriteString(h, k)
+		_, _ = h.Write([]byte{0})
 	}
 }

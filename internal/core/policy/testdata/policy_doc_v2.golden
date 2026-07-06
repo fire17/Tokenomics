@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "organization": "Acme",
+  "rev": "2026-07-02T1",
+  "tools": [
+    {
+      "id": "cship",
+      "state": "required",
+      "pin": "abc123",
+      "note": "statusline"
+    },
+    {
+      "id": "caveman",
+      "state": "forbidden"
+    },
+    {
+      "id": "ponytail",
+      "state": "optional"
+    }
+  ],
+  "locks": [
+    "auto-compaction"
+  ],
+  "sensitivity": {
+    "default_sensitive": true,
+    "non_sensitive_repos": [
+      "github.com/acme/oss-*"
+    ],
+    "required_auth_for_sensitive": [
+      "api",
+      "enterprise"
+    ]
+  }
+}

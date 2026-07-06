@@ -1,16 +1,3 @@
-// Package config holds the editable, effective-dated economics configuration
-// (per-model prices, modifiers, plan costs, rating weights/thresholds,
-// tokenizer ratio, provenance + access date) and the date-aware cost logic
-// that reads it.
-//
-// Per AGENTS.md hard rule #5, no pricing magic numbers live in computation
-// code: cost/rating logic reads this table. Defaults are embedded via
-// go:embed (economics.json); an operator may override them with an editable
-// file at the path returned by UserConfigPath (e.g. ~/.config/tokenomics/
-// economics.json) loaded by LoadOrDefault.
-//
-// This is a core engine package (VAL-ARCH-001): it imports only the standard
-// library and never a presentation/TUI package.
 package config
 
 import (
@@ -21,6 +8,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -184,11 +172,58 @@ func ParseReader(r io.Reader) (Config, error) {
 	if int64(len(raw)) > maxConfigBytes {
 		return Config{}, fmt.Errorf("config: document too large (exceeds %d bytes)", maxConfigBytes)
 	}
+	// Route every load through the migration seam (in-memory only): a newer/
+	// unrecognized schema_version is preserved-and-warned, never discarded;
+	// garbage falls through to the malformed-document error below.
+	migrated, _, mErr := Migrate(raw)
+	if mErr != nil {
+		return Config{}, mErr
+	}
 	var c Config
-	if err := json.Unmarshal(raw, &c); err != nil {
+	if err := json.Unmarshal(migrated, &c); err != nil {
 		return Config{}, fmt.Errorf("config: parse: %w", err)
 	}
+	// Stamp the current schema on an unstamped document so a loaded table always
+	// reports which contract it satisfies (in memory only — never a disk rewrite).
+	if c.SchemaVersion == "" {
+		c.SchemaVersion = SchemaVersion
+	}
+	if err := c.validate(); err != nil {
+		return Config{}, err
+	}
 	return c, nil
+}
+
+// validate rejects a structurally-unsound economics table: a declared model with
+// no price rows, or any negative per-MTok figure. Prices are hand-maintained, so
+// a malformed row is a data error to surface rather than a silently-fabricated $0
+// or a negative cost (which would corrupt every savings figure downstream). A zero
+// individual figure is allowed — a tier can legitimately be free — but an empty
+// Prices slice for a declared model is not. A model-less table (forward-compat
+// degradation) has nothing to validate and passes.
+func (c Config) validate() error {
+	for _, m := range c.Models {
+		if len(m.Prices) == 0 {
+			return fmt.Errorf("config: model %q has no price rows", m.Name)
+		}
+		for i, p := range m.Prices {
+			for _, f := range []struct {
+				name string
+				v    float64
+			}{
+				{"input_per_mtok", p.InputPerMTok},
+				{"output_per_mtok", p.OutputPerMTok},
+				{"cache_read_per_mtok", p.CacheReadPerMTok},
+				{"cache_write_5m_per_mtok", p.CacheWrite5mPerMTok},
+				{"cache_write_1h_per_mtok", p.CacheWrite1hPerMTok},
+			} {
+				if f.v < 0 {
+					return fmt.Errorf("config: model %q price row %d has negative %s (%g)", m.Name, i, f.name, f.v)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // Default returns the embedded default economics table.
@@ -260,14 +295,41 @@ func LoadOrDefault(path string) (cfg Config, source string, err error) {
 	return c, "embedded default", defErr
 }
 
-// Model looks up a model by name.
+// Model looks up a model by name. An exact row always wins; failing that, a
+// dated release ID ("claude-haiku-4-5-20251001") falls back to its undated
+// family row ("claude-haiku-4-5"), so the catalog needs only one row per
+// family and harness logs that record dated IDs still price correctly.
 func (c Config) Model(name string) (Model, bool) {
 	for _, m := range c.Models {
 		if m.Name == name {
 			return m, true
 		}
 	}
+	if alias, ok := stripDatedSuffix(name); ok {
+		for _, m := range c.Models {
+			if m.Name == alias {
+				return m, true
+			}
+		}
+	}
 	return Model{}, false
+}
+
+// stripDatedSuffix reduces a dated model release ID to its family alias:
+// "claude-haiku-4-5-20251001" → "claude-haiku-4-5". It requires a trailing
+// hyphen followed by exactly 8 digits, so versioned family names like
+// "claude-sonnet-4-6" are never truncated.
+func stripDatedSuffix(name string) (string, bool) {
+	i := strings.LastIndex(name, "-")
+	if i <= 0 || len(name)-i-1 != 8 {
+		return "", false
+	}
+	for _, r := range name[i+1:] {
+		if r < '0' || r > '9' {
+			return "", false
+		}
+	}
+	return name[:i], true
 }
 
 // PriceAt returns the price for model at time t (date-aware).

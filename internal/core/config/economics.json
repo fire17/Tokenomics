@@ -3,8 +3,8 @@
   "provenance": {
     "claude_source": "https://platform.claude.com/docs/about-claude/models/overview + /pricing",
     "codex_source": "https://developers.openai.com/codex/pricing",
-    "access_date": "2026-07-01",
-    "notes": "Per-MTok USD list prices. Cache-read ≈ 0.1× input; cache-write-5m ≈ 1.25× input; cache-write-1h ≈ 2× input. Codex credits: 100 credits = $1. Figures are configurable estimates; edit this file (or ~/.config/tokenomics/economics.json) to override. Codex/GPT rows are credit_priced (per-MTok figures in Codex credits, /100 = USD). gpt-5.5, gpt-5.4, gpt-5.4-mini credit rates are the official Codex rate card (developers.openai.com/codex/pricing, accessed 2026-07-01). gpt-5.3-codex = 43.75/4.375/350 credits ($1.75/$0.175/$14.00) per the Codex rate card (morphllm.com/codex-pricing, developers.openai.com/api/docs/pricing, accessed 2026-07-01); gpt-5.2-codex is documented as identical to gpt-5.3-codex; gpt-5.2 shares the same list price; gpt-5.1-codex-mini = $0.25/$0.025/$2.00 (developers.openai.com/api/docs/pricing + helicone.ai, accessed 2026-07-01). Codex-subscription credits = API-list-USD × 25 (verified exactly on every officially-listed model); the 4 codex-variant credit rows apply that verified ratio to their published API list price."
+    "access_date": "2026-07-06",
+    "notes": "Per-MTok USD list prices. Cache-read ≈ 0.1× input; cache-write-5m ≈ 1.25× input; cache-write-1h ≈ 2× input. claude-sonnet-4-6 = $3/$15 list with standard cache derivatives (platform.claude.com pricing, verified 2026-07-06). Codex credits: 100 credits = $1. Figures are configurable estimates; edit this file (or ~/.config/tokenomics/economics.json) to override. Codex/GPT rows are credit_priced (per-MTok figures in Codex credits, /100 = USD). gpt-5.5, gpt-5.4, gpt-5.4-mini credit rates are the official Codex rate card (developers.openai.com/codex/pricing, accessed 2026-07-01). gpt-5.3-codex = 43.75/4.375/350 credits ($1.75/$0.175/$14.00) per the Codex rate card (morphllm.com/codex-pricing, developers.openai.com/api/docs/pricing, accessed 2026-07-01); gpt-5.2-codex is documented as identical to gpt-5.3-codex; gpt-5.2 shares the same list price; gpt-5.1-codex-mini = $0.25/$0.025/$2.00 (developers.openai.com/api/docs/pricing + helicone.ai, accessed 2026-07-01). Codex-subscription credits = API-list-USD × 25 (verified exactly on every officially-listed model); the 4 codex-variant credit rows apply that verified ratio to their published API list price."
   },
   "tokenizer_ratio": 1.3,
   "credits_per_usd": 100,
@@ -65,6 +65,20 @@
         },
         {
           "effective": "2026-09-01",
+          "input_per_mtok": 3,
+          "output_per_mtok": 15,
+          "cache_read_per_mtok": 0.3,
+          "cache_write_5m_per_mtok": 3.75,
+          "cache_write_1h_per_mtok": 6
+        }
+      ]
+    },
+    {
+      "name": "claude-sonnet-4-6",
+      "provider": "claude",
+      "prices": [
+        {
+          "effective": "2026-01-01",
           "input_per_mtok": 3,
           "output_per_mtok": 15,
           "cache_read_per_mtok": 0.3,

@@ -3,6 +3,7 @@ package data
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -88,23 +89,30 @@ type codexCachedRec struct {
 // parse. Missing roots and malformed lines are skipped, never fatal. See
 // ParseCodexWith for the cached form.
 func ParseCodex(roots ...string) ([]registry.UsageRecord, error) {
-	return ParseCodexWith(ParseOptions{Roots: roots})
+	return ParseCodexWith(context.Background(), ParseOptions{Roots: roots})
 }
 
 // ParseCodexWith is ParseCodex with an injectable persistent cache and worker
-// count. On a warm cache, session files whose path+size+mtime are unchanged are
-// served from the cache and never re-read — old rollouts are immutable, so a
-// warm launch skips essentially all Codex parsing. The output is identical to
-// ParseCodex regardless of cache state or worker count.
-func ParseCodexWith(opts ParseOptions) ([]registry.UsageRecord, error) {
+// count, bounded by ctx. On a warm cache, session files whose path+size+mtime
+// are unchanged are served from the cache and never re-read — old rollouts are
+// immutable, so a warm launch skips essentially all Codex parsing. The output is
+// identical to ParseCodex regardless of cache state or worker count. A cancelled
+// ctx aborts at the next file boundary and returns ctx.Err() with no records.
+func ParseCodexWith(ctx context.Context, opts ParseOptions) ([]registry.UsageRecord, error) {
 	roots := opts.Roots
 	if len(roots) == 0 {
 		roots = DefaultCodexRoots()
 	}
-	files := collectCodexFiles(roots)
-	per := mapFilesParallel(files, opts.Workers, func(path string) codexCachedRec {
+	files := collectCodexFiles(ctx, roots)
+	if err := ctx.Err(); err != nil {
+		return nil, err // cancelled during the walk
+	}
+	per := mapFilesParallel(ctx, files, opts.Workers, func(path string) codexCachedRec {
 		return codexFileCached(path, opts.Cache)
 	})
+	if err := ctx.Err(); err != nil {
+		return nil, err // cancelled during the parse → no half-parsed partial
+	}
 	var out []registry.UsageRecord
 	for _, c := range per {
 		if c.OK {
@@ -118,17 +126,25 @@ func ParseCodexWith(opts ParseOptions) ([]registry.UsageRecord, error) {
 // exact order and with the exact backup-pruning the original scan used: whole
 // backup subtrees are skipped via SkipDir and individual backup-path files are
 // filtered, per root, lexical within a root.
-func collectCodexFiles(roots []string) []string {
+func collectCodexFiles(ctx context.Context, roots []string) []string {
 	var files []string
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
+		if ctx.Err() != nil {
+			break
+		}
 		info, err := os.Stat(root)
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		// The callback never returns a non-skip error, so WalkDir's own return is
+		// always nil here; discard it explicitly.
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return filepath.SkipAll // cancelled → stop descending this tree
+			}
 			if err != nil {
 				return nil
 			}

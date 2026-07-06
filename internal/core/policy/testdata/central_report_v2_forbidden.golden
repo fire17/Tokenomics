@@ -1,0 +1,67 @@
+{
+  "schema_version": "cr2",
+  "generated_at": "2026-07-02T12:00:00Z",
+  "host": {
+    "hostname": "host-1",
+    "os": "darwin",
+    "arch": "arm64",
+    "tool_version": "9.9.9"
+  },
+  "policy": {
+    "version": 2,
+    "source": "/etc/tokenomic_choices.yml",
+    "tool_count": 3
+  },
+  "tools": [
+    {
+      "id": "cship",
+      "title": "cship statusline",
+      "category": "skill",
+      "desired": false,
+      "present": true,
+      "compliant": false,
+      "known": true
+    },
+    {
+      "id": "plan-arbitrage",
+      "title": "Plan arbitrage",
+      "category": "method",
+      "desired": true,
+      "present": true,
+      "compliant": true,
+      "known": true
+    },
+    {
+      "id": "ponytail",
+      "title": "ponytail",
+      "category": "skill",
+      "desired": false,
+      "present": false,
+      "compliant": true,
+      "known": true
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "desired_count": 1,
+    "present_count": 2,
+    "compliant_count": 2,
+    "noncompliant_count": 1,
+    "fully_compliant": false,
+    "missing": [],
+    "unknown_tool_ids": []
+  },
+  "tokenomics": {
+    "rating_score": 72,
+    "rating_grade": "C",
+    "tokenomics_multiplier": 3.5,
+    "total_tokens": 1000000,
+    "total_savings_usd": 42.5,
+    "plan_subsidy_multiplier": 0.8
+  },
+  "upload": {
+    "enabled": false,
+    "status": "deferred",
+    "note": "reporting only — tool install/enforcement and real central upload are deferred to a later phase"
+  }
+}

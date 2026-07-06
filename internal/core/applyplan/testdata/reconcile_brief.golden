@@ -1,0 +1,20 @@
+{
+  "policy_rev": "r1",
+  "applied_rev": "r1",
+  "per_rec": [
+    {
+      "id": "a",
+      "state": "required",
+      "known": true,
+      "detected": true,
+      "compliant": true,
+      "pending_restart": false
+    }
+  ],
+  "converged": true,
+  "from_cache": false,
+  "eff_current": 1.5,
+  "eff_desired": 3,
+  "delta": 2,
+  "formula": "delta = eff_desired / eff_current = 3.000000 / 1.500000 = 2.000000"
+}

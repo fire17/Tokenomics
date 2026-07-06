@@ -1,0 +1,26 @@
+{
+  "policy_rev": "2026-07-02T1",
+  "steps": [
+    {
+      "rec_id": "alpha",
+      "action": "forbid",
+      "reason": "forbidden-present"
+    },
+    {
+      "rec_id": "beta",
+      "action": "noop",
+      "reason": "compliant"
+    },
+    {
+      "rec_id": "mid",
+      "action": "noop",
+      "reason": "compliant"
+    },
+    {
+      "rec_id": "zeta",
+      "action": "ensure",
+      "reason": "desired-absent"
+    }
+  ],
+  "actionable": 2
+}

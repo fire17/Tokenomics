@@ -224,8 +224,8 @@ func TestBuildCentralReport_FullyCompliant(t *testing.T) {
 func TestBuildCentralReport_NormalizesOmittedVersion(t *testing.T) {
 	pol := Policy{Version: 0, Tools: []ToolPolicy{{ID: "cship"}}}
 	r := BuildCentralReport(pol, "p", sampleSnapshot(), time.Now())
-	if r.Policy.Version != supportedPolicyVersion {
-		t.Errorf("omitted version should normalize to %d; got %d", supportedPolicyVersion, r.Policy.Version)
+	if r.Policy.Version != defaultPolicyVersion {
+		t.Errorf("omitted version should normalize to %d; got %d", defaultPolicyVersion, r.Policy.Version)
 	}
 }
 

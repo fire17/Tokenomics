@@ -12,18 +12,18 @@ import (
 type SigKind string
 
 const (
-	// SigBinary: an executable on PATH (npm/pip CLI, standalone binary).
+	// SigBinary matches an executable on PATH (npm/pip CLI, standalone binary).
 	SigBinary SigKind = "binary"
-	// SigSkillDir: a Claude skill directory ~/.claude/skills/<name>/SKILL.md
+	// SigSkillDir matches a Claude skill directory ~/.claude/skills/<name>/SKILL.md
 	// (or the project-local .claude/skills/<name>/SKILL.md).
 	SigSkillDir SigKind = "skill_dir"
-	// SigMCP: an mcpServers entry named <name> in ~/.claude.json or a
+	// SigMCP matches an mcpServers entry named <name> in ~/.claude.json or a
 	// project-local .mcp.json.
 	SigMCP SigKind = "mcp"
-	// SigCargoBin: a Rust binary installed at ~/.cargo/bin/<name>.
+	// SigCargoBin matches a Rust binary installed at ~/.cargo/bin/<name>.
 	SigCargoBin SigKind = "cargo_bin"
-	// SigStatusline: the ~/.claude/settings.json statusLine.command references
-	// <name> (substring match) — how a statusline tool like cship shows up.
+	// SigStatusline matches when the ~/.claude/settings.json statusLine.command
+	// references <name> (substring match) — how a statusline tool like cship shows up.
 	SigStatusline SigKind = "statusline"
 )
 
@@ -202,11 +202,11 @@ func statuslineReferences(srcs Sources, ref string) bool {
 type Tristate int
 
 const (
-	// TriUnknown: the setting could not be detected → NA, never green.
+	// TriUnknown means the setting could not be detected → NA, never green.
 	TriUnknown Tristate = iota
-	// TriEnabled: the setting is detectably on.
+	// TriEnabled means the setting is detectably on.
 	TriEnabled
-	// TriDisabled: the setting is detectably off.
+	// TriDisabled means the setting is detectably off.
 	TriDisabled
 )
 

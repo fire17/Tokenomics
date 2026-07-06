@@ -3,12 +3,12 @@ package engine
 import (
 	"bytes"
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"tokenomics/internal/core/snapshot"
+	"tokenomics/internal/core/testutil/goldentest"
 )
 
 // canonicalSystem is the fixed, platform-independent System block substituted into
@@ -66,18 +66,9 @@ func TestAssembleGoldenSnapshot(t *testing.T) {
 		t.Fatal("engine.Assemble is not byte-deterministic across identical injected inputs")
 	}
 
+	// The golden is OWNED by the snapshot package (leaf, no engine import) but
+	// PRODUCED here by engine.Assemble — routed through the single repo helper
+	// (VAL-GOLDEN-001/003) via its explicit cross-package path.
 	path := filepath.Join("..", "snapshot", "testdata", "golden", "snapshot_v1.golden")
-	if os.Getenv("UPDATE_GOLDEN") != "" {
-		if err := os.WriteFile(path, first, 0o644); err != nil {
-			t.Fatalf("write golden: %v", err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read golden (run with UPDATE_GOLDEN=1 to create): %v", err)
-	}
-	if !bytes.Equal(want, first) {
-		t.Errorf("assembled snapshot differs from golden snapshot_v1.golden; if the change is intentional, bump the schema version and regenerate with UPDATE_GOLDEN=1")
-	}
+	goldentest.AssertFile(t, first, path)
 }

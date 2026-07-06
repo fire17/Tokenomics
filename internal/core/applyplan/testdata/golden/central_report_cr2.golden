@@ -1,0 +1,123 @@
+{
+  "schema_version": "cr2",
+  "generated_at": "2026-07-02T12:00:00Z",
+  "host": {
+    "hostname": "test-host",
+    "os": "testos",
+    "arch": "testarch",
+    "tool_version": "test"
+  },
+  "policy": {
+    "version": 2,
+    "source": "test-policy.yml",
+    "tool_count": 4,
+    "rev": "2026-07-02T1"
+  },
+  "tools": [
+    {
+      "id": "req-present",
+      "title": "Title-req-present",
+      "category": "cat",
+      "desired": true,
+      "present": true,
+      "compliant": true,
+      "known": true
+    },
+    {
+      "id": "req-absent",
+      "desired": true,
+      "present": false,
+      "compliant": false,
+      "known": false
+    },
+    {
+      "id": "forb-present",
+      "title": "Title-forb-present",
+      "category": "cat",
+      "desired": false,
+      "present": true,
+      "compliant": false,
+      "known": true
+    },
+    {
+      "id": "opt-absent",
+      "desired": false,
+      "present": false,
+      "compliant": true,
+      "known": false
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "desired_count": 2,
+    "present_count": 2,
+    "compliant_count": 2,
+    "noncompliant_count": 2,
+    "fully_compliant": false,
+    "missing": [
+      "req-absent"
+    ],
+    "unknown_tool_ids": [
+      "opt-absent",
+      "req-absent"
+    ]
+  },
+  "tokenomics": {
+    "rating_score": 0,
+    "rating_grade": "",
+    "tokenomics_multiplier": 0,
+    "total_tokens": 0,
+    "total_savings_usd": 0,
+    "plan_subsidy_multiplier": 0
+  },
+  "upload": {
+    "enabled": false,
+    "status": "deferred",
+    "note": "reporting only — tool install/enforcement and real central upload are deferred to a later phase"
+  },
+  "reconcile": {
+    "policy_rev": "2026-07-02T1",
+    "applied_rev": "",
+    "per_rec": [
+      {
+        "id": "req-present",
+        "state": "required",
+        "known": true,
+        "detected": true,
+        "compliant": true,
+        "pending_restart": false
+      },
+      {
+        "id": "req-absent",
+        "state": "required",
+        "known": false,
+        "detected": false,
+        "compliant": false,
+        "pending_restart": false
+      },
+      {
+        "id": "forb-present",
+        "state": "forbidden",
+        "known": true,
+        "detected": true,
+        "compliant": false,
+        "pending_restart": false,
+        "err": "forbidden-present (enforcement deferred)"
+      },
+      {
+        "id": "opt-absent",
+        "state": "optional",
+        "known": false,
+        "detected": false,
+        "compliant": true,
+        "pending_restart": false
+      }
+    ],
+    "converged": false,
+    "from_cache": false,
+    "eff_current": 1,
+    "eff_desired": 2,
+    "delta": 2,
+    "formula": "delta = eff_desired / eff_current = 2.000000 / 1.000000 = 2.000000"
+  }
+}

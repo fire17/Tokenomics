@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -11,6 +12,12 @@ import (
 	"tokenomics/internal/core/registry"
 	"tokenomics/internal/core/snapshot"
 )
+
+// priceStalenessThreshold is how long after the pricing catalog's provenance
+// access_date the prices are still considered fresh. Past it, savings() adds an
+// honest "prices may be stale" caveat (the catalog is hand-maintained, so its
+// numbers age). Measured against the engine's injected clock, never time.Now.
+const priceStalenessThreshold = 30 * 24 * time.Hour
 
 // claudePlanMonthlyUSD maps a detected Claude plan tier (e.g. "Max 20x") to its
 // configured monthly price. Costs come from the editable config table, never a
@@ -112,6 +119,11 @@ func savings(cfg config.Config, records []registry.UsageRecord, det detect.Resul
 		tokensSavedPct = float64(tokensSaved) / float64(agg.Total.TotalTokens) * 100
 	}
 
+	// Unpriced models: any model in the measured usage the catalog has no price
+	// for contributes $0 to every figure above. Surface them so a NEW model's real
+	// tokens are never silently costed at $0 without a user-visible flag.
+	unpriced := economics.CostOfRecords(cfg, records, config.CostOptions{}).Unpriced
+
 	sav := snapshot.Savings{
 		CacheUSD:              cacheUSD,
 		PlanSubsidyMultiplier: planMult,
@@ -123,6 +135,7 @@ func savings(cfg config.Config, records []registry.UsageRecord, det detect.Resul
 		TokensSaved:           tokensSaved,
 		TokensSavedPct:        tokensSavedPct,
 		TotalUSD:              cacheUSD + compactionUSD, // realized + estimated-realized savings
+		UnpricedModels:        unpriced,
 		Estimates:             []string{"compaction_usd", "model_swap_usd"},
 		Caveats: []string{
 			"cache_usd is measured from real cache-read tokens (cache_read × 0.9 × input price)",
@@ -132,6 +145,22 @@ func savings(cfg config.Config, records []registry.UsageRecord, det detect.Resul
 			"model_swap_usd is a hypothetical opportunity if the priciest model's work moved to the cheapest model",
 			"codex 'cheaper/more efficient' claims are configurable estimates with low confidence",
 		},
+	}
+
+	// FIX 1 caveat: name the unpriced models so a $0 cost is honestly explained,
+	// never silently swallowed. Deterministic (unpriced is sorted + deduped).
+	if len(unpriced) > 0 {
+		sav.Caveats = append(sav.Caveats, fmt.Sprintf(
+			"cost excludes %d unpriced model(s): %s — pricing catalog has no entry",
+			len(unpriced), strings.Join(unpriced, ", "),
+		))
+	}
+	// FIX 2 caveat: the hand-maintained price catalog ages. Past the threshold
+	// (measured against the injected clock), flag that the numbers may be stale.
+	if access := cfg.Provenance.AccessDate.Time; !access.IsZero() && now.Sub(access) > priceStalenessThreshold {
+		sav.Caveats = append(sav.Caveats, fmt.Sprintf(
+			"model prices last verified %s — may be stale", access.Format("2006-01-02"),
+		))
 	}
 	return sav
 }

@@ -1,0 +1,13 @@
+# config.CostUSD frozen over date-aware brackets + credit/USD boundaries
+# (VAL-GOLDEN-009 / VAL-COST-002). Columns: <label> => <cost USD> | in,out,cacheR
+# date | opts. A bracket edit or credit-rule change turns this red.
+usd early bracket                  => 3.000000   | in=1000000 out=0 cacheR=0 | 2026-03-15 | -
+usd bracket boundary (bump day)    => 5.000000   | in=1000000 out=0 cacheR=0 | 2026-06-01 | -
+usd late bracket in+out+cacheR     => 30.500000  | in=1000000 out=1000000 cacheR=1000000 | 2026-07-01 | -
+usd late + batch                   => 2.500000   | in=1000000 out=0 cacheR=0 | 2026-07-01 | batch
+usd late + fast+batch+residency    => 5.500000   | in=1000000 out=0 cacheR=0 | 2026-07-01 | fast+batch+residency
+usd before earliest -> earliest row => 3.000000   | in=1000000 out=0 cacheR=0 | 2025-12-01 | -
+credit in only                     => 1.000000   | in=1000000 out=0 cacheR=0 | 2026-03-01 | -
+credit in+out                      => 5.000000   | in=1000000 out=1000000 cacheR=0 | 2026-03-01 | -
+credit in + batch                  => 0.500000   | in=1000000 out=0 cacheR=0 | 2026-03-01 | batch
+unknown model -> error             => ERR        | in=1000000 out=0 cacheR=0 | 2026-07-01 | -

@@ -1,6 +1,7 @@
 package data
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -89,12 +90,12 @@ func TestParse_ParallelEqualsSerial(t *testing.T) {
 	claudeRoot := buildClaudeTree(t)
 	codexRoot := codexFixtureRoot()
 
-	serialC, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}, Workers: 1})
-	parC, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}, Workers: 8})
+	serialC, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}, Workers: 1})
+	parC, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}, Workers: 8})
 	requireEqualRecs(t, serialC, parC, "claude parallel==serial")
 
-	serialX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}, Workers: 1})
-	parX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}, Workers: 8})
+	serialX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}, Workers: 1})
+	parX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}, Workers: 8})
 	requireEqualRecs(t, serialX, parX, "codex parallel==serial")
 
 	// The parallel result must also match the public ParseClaude/ParseCodex.
@@ -115,13 +116,13 @@ func TestParse_CacheHitEqualsFreshParse(t *testing.T) {
 	xPath := filepath.Join(cacheDir, "codex.json")
 
 	// Reference: no cache at all.
-	wantC, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}})
-	wantX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}})
+	wantC, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}})
+	wantX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}})
 
 	// Cold run: populate + persist the cache.
 	cc, cx := cache.Open(cPath), cache.Open(xPath)
-	coldC, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}, Cache: cc})
-	coldX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}, Cache: cx})
+	coldC, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}, Cache: cc})
+	coldX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}, Cache: cx})
 	if err := cc.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -136,8 +137,8 @@ func TestParse_CacheHitEqualsFreshParse(t *testing.T) {
 	if cc2.Len() == 0 || cx2.Len() == 0 {
 		t.Fatalf("warm cache empty (claude=%d codex=%d) — not persisted", cc2.Len(), cx2.Len())
 	}
-	warmC, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}, Cache: cc2})
-	warmX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}, Cache: cx2})
+	warmC, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}, Cache: cc2})
+	warmX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}, Cache: cx2})
 	requireEqualRecs(t, wantC, warmC, "claude warm-cache==fresh")
 	requireEqualRecs(t, wantX, warmX, "codex warm-cache==fresh")
 }
@@ -156,7 +157,7 @@ func TestParse_TouchInvalidatesOnlyThatEntry(t *testing.T) {
 
 	// Cold: populate the cache with a=100, b=200.
 	c1 := cache.Open(xPath)
-	if _, err := ParseCodexWith(ParseOptions{Roots: []string{root}, Cache: c1}); err != nil {
+	if _, err := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{root}, Cache: c1}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c1.Save(); err != nil {
@@ -187,7 +188,7 @@ func TestParse_TouchInvalidatesOnlyThatEntry(t *testing.T) {
 
 	// Warm run over the modified tree.
 	c2 := cache.Open(xPath)
-	got, err := ParseCodexWith(ParseOptions{Roots: []string{root}, Cache: c2})
+	got, err := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{root}, Cache: c2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,8 +215,8 @@ func TestParse_CorruptCacheFallsBackToFullParse(t *testing.T) {
 	claudeRoot := buildClaudeTree(t)
 	codexRoot := codexFixtureRoot()
 
-	want, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}})
-	wantX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}})
+	want, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}})
+	wantX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}})
 
 	cPath := filepath.Join(t.TempDir(), "claude.json")
 	xPath := filepath.Join(t.TempDir(), "codex.json")
@@ -226,8 +227,8 @@ func TestParse_CorruptCacheFallsBackToFullParse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gotC, _ := ParseClaudeWith(ParseOptions{Roots: []string{claudeRoot}, Cache: cache.Open(cPath)})
-	gotX, _ := ParseCodexWith(ParseOptions{Roots: []string{codexRoot}, Cache: cache.Open(xPath)})
+	gotC, _ := ParseClaudeWith(context.Background(), ParseOptions{Roots: []string{claudeRoot}, Cache: cache.Open(cPath)})
+	gotX, _ := ParseCodexWith(context.Background(), ParseOptions{Roots: []string{codexRoot}, Cache: cache.Open(xPath)})
 	requireEqualRecs(t, want, gotC, "claude corrupt-cache fallback")
 	requireEqualRecs(t, wantX, gotX, "codex corrupt-cache fallback")
 }

@@ -7,12 +7,12 @@ import "sort"
 type InteractionKind string
 
 const (
-	// Overlap: the two methods target the same waste, so only the stronger
+	// Overlap means the two methods target the same waste, so only the stronger
 	// multiplier counts (the weaker is suppressed to ×1).
 	Overlap InteractionKind = "overlap"
-	// Incompatible: the methods cannot both apply; the weaker is suppressed.
+	// Incompatible means the methods cannot both apply; the weaker is suppressed.
 	Incompatible InteractionKind = "incompatible"
-	// Diminishing: the weaker method still helps but at reduced effect — its
+	// Diminishing means the weaker method still helps but at reduced effect — its
 	// excess over 1 is scaled by Factor (e.g. a ×1.5 method with Factor 0.5
 	// contributes ×1.25).
 	Diminishing InteractionKind = "diminishing"

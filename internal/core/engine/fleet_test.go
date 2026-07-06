@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"testing"
 
 	"tokenomics/internal/core/snapshot"
+	"tokenomics/internal/core/testutil/goldentest"
 )
 
 // fleetTestCatalog is a shared catalog of independent (non-conflicting) methods
@@ -28,22 +28,12 @@ func fleetTestCatalog() []snapshot.CatalogEntry {
 
 const fleetUsage = 1_000_000
 
+// writeOrCompareGolden routes every engine golden through the single repo helper
+// (VAL-GOLDEN-001). These goldens predate the testdata/golden layout, so they are
+// compared in place via AssertFile at testdata/<name>.
 func writeOrCompareGolden(t *testing.T, name string, got []byte) {
 	t.Helper()
-	path := filepath.Join("testdata", name)
-	if os.Getenv("UPDATE_GOLDEN") != "" {
-		if err := os.WriteFile(path, got, 0o644); err != nil {
-			t.Fatalf("update golden %s: %v", name, err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read golden %s (run with UPDATE_GOLDEN=1 to create): %v", name, err)
-	}
-	if !bytes.Equal(want, got) {
-		t.Errorf("golden %s mismatch:\n--- want ---\n%s\n--- got ---\n%s", name, want, got)
-	}
+	goldentest.AssertFile(t, got, filepath.Join("testdata", name))
 }
 
 // typeFieldDump renders a struct type's field names + reflect kinds + declared
@@ -64,11 +54,17 @@ func typeFieldDump(v any) string {
 // RECONCILIATION.md RES-3 verbatim; any renamed/missing/extra field drifts it.
 func TestFleetDeltaShape(t *testing.T) {
 	// FleetDelta must exist with the exact signature (compile-time proof).
-	var _ func([]DevInput) FleetDeltaResult = FleetDelta
+	// Assign through a typed parameter so the exact signature is proven at
+	// compile time (a plain var initializer would let the type be inferred).
+	assertFleetDeltaSig(FleetDelta)
 
 	dump := typeFieldDump(DevInput{}) + typeFieldDump(DevDelta{}) + typeFieldDump(FleetDeltaResult{})
 	writeOrCompareGolden(t, "fleet_types.golden", []byte(dump))
 }
+
+// assertFleetDeltaSig pins FleetDelta's exact signature at compile time: only a
+// func([]DevInput) FleetDeltaResult is assignable to its parameter.
+func assertFleetDeltaSig(func([]DevInput) FleetDeltaResult) {}
 
 // VAL-ENGINE-002: exactly one DevDelta per DevInput, per-dev math delegated
 // verbatim to engine.EffectiveMultiplier, Ratio == Desired/Current.
@@ -115,8 +111,8 @@ func TestFleetDeltaPerDev(t *testing.T) {
 func TestFleetDeltaAggregate(t *testing.T) {
 	cat := fleetTestCatalog()
 	devs := []DevInput{
-		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{"a": true}, TotalTokens30d: fleetUsage},       // δ=2, tok=1e6
-		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{"c": true}, TotalTokens30d: 3 * fleetUsage},   // δ=4, tok=3e6
+		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{"a": true}, TotalTokens30d: fleetUsage},                     // δ=2, tok=1e6
+		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{"c": true}, TotalTokens30d: 3 * fleetUsage},                 // δ=4, tok=3e6
 		{Catalog: cat, CurrentActive: map[string]bool{"a": true}, DesiredActive: map[string]bool{"a": true, "b": true}, TotalTokens30d: fleetUsage}, // δ=1.5, tok=1e6
 	}
 	res := FleetDelta(devs)
@@ -139,7 +135,7 @@ func TestFleetDeltaAggregate(t *testing.T) {
 	// A higher-token dev shifts the aggregate more than an equal-ratio low-token
 	// dev: put all the extra ratio on the heavy dev vs the light dev and compare.
 	base := []DevInput{
-		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{}, TotalTokens30d: fleetUsage},   // δ=1 (light)
+		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{}, TotalTokens30d: fleetUsage},     // δ=1 (light)
 		{Catalog: cat, CurrentActive: map[string]bool{}, DesiredActive: map[string]bool{}, TotalTokens30d: 9 * fleetUsage}, // δ=1 (heavy)
 	}
 	heavyChanges := []DevInput{
@@ -296,8 +292,15 @@ func TestFleetDeltaDegenerate(t *testing.T) {
 	// (5) non-positive / non-finite multiplier guard, tested at the ratio helper
 	// (EffectiveMultiplier cannot emit ≤0 today; the guard is defense-in-depth).
 	for _, tc := range []struct{ cur, des float64 }{
-		{0, 2}, {2, 0}, {-1, 2}, {2, -1}, {math.Inf(1), 2}, {2, math.Inf(1)},
-		{math.NaN(), 2}, {2, math.NaN()}, {0, 0},
+		{0, 2},
+		{2, 0},
+		{-1, 2},
+		{2, -1},
+		{math.Inf(1), 2},
+		{2, math.Inf(1)},
+		{math.NaN(), 2},
+		{2, math.NaN()},
+		{0, 0},
 	} {
 		got := safeRatio(tc.cur, tc.des)
 		if math.IsNaN(got) || math.IsInf(got, 0) || got <= 0 {

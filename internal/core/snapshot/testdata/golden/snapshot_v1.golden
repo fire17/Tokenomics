@@ -257,25 +257,6 @@
   ],
   "catalog": [
     {
-      "id": "0shot-distilation",
-      "title": "0SHOT-DISTILATION",
-      "category": "method",
-      "present": false,
-      "confidence": "low",
-      "effective_multiplier": 2,
-      "formula": "mock — placeholder; real derivation TBD (0-shot distillation of Early HF Waves OPT + other patterns from creations)",
-      "rationale": "(mock — details TBD) Placeholder for a zero-shot distillation lever that distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into a single recommendation. The multiplier, confidence, and detection here are all mock values pending the user's real details.",
-      "token_multiplier": 1.5,
-      "cost_multiplier": 0.9,
-      "action_options": [
-        "View details",
-        "Install, prep & enable (mock)",
-        "Mark as active (mock)"
-      ],
-      "blurb": "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — pinned placeholder.",
-      "placeholder": "**(mock — placeholder, pinned to the very top — details TBD.)**\n\n**0SHOT-DISTILATION** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green."
-    },
-    {
       "id": "plan-arbitrage",
       "title": "Plan arbitrage (subsidized Max plan)",
       "category": "method",
@@ -331,6 +312,63 @@
       ],
       "blurb": "Auto-compaction at ~50% context keeps long tasks lean; large savings on long-running work.",
       "placeholder": "Enable **auto-compaction at ~50% context** so long-running tasks re-send far fewer tokens each turn. For long tasks this plausibly saves a large share of cost (computed from real usage, **not asserted** as a fixed \">70%\" claim).\n\nGreen only when the compaction setting is **detectably enabled**; otherwise it shows **NA** (never falsely green)."
+    },
+    {
+      "id": "0shot-distilation",
+      "title": "Bestow - Auto-0Shot-Distilation",
+      "category": "method",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 2,
+      "formula": "mock — placeholder; real derivation TBD (0-shot distillation of Early HF Waves OPT + other patterns from creations)",
+      "rationale": "(mock — details TBD) Placeholder for a zero-shot distillation lever that distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into a single recommendation. The multiplier, confidence, and detection here are all mock values pending the user's real details.",
+      "token_multiplier": 1.5,
+      "cost_multiplier": 0.9,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — mock placeholder, at the bottom of Methods.",
+      "placeholder": "**(mock — placeholder, now at the bottom of the Methods section — details TBD.)**\n\n**Bestow - Auto-0Shot-Distilation** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green."
+    },
+    {
+      "id": "nexus",
+      "title": "Nexus (async session control plane)",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.1,
+      "formula": "qualitative — reliably delivers context hygiene (auto-compaction) + async recipe delivery; the compaction token win flows through the auto-compaction lever, so this is scored as a modest ~10% standalone enabler to avoid double-counting that mechanism",
+      "rationale": "Nexus is an async, recipe-based control plane for AI-coding sessions: it queues a recipe (compact, prompt, skill, or custom command) for a session and delivers it into the live composer the moment the session is ready (input clear of user text + idle), via a single non-blocking, detached, singleton background worker. Its token leverage is mostly as an ENABLER — it makes context hygiene (auto-compaction) reliable and hands-free and keeps sessions unblocked so work does not stall — rather than a direct token reducer. Because its headline saving (compacting long sessions) is already captured by the auto-compaction lever, it is scored as a modest ~10% standalone effect to avoid double-counting that same mechanism; its independent value is the async delivery, singleton no-duplication, and instant-on-ready dispatch. It helps most on long, multi-session workflows and is near-inert on short one-shot tasks (confidence: low).",
+      "token_multiplier": 1.05,
+      "cost_multiplier": 0.95,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Async recipe control plane — delivers compact/prompt/skill/command into a session the moment it's idle.",
+      "placeholder": "**Nexus** is an async, recipe-based **control plane** for AI-coding sessions. Queue a recipe — `compact`, a prompt, a skill, or a custom command — for a session and Nexus delivers it into the **live composer the moment the session is ready** (input clear of your text + idle), via a single **non-blocking, detached, singleton** background worker.\n\nIts token leverage is mostly as an **enabler**: it makes context hygiene (**auto-compaction**) reliable and hands-free and keeps sessions unblocked so work never stalls. Because the compaction saving is already counted under the auto-compaction lever, Nexus is scored as a **modest ~10% standalone** effect (to avoid double-counting); its independent value is async delivery, no-duplication, and instant-on-ready dispatch. Multiplier is a low-confidence estimate."
+    },
+    {
+      "id": "choreo",
+      "title": "Choreo (live swarm-viewer for agent teams)",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.02,
+      "formula": "qualitative — observability/DX tool; negligible direct token effect, small indirect via catching a runaway subagent early",
+      "rationale": "Choreo is a background service that makes spawned tmux subagents appear beside their parent automatically: when a lead spawns teammates (a claude-swarm-<pid> tmux server), it splits the lead's pane and attaches a live viewer, then reaps it when the swarm drains. It is primarily an OBSERVABILITY / developer-experience tool for parallel agent-team and subagent work — it changes no tokens directly. Its only token effect is indirect and small: seeing a subagent go off-track early lets you stop wasted work before it snowballs (similar in spirit to a turn-by-turn monitor, but purely visual). It helps most when running many parallel subagents you want to watch live, and is inert for single-session work (confidence: low).",
+      "token_multiplier": 1.02,
+      "cost_multiplier": 0.99,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Auto-attaches a live viewer pane beside a lead when it spawns tmux subagents; reaps on drain.",
+      "placeholder": "**Choreo** makes spawned tmux subagents **appear beside their parent automatically**. When a lead spawns teammates (a `claude-swarm-<pid>` tmux server), Choreo splits the lead's pane, attaches a **live viewer**, and reaps it when the swarm drains — controlled by `/choreo` (on/off/bare-toggle), globally persisted, flock-guarded single worker.\n\nIt is primarily an **observability / DX** tool for parallel agent-team and subagent work: it changes **no tokens directly**. Its only token effect is indirect and small — seeing a subagent drift early lets you stop wasted work before it snowballs. It helps most when you run many parallel subagents you want to watch live. Multiplier is a low-confidence estimate."
     },
     {
       "id": "cship",
@@ -466,6 +504,25 @@
       "placeholder": "Generates a **compact, precomputed repo wiki** (a C4-style architecture digest) so agents read a concise summary instead of walking the whole source tree. It substitutes only for orientation/discovery — the grep + tree-walk + read-to-trace-call-paths done before any code is written — so it helps most on cold starts in large or unfamiliar repos and little on warm sessions. The producer's ~90–95% numbers are generation-side or single-scenario; discounted for staleness and for a digest answering where/how (not the line-level code an edit needs), the ~8% orientation slice nets ~4%. Multiplier is a low-confidence estimate."
     },
     {
+      "id": "progress-report",
+      "title": "Progress-report (full session dossier)",
+      "category": "skill",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.03,
+      "formula": "qualitative — reporting/observability skill; negligible direct token effect, small indirect from catching drift + cutting re-explanation on long/hand-off sessions",
+      "rationale": "Progress-report is an extended /report skill that renders a full progress dossier — a verdict-up-front table, enforced progress bars with ETAs on every workstream (done, in-flight, and future), and a fixed section battery (what just happened, the overall ledger, what's next, parallelism/tokenomic opportunities, an honest retrospective, risks/notes). It changes no tokens directly; it is a coordination/observability lever. Its small token effect is indirect: a precise status snapshot catches drift early and removes the wasted tokens of re-deriving 'where are we' or re-explaining state across a compaction or an agent hand-off. It helps most on long-horizon, multi-track missions and is near-inert on quick one-shot tasks (confidence: low).",
+      "token_multiplier": 1.02,
+      "cost_multiplier": 0.99,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Full session/mission dossier — progress bars, ETAs, and a fixed section battery so you always know exactly where things stand.",
+      "placeholder": "**Progress-report** renders a full session/mission **dossier**: a verdict-up-front table, **enforced progress bars with ETAs** on every workstream (done, in-flight, and future), and a fixed section battery — what just happened, the overall ledger, what's next, parallelism/tokenomic opportunities, an honest retrospective, and risks/notes.\n\nIt changes **no tokens directly**; it is a **coordination / observability** lever. Its small token effect is indirect — a precise snapshot catches drift early and removes the wasted tokens of re-deriving \"where are we\" or re-explaining state across a compaction or an agent hand-off. It helps most on long, multi-track missions. Multiplier is a low-confidence estimate."
+    },
+    {
       "id": "agent-reach",
       "title": "Agent-Reach",
       "category": "super-tool",
@@ -523,6 +580,25 @@
       "placeholder": "A **turn-by-turn quality monitor** that supervises long agent runs and catches drift early, before it snowballs into expensive rework. It helps most on long, autonomous runs where an unsupervised agent can wander off-track for many turns, and adds a small per-turn monitoring overhead that offsets some of the saving. Name collision (a5c-ai vs PR-Babysitter) — **pinned to PR-Babysitter**; netting drift/rework against overhead gives ~8%. Multiplier is a low-confidence estimate."
     },
     {
+      "id": "zenith",
+      "title": "Zenith harness (long-horizon completion)",
+      "category": "super-tool",
+      "present": false,
+      "confidence": "low",
+      "effective_multiplier": 1.15,
+      "formula": "qualitative — a completeness/quality harness: SPENDS more tokens on orchestration + validation but prevents premature-stop rework; scored ~×1.15 as value-per-dollar (not token reduction). Anchored by the report's result: best mean rank at less than half a comparable long-horizon harness's per-task cost",
+      "rationale": "Zenith is a continuous-improvement harness for long-running coding tasks: one orchestrator session drives worker and validator subagents through repeated gap-finding, revisable planning, independent verification, adaptive orchestration, and a strict stopping discipline — its premise is that long-running agents fail by STOPPING before the task is truly complete. It does NOT reduce tokens; it deliberately spends MORE (orchestration + independent validation + gates) in exchange for far higher completion and correctness, which avoids the costliest waste of all: shipping incomplete or wrong work that must be redone. Framed in tokens-per-dollar-of-VALUE, that quality lift is modeled as a modest ~×1.15 (it earned the best mean rank at less than half a comparable long-horizon harness's per-task cost, and ranked first on the Frontier SWE benchmark). It helps most on long-horizon, multi-file missions that must reach genuine, verified completion, and is overkill for one-shot edits. Confidence is low pending per-user calibration — the value depends on how often it prevents an expensive incomplete-work redo (confidence: low).",
+      "token_multiplier": 1.1,
+      "cost_multiplier": 0.95,
+      "action_options": [
+        "View details",
+        "Install, prep & enable (mock)",
+        "Mark as active (mock)"
+      ],
+      "blurb": "Orchestrator harness that drives long-horizon missions to TRUE, verified completion (gap-find → verify → gate).",
+      "placeholder": "**Zenith** is a continuous-improvement **harness** for long-running coding tasks (Intelligent Internet's *RALPH→Zenith* report). One **orchestrator** session drives **worker** and **validator** subagents through repeated **gap-finding, revisable planning, independent verification, adaptive orchestration, and strict stopping discipline** — its whole premise is that long-running agents fail not for lack of progress but by **stopping before the task is truly complete**.\n\nIt does **not reduce tokens** — it deliberately spends **more** (orchestration + independent validation + gates) in exchange for far higher completion and correctness, avoiding the costliest waste: shipping incomplete/wrong work that must be redone. As value-per-dollar that quality lift is modeled at a modest **~×1.15** (it earned the best mean rank at **less than half** a comparable long-horizon harness's per-task cost, and ranked **first on Frontier SWE**). Best for long-horizon, multi-file missions that must reach verified completion; overkill for one-shot edits. Multiplier is a low-confidence estimate.\n\n(This is the very harness currently building the Tokenomics enterprise phase.)"
+    },
+    {
       "id": "model-auto-select",
       "title": "Model auto-select (per-task optimal model)",
       "category": "extended",
@@ -571,5 +647,5 @@
     "projected_multiplier": 40,
     "projected_monthly_usd_gain": 30.7125
   },
-  "wasted_pct": 99.95134900765285
+  "wasted_pct": 99.96339303018479
 }
