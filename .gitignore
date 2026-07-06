@@ -2,3 +2,33 @@
 /tokenomics
 *.out
 tokenomics-review
+
+# Generated quality-gate evidence artifacts (make cover-check / race / bench-check / leak / test-pty / fuzz-smoke / lint / vuln / repro / sweep-check)
+/cover-report.txt
+/bench.txt
+/race.log
+/leak.txt
+/pty.log
+/pty-load.log
+/fuzz-smoke.log
+/lint.log
+/vuln.log
+/repro.log
+/sweep-check.log
+dist/
+.deify/
+
+# Consolidation hardening (2026-07-06): local-only steward/dev artifacts a bulk
+# `git add -A` must never stage. Tracked offenders are untracked separately
+# (`git rm --cached`) — ignore rules alone don't cover already-tracked files.
+/tokenomicsd
+/covercheck
+/benchcheck
+/ci-output.log
+/golden.evidence.txt
+/banner-font-options.txt
+.mcp.json
+/CLAUDE.md
+/.claude/
+/AutoCompact/
+*.log

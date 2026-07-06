@@ -1,0 +1,9 @@
+# === Golden test fixtures (VAL-GOLDEN-002) ==================================
+# Golden files are byte-exact serialized contracts. Git must NEVER normalize
+# their line endings (no Windows CRLF) or run any text filter, so the goldentest
+# byte-comparison holds IDENTICALLY across the OS×arch matrix (amd64, arm64, and
+# a Windows checkout). `-text` disables CRLF conversion; `eol=lf` pins LF.
+*.golden        -text eol=lf
+# Goldens committed as .json (e.g. internal/wire/testdata/golden/*.json) and any
+# other artifact under a testdata/golden/ tree get the same pin.
+**/testdata/golden/**   -text eol=lf
