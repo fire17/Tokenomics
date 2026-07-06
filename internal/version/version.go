@@ -1,8 +1,3 @@
-// Package version carries the tool's release version and a content-addressed
-// build id for the RUNNING binary. The build id lets the dev-mode reload banner
-// prove which build is live (two rebuilds with different code get different ids,
-// even when Version is unchanged), computed offline from the executable's own
-// bytes — no VCS, no ldflags, no build tooling required.
 package version
 
 import (
@@ -16,7 +11,7 @@ import (
 
 // Version is the human release version. Bump it (and RELEASE_NOTES.md) whenever
 // meaningful changes land; the reload banner shows it alongside BuildID().
-const Version = "0.1.13"
+const Version = "0.1.18"
 
 // buildID is memoized: hashing the executable is one-time-per-process work, so
 // BuildID hides it behind a sync.Once and returns the same value on every call.
