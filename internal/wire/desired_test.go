@@ -113,6 +113,39 @@ func TestDesiredStateSignRoundTrip(t *testing.T) {
 	}
 }
 
+// TestVerify_BadKeyLength_NoPanic: a non-32-byte public key must yield a clean
+// ErrBadSignature, never a panic — Go's ed25519.Verify panics on a mis-sized key,
+// so Verify guards the length first (VAL-WIRE-004 never-panic on malformed input;
+// RES-7 clean rejection). The test running to completion is itself the no-panic
+// assertion. (gap-hunt finding: internal/wire/desired.go Verify was unguarded.)
+func TestVerify_BadKeyLength_NoPanic(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := goldenFixtures()["DesiredState"].(DesiredState)
+	d.Sig = nil
+	if err := d.Sign(priv); err != nil {
+		t.Fatal(err)
+	}
+	tb := goldenFixtures()["TrustBundle"].(TrustBundle)
+	tb.Sig = nil
+	if err := tb.Sign(priv); err != nil {
+		t.Fatal(err)
+	}
+	// Sig is present (signed), so Verify passes the ErrUnsigned guard and reaches the
+	// key-length guard; every wrong size must be a clean ErrBadSignature, no panic.
+	for _, n := range []int{0, 1, 16, 31, 33, 64} {
+		key := make([]byte, n)
+		if err := d.Verify(key); !errors.Is(err, ErrBadSignature) {
+			t.Errorf("DesiredState.Verify(%d-byte key): got %v, want ErrBadSignature", n, err)
+		}
+		if err := tb.Verify(key); !errors.Is(err, ErrBadSignature) {
+			t.Errorf("TrustBundle.Verify(%d-byte key): got %v, want ErrBadSignature", n, err)
+		}
+	}
+}
+
 // TestTrustBundleSignRoundTrip: TrustBundle Sig covers (Keys, RootKeyID); mutating
 // either breaks verification (ADR-S24).
 func TestTrustBundleSignRoundTrip(t *testing.T) {

@@ -62,11 +62,16 @@ data: x`,
 		var d DesiredState
 		if json.Unmarshal(data, &d) == nil {
 			_, _ = d.SigningBytes()
-			_ = d.Verify(make([]byte, 32)) // must not panic on a wrong-size/short key path
+			// Verify must be TOTAL on ANY key length — a non-32-byte key would
+			// otherwise panic ed25519.Verify (VAL-WIRE-004 never-panic). Exercise a
+			// data-derived length (0..64, incl. the wrong sizes) plus the exact size.
+			_ = d.Verify(make([]byte, len(data)%65))
+			_ = d.Verify(make([]byte, 32))
 		}
 		var tb TrustBundle
 		if json.Unmarshal(data, &tb) == nil {
 			_, _ = tb.SigningBytes()
+			_ = tb.Verify(make([]byte, len(data)%65)) // wrong-size root key must not panic
 		}
 		var ir InboxResponse
 		_ = json.Unmarshal(data, &ir)

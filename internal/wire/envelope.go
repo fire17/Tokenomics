@@ -34,8 +34,18 @@ const (
 	KindRecShare   = "rec-share"
 )
 
-// OutboxKinds is the /v1/outbox accepted kind set named by VAL-PROTO-002.
+// OutboxKinds is the /v1/outbox accepted kind set named by VAL-PROTO-002 — the
+// single source of truth for that set (OutboxKind is derived from it).
 var OutboxKinds = []string{KindChat, KindFeedback, KindSuggestion, KindShare}
+
+// outboxKindSet is the O(1) membership index over OutboxKinds.
+var outboxKindSet = func() map[string]bool {
+	m := make(map[string]bool, len(OutboxKinds))
+	for _, k := range OutboxKinds {
+		m[k] = true
+	}
+	return m
+}()
 
 // knownKinds is the full set of message kinds this build recognizes. Anything
 // outside it decodes cleanly (log+ack) but is reported unknown by KnownKind.
@@ -54,15 +64,9 @@ var knownKinds = map[string]bool{
 func KnownKind(kind string) bool { return knownKinds[kind] }
 
 // OutboxKind reports whether kind is in the /v1/outbox accepted set
-// (VAL-PROTO-002: chat|feedback|suggestion|share).
-func OutboxKind(kind string) bool {
-	switch kind {
-	case KindChat, KindFeedback, KindSuggestion, KindShare:
-		return true
-	default:
-		return false
-	}
-}
+// (VAL-PROTO-002: chat|feedback|suggestion|share). It is derived from OutboxKinds
+// so the accepted set is defined in exactly one place.
+func OutboxKind(kind string) bool { return outboxKindSet[kind] }
 
 // DecodeEnvelope parses an Envelope. It errors ONLY on malformed JSON; an unknown
 // Kind or an unknown schema_version is preserved with no error so the caller can

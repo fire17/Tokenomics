@@ -3,16 +3,12 @@ package wire
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"tokenomics/internal/core/registry"
+	"tokenomics/internal/core/testutil/goldentest"
 )
-
-var update = flag.Bool("update", false, "update golden files")
 
 // fixedTime is the deterministic timestamp all golden fixtures use.
 var fixedTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -116,37 +112,21 @@ func marshalIndent(t *testing.T, v any) []byte {
 }
 
 // TestWireGolden diffs each wire type's marshalled fixture against a committed
-// canonical-JSON golden (VAL-WIRE-004). Run with -update to regenerate after an
-// intentional shape change (which also requires a version bump).
+// canonical-JSON golden (VAL-WIRE-004) through the single repo helper
+// (VAL-GOLDEN-001). Regenerate after an intentional shape change (which also
+// requires a version bump) with `-goldenupdate` or `UPDATE_GOLDEN=1 make
+// golden-update`. The committed goldens carry a single trailing newline (the
+// canonical form), so the marshalled fixture is compared with that newline.
 func TestWireGolden(t *testing.T) {
-	dir := filepath.Join("testdata", "golden")
-	if *update {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for name, fixture := range goldenFixtures() {
 		t.Run(name, func(t *testing.T) {
 			got := marshalIndent(t, fixture)
-			path := filepath.Join(dir, name+".json")
-			if *update {
-				if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			want, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("read golden %s: %v (run: go test ./internal/wire -run TestWireGolden -update)", path, err)
-			}
-			want = bytes.TrimRight(want, "\n")
-			if !bytes.Equal(got, want) {
-				t.Errorf("%s golden mismatch:\n--- got ---\n%s\n--- want ---\n%s", name, got, want)
-			}
+			goldentest.Assert(t, append(got, '\n'), name+".json")
 
-			// Every golden must round-trip: decode the committed bytes back into
-			// the same type and re-marshal to identical output.
-			roundTrip(t, name, want)
+			// Every golden must round-trip: decode the marshalled bytes back into
+			// the same type and re-marshal to identical output — proving the
+			// golden is a real, decodable record.
+			roundTrip(t, name, got)
 		})
 	}
 }

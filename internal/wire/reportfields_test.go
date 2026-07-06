@@ -6,7 +6,41 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tokenomics/internal/core/testutil/goldentest"
 )
+
+// reportFieldsGoldenHeader is the frozen preamble of report_fields.golden. The
+// byte-golden below renders this header followed by ReportFields verbatim, so
+// the committed file is reproduced exactly and any silent field add/rename/
+// reorder turns TestReportFieldsGolden red (VAL-GOLDEN-007).
+const reportFieldsGoldenHeader = `# wire.ReportFields — the FROZEN telemetry allowlist (DESIGN §9 / RES-8, P18).
+# One allowlisted, scope-prefixed field per line, in ReportFields order. This is
+# the T2-frozen privacy oracle: adding, removing, or renaming a field fails
+# TestReportFieldsAllowlist until this golden + a version bump land. There is NO
+# catch-all entry, and no NEVER-tier field (secrets/paths/prompts/file-contents/
+# env-values/Organization) appears here.
+`
+
+// renderReportFieldsGolden emits the canonical report_fields.golden bytes:
+// the frozen header then one allowlisted field per line, in ReportFields order.
+func renderReportFieldsGolden() []byte {
+	var b strings.Builder
+	b.WriteString(reportFieldsGoldenHeader)
+	for _, f := range ReportFields {
+		b.WriteString(f)
+		b.WriteByte('\n')
+	}
+	return []byte(b.String())
+}
+
+// TestReportFieldsGolden byte-freezes the wire.ReportFields allowlist through the
+// single repo helper (VAL-GOLDEN-007 / VAL-GOLDEN-001). UsageReport.cost is
+// server-derived from consented usage tokens, so it adds NO allowlist entry —
+// the golden must never gain a cost field.
+func TestReportFieldsGolden(t *testing.T) {
+	goldentest.AssertFile(t, renderReportFieldsGolden(), filepath.Join("testdata", "report_fields.golden"))
+}
 
 func readReportGolden(t *testing.T) []string {
 	t.Helper()

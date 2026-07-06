@@ -148,6 +148,12 @@ func (d DesiredState) Verify(pub ed25519.PublicKey) error {
 	if len(d.Sig) == 0 {
 		return ErrUnsigned
 	}
+	// ed25519.Verify PANICS on a non-32-byte key; a malformed/truncated key is a
+	// failed verification, not a crash (VAL-WIRE-004 never-panic; RES-7 clean
+	// rejection). Guard it into ErrBadSignature.
+	if len(pub) != ed25519.PublicKeySize {
+		return ErrBadSignature
+	}
 	b, err := d.SigningBytes()
 	if err != nil {
 		return fmt.Errorf("wire: verify desired state: %w", err)
@@ -180,6 +186,11 @@ func (t *TrustBundle) Sign(root ed25519.PrivateKey) error {
 func (t TrustBundle) Verify(root ed25519.PublicKey) error {
 	if len(t.Sig) == 0 {
 		return ErrUnsigned
+	}
+	// A non-32-byte root key would panic ed25519.Verify; reject cleanly instead
+	// (VAL-WIRE-004 never-panic on malformed input).
+	if len(root) != ed25519.PublicKeySize {
+		return ErrBadSignature
 	}
 	b, err := t.SigningBytes()
 	if err != nil {

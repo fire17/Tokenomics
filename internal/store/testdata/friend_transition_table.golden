@@ -1,0 +1,37 @@
+# FriendTransition(cur, action) — the full 5-state × 7-action table.
+# Spine-local mirror of social's pure Transition (RES-FRIEND; mirrors-not-imports).
+stranger    | request  => pending_out
+stranger    | accept   => ERR store: friend action not legal from current state: accept from stranger
+stranger    | decline  => ERR store: friend action not legal from current state: decline from stranger
+stranger    | cancel   => ERR store: friend action not legal from current state: cancel from stranger
+stranger    | unfriend => ERR store: friend action not legal from current state: unfriend from stranger
+stranger    | block    => blocked
+stranger    | unblock  => ERR store: friend action not legal from current state: unblock from stranger
+pending_out | request  => ERR store: friend action not legal from current state: request from pending_out
+pending_out | accept   => ERR store: friend action not legal from current state: accept from pending_out
+pending_out | decline  => ERR store: friend action not legal from current state: decline from pending_out
+pending_out | cancel   => stranger
+pending_out | unfriend => ERR store: friend action not legal from current state: unfriend from pending_out
+pending_out | block    => blocked
+pending_out | unblock  => ERR store: friend action not legal from current state: unblock from pending_out
+pending_in  | request  => ERR store: friend action not legal from current state: request from pending_in
+pending_in  | accept   => accepted
+pending_in  | decline  => stranger
+pending_in  | cancel   => ERR store: friend action not legal from current state: cancel from pending_in
+pending_in  | unfriend => ERR store: friend action not legal from current state: unfriend from pending_in
+pending_in  | block    => blocked
+pending_in  | unblock  => ERR store: friend action not legal from current state: unblock from pending_in
+accepted    | request  => ERR store: friend action not legal from current state: request from accepted
+accepted    | accept   => ERR store: friend action not legal from current state: accept from accepted
+accepted    | decline  => ERR store: friend action not legal from current state: decline from accepted
+accepted    | cancel   => ERR store: friend action not legal from current state: cancel from accepted
+accepted    | unfriend => stranger
+accepted    | block    => blocked
+accepted    | unblock  => ERR store: friend action not legal from current state: unblock from accepted
+blocked     | request  => ERR store: friend action not legal from current state: request from blocked
+blocked     | accept   => ERR store: friend action not legal from current state: accept from blocked
+blocked     | decline  => ERR store: friend action not legal from current state: decline from blocked
+blocked     | cancel   => ERR store: friend action not legal from current state: cancel from blocked
+blocked     | unfriend => ERR store: friend action not legal from current state: unfriend from blocked
+blocked     | block    => ERR store: friend action not legal from current state: block from blocked
+blocked     | unblock  => stranger

@@ -1,0 +1,18 @@
+# wire.Message ≡ msg.Message field-set parity (VAL-GOLDEN-010, RES-2).
+# Format: <GoFieldName> <json-tag> <reflect.Kind>, in declaration order.
+# wire.Message (spine transport mirror) and msg.Message (messaging canonical)
+# are pinned field-for-field equal; neither imports the other (mirrors-not-
+# imports). A field added to one but not the other turns this red. Seq is
+# int64 (0=unsent sentinel, server assigns >=1); Rec/Rating are top-level
+# omitempty pointers at envelope_v "1".
+SchemaVersion schema_version string
+Seq seq int64
+ThreadID thread_id string
+From from string
+At at struct
+Kind kind string
+EnvelopeV envelope_v string
+Body body slice
+Rec rec,omitempty ptr
+Rating rating,omitempty ptr
+ClientUUID client_uuid string
