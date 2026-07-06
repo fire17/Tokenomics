@@ -1,0 +1,6 @@
+AdminThread("dev-a1b2") = admin:dev-a1b2
+PeerThread("alice","bob") = peer:alice+bob
+PeerThread("bob","alice") = peer:alice+bob
+PeerThread("2f00","0a1c") = peer:0a1c+2f00
+SuggestionThread("Cache Warmup Trick") = suggestion:cache-warmup-trick
+SuggestionThread("cache-warmup-trick") = suggestion:cache-warmup-trick

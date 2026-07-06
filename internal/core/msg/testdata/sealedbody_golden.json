@@ -1,0 +1,41 @@
+{
+  "text": "This is the message text",
+  "experience": "positive",
+  "rec": {
+    "id": "rec-1",
+    "title": "Recommendation 1",
+    "effective_multiplier": 0,
+    "token_multiplier": 0,
+    "cost_multiplier": 0,
+    "action_options": null,
+    "description": "",
+    "name": ""
+  },
+  "recs": [
+    {
+      "id": "rec-2",
+      "title": "Recommendation 2",
+      "effective_multiplier": 0,
+      "token_multiplier": 0,
+      "cost_multiplier": 0,
+      "action_options": null,
+      "description": "",
+      "name": ""
+    },
+    {
+      "id": "rec-3",
+      "title": "Recommendation 3",
+      "effective_multiplier": 0,
+      "token_multiplier": 0,
+      "cost_multiplier": 0,
+      "action_options": null,
+      "description": "",
+      "name": ""
+    }
+  ],
+  "rating": 4,
+  "rec_scope": "team",
+  "choices": {
+    "version": "1"
+  }
+}

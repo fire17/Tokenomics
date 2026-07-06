@@ -1,0 +1,26 @@
+{
+  "schema_version": "1",
+  "seq": 0,
+  "thread_id": "suggestion:prompt-cache-warmer",
+  "from": "",
+  "at": "0001-01-01T00:00:00Z",
+  "kind": "suggestion",
+  "envelope_v": "1",
+  "body": "eyJyZWMiOnsiaWQiOiJwcm9tcHQtY2FjaGUtd2FybWVyIiwidGl0bGUiOiJQcm9tcHQgQ2FjaGUgV2FybWVyIiwiY2F0ZWdvcnkiOiJhdXRob3JlZCIsInJhbmsiOjEwMCwiZWZmZWN0aXZlX211bHRpcGxpZXIiOjEuOCwidG9rZW5fbXVsdGlwbGllciI6MS44LCJjb3N0X211bHRpcGxpZXIiOjAuNywiYWN0aW9uX29wdGlvbnMiOlsiVmlldyBkZXRhaWxzIl0sImRlc2NyaXB0aW9uIjoiS2VlcHMgdGhlIHByb21wdCBjYWNoZSB3YXJtIGFjcm9zcyBzZXNzaW9ucyB0byBjdXQgY29sZC1zdGFydCBpbnB1dCBjb3N0cy4iLCJjb25maWRlbmNlIjoibG93Iiwic291cmNlIjoiYXV0aG9yZWQifX0=",
+  "rec": {
+    "id": "prompt-cache-warmer",
+    "title": "Prompt Cache Warmer",
+    "category": "authored",
+    "rank": 100,
+    "effective_multiplier": 1.8,
+    "token_multiplier": 1.8,
+    "cost_multiplier": 0.7,
+    "action_options": [
+      "View details"
+    ],
+    "description": "Keeps the prompt cache warm across sessions to cut cold-start input costs.",
+    "confidence": "low",
+    "source": "authored"
+  },
+  "client_uuid": "00000000-0000-4000-8000-000000000000"
+}

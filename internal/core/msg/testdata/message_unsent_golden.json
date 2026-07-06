@@ -1,0 +1,11 @@
+{
+  "schema_version": "1",
+  "seq": 0,
+  "thread_id": "admin:dev",
+  "from": "dev",
+  "at": "2021-01-01T00:00:00Z",
+  "kind": "feedback",
+  "envelope_v": "1",
+  "body": "dW5zZW50IG1lc3NhZ2U=",
+  "client_uuid": "uuid-unsent"
+}

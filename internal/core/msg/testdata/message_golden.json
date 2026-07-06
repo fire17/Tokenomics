@@ -1,0 +1,24 @@
+{
+  "schema_version": "1",
+  "seq": 123,
+  "thread_id": "peer:alice+bob",
+  "from": "alice",
+  "at": "2021-01-01T00:00:00Z",
+  "kind": "chat",
+  "envelope_v": "1",
+  "body": "dGVzdCBtZXNzYWdl",
+  "rec": {
+    "id": "test-rec-1",
+    "title": "Test Recommendation",
+    "category": "efficiency",
+    "rank": 1,
+    "effective_multiplier": 0,
+    "token_multiplier": 0,
+    "cost_multiplier": 0,
+    "action_options": null,
+    "description": "",
+    "name": ""
+  },
+  "rating": 5,
+  "client_uuid": "uuid-abc123"
+}
