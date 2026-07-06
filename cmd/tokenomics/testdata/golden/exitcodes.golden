@@ -1,0 +1,13 @@
+# CLI apply exit-code ladder (VAL-GOLDEN-008, RES-12 / ADR-Q11).
+# Append-only: codes are never reordered or reused. 0/1/2 are the current CLI
+# convention; 3/4/5/6 are the reserved headless apply ladder (4=drift,
+# 5=converged-from-cache offline — NOT the stale 4=converged-from-cache).
+# Lines below are <code> <meaning>, in precedence order high->low.
+# precedence: 2 > 1 > 3 > 6 > 4 > 5 > 0
+2  usage error (bad/contradictory flags)
+1  internal error (I/O, config, assembly)
+3  policy resolution failure (missing, unreadable, malformed, invalid schema)
+6  sensitivity violation (sensitive work on disallowed auth)
+4  residual drift (desired != detected)
+5  converged from cache (advisory non-zero, offline)
+0  converged

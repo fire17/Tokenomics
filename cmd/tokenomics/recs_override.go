@@ -1,0 +1,119 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"time"
+
+	"tokenomics/internal/core/recoverride"
+	"tokenomics/internal/tui"
+)
+
+// runRecsSet is the headless status-override control surface (Goal 3b: every TUI
+// capability drivable from the CLI). It gives the user "complete control" of a
+// recommendation's status from a script or agent, writing the SAME
+// rec_overrides.json the interactive cycle key uses:
+//
+//	tokenomics recs set <id> <not-installed|available|active|auto>
+//
+// "auto" CLEARS the override, reverting the rec to its detected status — detection
+// truth is never destroyed, so auto is always a clean revert. It is wired into the
+// recs verb switch (see recs.go) via INTEGRATION.md.
+func runRecsSet(args []string, stdout, stderr *os.File) int {
+	if len(args) < 2 {
+		fmt.Fprintln(stderr, "usage: tokenomics recs set <id> <not-installed|available|active|auto>")
+		return 2
+	}
+	id, status := args[0], args[1]
+
+	store, err := recoverride.Load()
+	if err != nil {
+		fmt.Fprintf(stderr, "recs set: load overrides: %v\n", err)
+		return 1
+	}
+
+	if status == "auto" {
+		if store.Clear(id) {
+			if _, err := recoverride.Save(store); err != nil {
+				fmt.Fprintf(stderr, "recs set: save: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "cleared override for %s (reverts to detected)\n", id)
+		} else {
+			fmt.Fprintf(stdout, "%s had no override (already detected)\n", id)
+		}
+		return 0
+	}
+
+	if !recoverride.ValidStatus(status) {
+		fmt.Fprintf(stderr, "recs set: invalid status %q (want not-installed|available|active|auto)\n", status)
+		return 2
+	}
+	if err := store.Set(id, status, time.Now()); err != nil {
+		fmt.Fprintf(stderr, "recs set: %v\n", err)
+		return 2
+	}
+	if _, err := recoverride.Save(store); err != nil {
+		fmt.Fprintf(stderr, "recs set: save: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "set %s → %s (user override)\n", id, status)
+	return 0
+}
+
+// runRecsStatus prints each rec's detected + effective status and origin, folding
+// user overrides over detection through the same recoverride.Merge seam the TUI
+// uses. With --json it emits the []recoverride.Effective array (id/detected/
+// effective/origin/override) — the machine-readable provenance surface.
+//
+//	tokenomics recs status [--json] [--provider <name>]
+func runRecsStatus(args []string, stdout, stderr *os.File) int {
+	asJSON := false
+	provider := "native"
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--json":
+			asJSON = true
+		case "--provider":
+			if i+1 < len(args) {
+				i++
+				provider = args[i]
+			}
+		default:
+			fmt.Fprintf(stderr, "recs status: unexpected argument %q\n", args[i])
+			return 2
+		}
+	}
+
+	snap, code, ok := assembleSnapshot(provider, stderr)
+	if !ok {
+		return code
+	}
+	store, err := recoverride.Load()
+	if err != nil {
+		fmt.Fprintf(stderr, "recs status: load overrides: %v\n", err)
+		return 1
+	}
+	// Honor the persisted display order so status output matches `recs list`.
+	ordered := tui.ApplyRecOrder(snap.Catalog, tui.LoadRecOrder())
+	merged := recoverride.Merge(ordered, store)
+
+	if asJSON {
+		data, err := json.MarshalIndent(merged, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "recs status: encode: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, string(data))
+		return 0
+	}
+	for _, e := range merged {
+		tag := ""
+		if e.Origin == recoverride.OriginUser {
+			tag = "  (user override; detected " + e.Detected + ")"
+		}
+		fmt.Fprintf(stdout, "%-22s %-14s%s\n", e.ID, e.Effective, tag)
+	}
+	return 0
+}

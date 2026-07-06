@@ -1,0 +1,31 @@
+{
+  "rev": {
+    "from": "reva",
+    "to": "revb"
+  },
+  "version": {
+    "from": 10,
+    "to": 11
+  },
+  "tools": [
+    {
+      "id": "auto-compaction",
+      "change": "added",
+      "to": true
+    },
+    {
+      "id": "codex-utilization",
+      "change": "removed",
+      "from": true
+    }
+  ],
+  "sensitivity": {
+    "non_sensitive_repos_added": [
+      "github.com/acme-labs/*"
+    ],
+    "required_auth_added": [
+      "enterprise"
+    ]
+  },
+  "changed": true
+}

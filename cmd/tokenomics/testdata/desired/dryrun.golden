@@ -1,0 +1,18 @@
+{
+  "actionable": 1,
+  "config_id": "cfg-baseline",
+  "rev": "reva",
+  "steps": [
+    {
+      "rec_id": "codex-utilization",
+      "action": "ensure",
+      "reason": "desired-absent"
+    },
+    {
+      "rec_id": "plan-arbitrage",
+      "action": "noop",
+      "reason": "compliant"
+    }
+  ],
+  "version": 10
+}

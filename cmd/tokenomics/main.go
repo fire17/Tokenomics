@@ -1,7 +1,3 @@
-// Command tokenomics is the single static-binary entrypoint. It assembles the
-// core snapshot and renders it through one of two frontends that consume the
-// same value (VAL-ARCH-002/003): the Charm TUI (default) or headless JSON
-// (--json). It owns flag parsing only; all economics live in the core engine.
 package main
 
 import (
@@ -18,10 +14,12 @@ import (
 
 	"tokenomics/internal/core/config"
 	"tokenomics/internal/core/engine"
+	"tokenomics/internal/core/msg"
 	"tokenomics/internal/core/profile"
 	"tokenomics/internal/core/registry"
 	"tokenomics/internal/core/snapshot"
 	"tokenomics/internal/core/usercatalog"
+	"tokenomics/internal/enroll"
 	"tokenomics/internal/tui"
 	ver "tokenomics/internal/version"
 )
@@ -48,6 +46,31 @@ func authorSave(rec registry.Recommendation) (string, error) {
 // time: -ldflags "-X main.version=1.2.3".
 var version = ver.Version
 
+// envNow is the deterministic-clock seam (VAL-TEST-011): when TOKENOMICS_NOW is
+// set to an RFC3339 timestamp the snapshot is assembled against that fixed
+// instant instead of the wall clock, so the real-binary PTY suite (and any other
+// harness) can pin time without touching product behavior. Unset or unparseable
+// → the zero Time, which engine.Assemble maps to time.Now (normal operation).
+func envNow() time.Time {
+	if s := os.Getenv("TOKENOMICS_NOW"); s != "" {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// headlessNow is the report-stamping instant for the headless surface: the pinned
+// TOKENOMICS_NOW clock (envNow) when set, else the wall clock. Pinning it makes
+// apply/policy JSON byte-stable across repeated runs on the same inputs
+// (VAL-HEADLESS-005) — the same seam engine.Assemble already honors.
+func headlessNow() time.Time {
+	if t := envNow(); !t.IsZero() {
+		return t.UTC()
+	}
+	return time.Now().UTC()
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -57,52 +80,43 @@ func run(args []string, stdout, stderr *os.File) int {
 	// non-interactive by construction and dispatch before any flag/TTY logic, so
 	// they never prompt and are safe under a pipe. A leading flag (e.g. --json)
 	// falls through to the classic flag-based behavior below (back-compat).
+	// `tokenomics __gen-man` emits the man page from the same flag registry (VAL-DOCS-001).
+	// Hidden internal verb; dispatched first so it is hermetic (no config/TTY reads).
+	if code, handled := dispatchManGen(args, stdout); handled {
+		return code
+	}
+
 	if code, handled := dispatchHeadless(args, stdout, stderr); handled {
+		return code
+	}
+
+	// `tokenomics agent enroll …` is the device-side control-plane client verb
+	// (VAL-ENROLL-003). Like the headless subcommands it dispatches before any
+	// TTY/flag logic so it is safe under a pipe.
+	if code, handled := dispatchAgent(args, stdout, stderr); handled {
 		return code
 	}
 
 	fs := flag.NewFlagSet("tokenomics", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
-	var (
-		showVersion   bool
-		showHelp      bool
-		asJSON        bool
-		tuiMode       bool
-		inlineMode    bool
-		reconfigure   bool
-		provider      string
-		font          string
-		watch         bool
-		dev           bool
-		resumeView    string
-		reloaded      bool
-		dynamicColors bool
-		authorRec     bool
-	)
-	fs.BoolVar(&showVersion, "version", false, "print version and exit")
-	fs.BoolVar(&showHelp, "help", false, "print help and exit")
-	fs.BoolVar(&showHelp, "h", false, "print help and exit (shorthand)")
-	fs.BoolVar(&asJSON, "json", false, "print the snapshot as JSON (headless contract) and exit")
-	fs.BoolVar(&tuiMode, "tui", false, "force the fullscreen (alt-screen) dashboard")
-	fs.BoolVar(&inlineMode, "inline", false, "force the inline (scrolling) dashboard")
-	fs.BoolVar(&reconfigure, "reconfigure", false, "re-run the first-run setup questionnaire")
-	fs.BoolVar(&reconfigure, "init", false, "re-run the first-run setup questionnaire (alias)")
-	fs.StringVar(&provider, "provider", "native", "usage data provider: native (default) or ccusage")
-	fs.StringVar(&font, "font", "", "banner FIGlet font (e.g. alligator2, roman); unknown → safe fallback")
-	fs.BoolVar(&watch, "watch", false, "start the dashboard in watch mode (live refresh; toggle with 'w')")
-	fs.BoolVar(&dev, "dev", true, "dev-mode auto-reload (re-exec) when the binary is rebuilt — ON by default in the feel-test phase (ctrl+r toggles at runtime; pass --dev=false to disable)")
-	fs.StringVar(&resumeView, "resume-view", "", "reopen this view after a dev-mode reload (internal: dashboard|menu|compare|rating)")
-	fs.BoolVar(&reloaded, "reloaded", false, "internal: mark this process as a dev-mode reload (shows the ~20s reload banner)")
-	fs.BoolVar(&dynamicColors, "dynamic-colors", false, "start with the dynamic score-band banner gradient (toggle at runtime with 'C'; default is the static cyan→purple)")
-	fs.BoolVar(&authorRec, "author", false, "author a new local recommendation (also reachable with 'a' in the recs menu)")
-	fs.BoolVar(&authorRec, "author-rec", false, "author a new local recommendation (alias)")
+	// registerFlags (flags.go) is the single flag registry — the same call the man
+	// generator walks, so man/tokenomics.1 and --help can never drift (VAL-DOCS-001).
+	f := registerFlags(fs)
 	fs.Usage = func() { usage(stderr, fs) }
 
 	if err := fs.Parse(args); err != nil {
 		// flag already printed the error + usage.
 		return 2
 	}
+
+	// Bind the parsed values to the local names used through the rest of run().
+	showVersion, showHelp, asJSON := f.showVersion, f.showHelp, f.asJSON
+	tuiMode, inlineMode := f.tuiMode, f.inlineMode
+	reconfigure, provider, font := f.reconfigure, f.provider, f.font
+	watch, dev, resumeView := f.watch, f.dev, f.resumeView
+	reloaded, dynamicColors, authorRec := f.reloaded, f.dynamicColors, f.authorRec
+	msgServer, msgState, msgDevID, msgInsecure := f.msgServer, f.msgState, f.msgDevID, f.msgInsecure
 
 	if tuiMode && inlineMode {
 		fmt.Fprintln(stderr, "tokenomics: --tui and --inline are mutually exclusive")
@@ -128,6 +142,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		ToolVersion:    version,
 		Config:         cfg,
 		DataProviderID: provider,
+		Now:            envNow(),
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "tokenomics: %v\n", err)
@@ -385,9 +400,86 @@ func run(args []string, stdout, stderr *os.File) int {
 		HueShift: hueShift, SaveHueShift: saveHueShift,
 		WatchIntervalSec: watchIntervalSec, SaveWatchInterval: saveWatchInterval,
 		AuthorSave: authorSave,
+		// GAP-002 / #40: the interactive import picker's production seam — same
+		// UnpackShare→BuildPlan→Apply machinery as the headless `msg import`.
+		ImportFromShare: tuiImportFromShare,
 		// #2 first-run card (show once); #7/#8 session count is not yet threaded from
 		// the parse layer, so pass 0 (freshness/unit-econ degrade honestly).
 		ShowFirstRunCard: !firstRunSeen, SaveFirstRunCardSeen: saveFirstRunCardSeen,
+		// Friends list (FRIENDSM-013, W-SOC-VIEWFRIENDS): the authoritative local
+		// friend-edge mirror read, off the render path. Independent of the msg store
+		// — an absent mirror is an honest empty list (P13).
+		LoadFriends: defaultFriendMirror,
+	}
+	// Messaging notification surface (W-MSG-NOTIFY): closures over the local
+	// msg store, the exact AuthorSave idiom — main.go holds the store, the TUI
+	// only calls injected functions off the render path (ADR-M2, DESIGN 5.3).
+	// A store open failure leaves the closures nil: the messaging surfaces stay
+	// inert and the dashboard is unaffected (P13).
+	if msgStore, err := msg.OpenStore(msg.StoreName); err == nil {
+		base.LoadBadge = msgStore.Unread
+		base.LoadThreads = msgStore.Threads
+		base.LoadThread = func(threadID string, since int64) ([]msg.Message, error) {
+			// A full-history read (since 0) includes the seq==0 own-sent
+			// echoes awaiting server ack, so a just-composed message is
+			// visible in the thread immediately (CHAT-001/006); a cursor read
+			// keeps the DESIGN 5.1 acked-only semantics.
+			var ptrs []*msg.Message
+			if since == 0 {
+				ptrs = msgStore.Inbox(threadID)
+			} else {
+				ptrs = msgStore.InboxSince(threadID, since)
+			}
+			out := make([]msg.Message, len(ptrs))
+			for i, p := range ptrs {
+				out[i] = *p
+			}
+			return out, nil
+		}
+		base.MarkRead = msgStore.MarkRead
+		// Chat compose + consent (W-MSG-CHAT, DESIGN 5.3): the DI layer is the
+		// ONE place identity meets messaging — it stamps From = the dev's own
+		// dev_id on the seq==0 echo (CHAT-006) and computes the "admin:<dev>"
+		// self thread (CHAT-005). Identity: the enrolled spine identity when
+		// present, else the --msg-dev-id dev-auth stand-in ("" ⇒ compose inert).
+		msgSelfID := msgDevID
+		if id, ierr := enroll.Load(msgState); ierr == nil && id.DevID != "" {
+			msgSelfID = id.DevID
+		}
+		base.SendMessage = func(threadID, kind string, body msg.SealedBody) error {
+			m, cerr := msg.Compose(nil, kind, threadID, body) // nil ⇒ the wired DefaultSealer (CHAT-008)
+			if cerr != nil {
+				return cerr
+			}
+			m.From = msgSelfID // the DI layer's one From stamp (CHAT-006)
+			_, serr := msgStore.Send(m)
+			return serr
+		}
+		base.ChatConsent = msgStore.ChatConsent
+		base.GrantChatConsent = func() error { return msgStore.SetChatConsent(true) }
+		if msgSelfID != "" {
+			base.SelfThread = func() string { return msg.AdminThread(msgSelfID) }
+		}
+		// SyncInbox (W-MSG-QUEUE): with a configured server, each msg refresh —
+		// including the shared watch/dev tick (the documented non-resident poll
+		// fallback, VAL-QUEUE-007) — runs one sync tick: one coalesced Push +
+		// one since=N Pull (VAL-QUEUE-005). No server ⇒ nil ⇒ refresh re-reads
+		// local state only (queue-only offline default). A transport build
+		// failure degrades the same way, honestly local-only (P13).
+		if msgServer != "" {
+			if client, cerr := agentClient(msgState, msgInsecure, 15*time.Second); cerr == nil {
+				// VAL-MSG-WIRE-001 (SEAL-MSG): the shipped sync closure MUST wrap
+				// the spine transport in the chat-consent gate BEFORE the Syncer
+				// (so every transported message is consent-gated — the CRITICAL
+				// consent-bypass fix) AND fire the durable purge intent on each
+				// tick through the RAW transport (the purge signal rides the
+				// separate PurgeSignaler seam, exempt from the consent no-op by
+				// construction — the message-loss fix). buildSyncInbox owns both.
+				base.SyncInbox = buildSyncInbox(msgStore, newMsgTransport(client, msgServer, msgDevID))
+			} else {
+				fmt.Fprintf(stderr, "tokenomics: messaging sync disabled (transport: %v)\n", cerr)
+			}
+		}
 	}
 	switch tui.ResolveMode(tuiMode, inlineMode, stdout) {
 	case tui.ModePlain:
@@ -491,6 +583,9 @@ Usage:
   tokenomics [flags]
   tokenomics report [--json]           emit the full snapshot as JSON (headless)
   tokenomics policy [--policy PATH]    desired-vs-detected tool-policy report (headless)
+  tokenomics config <get|set|list|keys|path> [key] [val]   read/write the economics table (headless)
+  tokenomics recs <list|order|move|set|status|add|reset|path> …  list/reorder recs, override status, author a rec (headless)
+  tokenomics profile <get|set|list|keys|path> [key] [val]  read/write UI + identity preferences (headless)
 
 Flags:
   --version        print version and exit
@@ -505,6 +600,10 @@ Flags:
   --dynamic-colors start with the dynamic score-band banner (toggle at runtime with 'C')
   --dev[=false]    dev-mode auto-reload (re-exec on rebuild) — ON by default; pass --dev=false to disable (ctrl+r toggles at runtime)
   --author         author a new local recommendation (also 'a' in the recs menu)
+  --msg-server URL control-plane base URL for messaging sync (empty: local-only)
+  --msg-state DIR  enrolled agent state dir for the pinned mTLS messaging transport
+  --msg-dev-id ID  dev-auth stand-in identity for messaging sync (dev/test)
+  --msg-insecure   skip TLS verification for messaging sync (dev/test only)
 
 On first run (no saved profile) tokenomics launches a short setup questionnaire
 and writes ~/.config/tokenomics/profile.json; later runs skip it. With no flags

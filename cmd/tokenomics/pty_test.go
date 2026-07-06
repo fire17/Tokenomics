@@ -1,3 +1,5 @@
+//go:build pty
+
 package main
 
 import (
@@ -21,6 +23,26 @@ const (
 	altEnter = "\x1b[?1049h"
 	altExit  = "\x1b[?1049l"
 )
+
+// fixedNow is the deterministic clock the real-binary PTY suite pins via the
+// TOKENOMICS_NOW seam (VAL-TEST-011): every enroll→report frame is measured at
+// the same instant so relative-time output never drifts run-to-run.
+const fixedNow = "2026-07-01T12:00:00Z"
+
+// ptyEnv returns the pinned environment every real-binary PTY run uses: isolated
+// HOME + XDG (so the tool reads FIXTURE roots under HOME, never live
+// ~/.claude/~/.codex), a TERM for the TUI, and a fixed Now. Combined with the
+// forced --dev=false arg in runPTY/drivePTY this is the root-cause determinism
+// fix (ADR-Q8) — no blind -count retries.
+func ptyEnv(home, xdg string) []string {
+	return append(
+		os.Environ(),
+		"HOME="+home,
+		"XDG_CONFIG_HOME="+xdg,
+		"TERM=xterm-256color",
+		"TOKENOMICS_NOW="+fixedNow,
+	)
+}
 
 var (
 	buildOnce sync.Once
@@ -54,7 +76,9 @@ func buildBinary(t *testing.T) string {
 // sends 'q' to quit, and returns the full raw terminal output.
 func runPTY(t *testing.T, bin string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
+	// Force --dev=false: kills the live-dir read and the syscall.Exec re-exec that
+	// made the PTY suite non-deterministic (ADR-Q2/Q8, VAL-TEST-011).
+	cmd := exec.Command(bin, append([]string{"--dev=false"}, args...)...)
 	// These dual-mode tests target the DASHBOARD (a returning-user surface), so
 	// seed a profile under an isolated config dir: with a profile present the
 	// first-run questionnaire is skipped (VAL-QA-FLOW-001) and the dashboard is
@@ -69,7 +93,7 @@ func runPTY(t *testing.T, bin string, args ...string) string {
 	if err := os.WriteFile(filepath.Join(cfgDir, "profile.json"), []byte(`{"schema_version":"1","first_run_card_seen":true}`), 0o600); err != nil {
 		t.Fatalf("seed profile: %v", err)
 	}
-	cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+xdg, "TERM=xterm-256color")
+	cmd.Env = ptyEnv(home, xdg)
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 40, Cols: 120})
 	if err != nil {
@@ -166,8 +190,8 @@ func TestPTY_InlineMode_NoAltScreen(t *testing.T) {
 // dashboard renders a graceful empty/first-run state and exits 0 — no crash,
 // no NaN/garbage.
 func TestEmptyHome_PlainGraceful(t *testing.T) {
-	cmd := exec.Command(buildBinary(t)) // piped stdout → non-TTY → static plain mode
-	cmd.Env = append(os.Environ(), "HOME="+t.TempDir())
+	cmd := exec.Command(buildBinary(t), "--dev=false") // piped stdout → non-TTY → static plain mode
+	cmd.Env = ptyEnv(t.TempDir(), t.TempDir())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("expected clean exit, got %v\n%s", err, out)

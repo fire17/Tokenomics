@@ -114,8 +114,13 @@ func TestPolicy_CentralReport(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatalf("policy stdout not valid JSON: %v\n%s", err, out)
 	}
-	if r["schema_version"] != "cr1" {
+	if r["schema_version"] != "cr2" {
 		t.Errorf("schema_version = %v", r["schema_version"])
+	}
+	// On the report-only `policy` path the reconcile brief is nil, so the
+	// `reconcile` key is omitted entirely (VAL-POLICY-018).
+	if _, ok := r["reconcile"]; ok {
+		t.Errorf("policy path must omit `reconcile`; got %v", r["reconcile"])
 	}
 	tools := r["tools"].([]any)
 	if len(tools) != 2 {
@@ -152,6 +157,36 @@ func TestPolicy_CentralReport(t *testing.T) {
 	sum := r["summary"].(map[string]any)
 	if _, ok := sum["missing"]; !ok {
 		t.Error("summary missing 'missing' field")
+	}
+}
+
+// VAL-POLICY-009: `policy lint` exits 0 for a schema-valid policy and 3 for a
+// schema-invalid one (drive the real CLI entrypoint under a hermetic HOME).
+func TestPolicyLint_ExitCodes(t *testing.T) {
+	hermeticHome(t)
+	dir := t.TempDir()
+
+	// Valid: cship is a real catalog id → it resolves → no error diagnostics.
+	valid := filepath.Join(dir, "valid.yml")
+	if err := os.WriteFile(valid, []byte("version: 2\ntools:\n  - id: cship\n    state: required\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := captureRun(t, "policy", "lint", "--policy", valid); code != 0 {
+		t.Fatalf("valid policy lint exit = %d, want 0; stdout=%q stderr=%q", code, out, errOut)
+	}
+
+	// Invalid: every id is unknown to the catalog → no-catalog-match error → 3.
+	invalid := filepath.Join(dir, "invalid.yml")
+	if err := os.WriteFile(invalid, []byte("version: 2\ntools:\n  - id: totally-unknown-xyz\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := captureRun(t, "policy", "lint", "--policy", invalid); code != 3 {
+		t.Fatalf("invalid policy lint exit = %d, want 3", code)
+	}
+
+	// A malformed/unreadable policy is a schema-resolution failure → 3.
+	if code, _, _ := captureRun(t, "policy", "lint", "--policy", filepath.Join(dir, "nope.yml")); code != 3 {
+		t.Fatalf("missing policy lint exit = %d, want 3", code)
 	}
 }
 

@@ -1,3 +1,5 @@
+//go:build pty
+
 package main
 
 import (
@@ -290,7 +292,7 @@ func TestSafety_AllFlows_ReadOnlyAndNoSecretLeak(t *testing.T) {
 		// Dashboard → menu → recommendation detail → action placeholder → quit.
 		menuOut := drivePTY(t, bin, safetyEnv(home, seededProfileXDG(t)), 200, 50, []ptyStep{
 			{waitFor: "diagnose and optimize your AI-harness", send: "m"},
-			{waitFor: "Recommendations — biggest savings", send: "j"}, // skip the pinned rank-0 entry → plan-arbitrage
+			{waitFor: "Recommendations — biggest savings", send: "g"}, // home → top entry (Plan arbitrage; Bestow now sits at the bottom of Methods)
 			{waitFor: "Plan arbitrage", send: "\r"},                   // → detail (action-options)
 			{waitFor: "View details", send: "\r"},                     // → action markdown
 			{waitFor: "Overview", send: "q"},                          // action rendered → quit
