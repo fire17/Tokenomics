@@ -1,0 +1,166 @@
+version: "2"
+
+# Tokenomics lint policy (ADR-Q12) — curated, build-time only, zero runtime cost.
+# `make lint` runs `golangci-lint run` and is RED on any finding; it is folded into
+# `make ci` as the canonical `lint` gate (INTERFACES §1). Two invariants are enforced
+# beyond code hygiene:
+#   • depguard mirrors the arch invariant (VAL-ARCH-001): core stays presentation-free.
+#   • forbidigo bans fmt.Print* under internal/core/** (P17): logging stays off the
+#     presentation path.
+# The curated set is deliberately NOT the kitchen sink (ADR-Q12): govet, staticcheck,
+# errcheck, ineffassign, unused, gocritic, misspell, revive, contextcheck, forbidigo,
+# depguard, gosec, plus gofumpt as the formatter. Generated files + testdata are
+# excluded; the //nolint escape hatch is disallowed by default (explicit config only).
+
+run:
+  timeout: 5m
+  tests: true
+
+# Report EVERY finding — golangci-lint's defaults (max-same-issues: 3,
+# max-issues-per-linter: 50) silently drop repeats, which can hide a repo-wide
+# divergence behind a handful of shown lines. A merge gate must never under-report;
+# 0 = unlimited (ADR-Q12).
+issues:
+  max-same-issues: 0
+  max-issues-per-linter: 0
+
+linters:
+  default: none
+  enable:
+    - govet          # vet's suspicious-construct set
+    - staticcheck    # SA/ST/QF — subsumes the former gosimple
+    - errcheck       # unchecked errors (VAL-LINT-001 red-on-unchecked-error)
+    - ineffassign    # ineffective assignments
+    - unused         # dead code
+    - gocritic       # opinionated correctness/style diagnostics
+    - misspell       # commented/string typos
+    - revive         # golint successor — godoc + naming
+    - contextcheck   # ctx not propagated (P6)
+    - forbidigo      # ban fmt.Print* in core (P17)
+    - depguard       # forbid presentation imports in core (VAL-ARCH-001 second belt)
+    - gosec          # static security scan (P9)
+
+  settings:
+    depguard:
+      rules:
+        core-no-presentation:
+          files:
+            - "**/internal/core/**"
+          deny:
+            # This repo imports the primary Charm libs via charm.land/*/v2 (bubbletea,
+            # lipgloss, bubbles, glamour, huh) and the x/* helpers via github.com/
+            # charmbracelet — BOTH must be denied in core, or a `charm.land/lipgloss/v2`
+            # import would slip past the belt (VAL-LINT-002 / VAL-ARCH-001).
+            - pkg: charm.land
+              desc: "core must stay presentation-free — no Charm/bubbletea/lipgloss (charm.land/*, VAL-ARCH-001)"
+            - pkg: github.com/charmbracelet
+              desc: "core must stay presentation-free — no Charm x/* helpers (VAL-ARCH-001)"
+            - pkg: tokenomics/internal/tui
+              desc: "core must not import the TUI presentation layer (VAL-ARCH-001)"
+            - pkg: tokenomics/internal/banner
+              desc: "core must not import the banner presentation helper (VAL-ARCH-001)"
+
+    forbidigo:
+      # Bans bare fmt.Print/Printf/Println (scoped to internal/core/** via the
+      # exclusion rule below). Analyze string names so it fires on the qualified call.
+      forbid:
+        - pattern: ^fmt\.Print.*$
+          msg: "no fmt.Print* in internal/core — use structured logging off the presentation path (P17)"
+
+    gosec:
+      # Triaged classes (mirror `make gosec`, DECISIONS §E): by-design behavior, not
+      # silenced noise. Two classes stay ACTIVE on purpose:
+      #   • G402 (TLS verification) — any new unpinned InsecureSkipVerify fails.
+      #   • G302/G306 (chmod/WriteFile permissions) — the gosec half of the VAL-LINT-004
+      #     write belt: a new loose-perm write outside safeio fails here (the write-
+      #     primitive grep pre-filter in `make lint` is the fast first bounce).
+      excludes:
+        - G104  # best-effort cleanup errors (errcheck is the authoritative belt)
+        - G115  # reviewed bounded int conversions
+        - G204  # fixed-argv exec of platform tools (no shell interpolation)
+        - G301  # user-named data dirs ARE the product's input (dir-perm, not the write belt)
+        - G304  # the product legitimately opens user-named data files (read path);
+                # the write belt is G302/G306 + the grep pre-filter + safeio (VAL-LINT-004)
+        - G404  # math/rand only for jitter/cosmetics (key material uses crypto/rand)
+        - G702  # taint FP in dev-only tooling
+        - G703  # "
+        - G710  # "
+
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: package-comments
+        # VAL-DOCS-002: godoc-on-exported-symbols is a merge gate — an undocumented
+        # exported symbol turns `make lint` red (docs-as-code, P25). The stuttering
+        # check is disabled: renaming exported API (detect.DetectHarness, policy.Diff)
+        # is out of scope for the docs gate and would break callers.
+        - name: exported
+          arguments:
+            - disableStutteringCheck
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: var-declaration
+
+  exclusions:
+    generated: lax
+    presets:
+      - std-error-handling
+    rules:
+      # forbidigo bans fmt.Print* only under internal/core (P17). The dev-tooling
+      # main.go utilities (benchcheck/covercheck/quarantine) are CLI programs that
+      # legitimately print to stdout, and CLI/TUI/server print to the user by design.
+      - linters: [forbidigo]
+        path-except: ^internal/core/
+      - linters: [forbidigo]
+        path: internal/core/testutil/
+      # Tests are not the production/security surface: unchecked cleanup errors and
+      # fixture-embedded credentials/weak-rng are idiomatic in _test.go. errcheck +
+      # gosec stay strict on production code (that is where the invariants have teeth).
+      - linters: [errcheck, gosec]
+        path: _test\.go
+      # Dev-only tooling (benchcheck/covercheck/quarantine/goldentest) writes scratch
+      # files by design; gosec's G302/G306 write-perm belt targets the PRODUCT surface.
+      - linters: [gosec]
+        path: internal/core/testutil/
+      # Tests are not the production surface (same rationale as errcheck/gosec above):
+      # gocritic's opinionated style diagnostics (e.g. assignOp: `x = x + y` → `x += y`)
+      # are not defects in fixtures/benchmarks. Production code keeps gocritic live.
+      - linters: [gocritic]
+        path: _test\.go
+      # staticcheck's QUICKFIX suggestions (QF*) are refactor hints, not correctness
+      # findings. QF1001 ("could apply De Morgan's law") fires on the deliberate
+      # `if !(a && b && c)` ordering-assert idiom common in table tests, where the
+      # negated form reads MORE clearly than the expanded one. Scoped to tests only;
+      # the SA*/ST* correctness+style checks stay fully live everywhere.
+      - linters: [staticcheck]
+        path: _test\.go
+        text: QF1001
+      # Charm/bubbletea model constructors idiomatically return their unexported model
+      # type (tea.Model is satisfied structurally, and the caller only ever passes the
+      # value to bubbletea). revive's unexported-return is a public-library-API smell
+      # that does not apply to the internal presentation layer; core keeps it live.
+      - linters: [revive]
+        path: ^internal/tui/
+        text: unexported-return
+
+formatters:
+  enable:
+    - gofumpt
+  settings:
+    gofumpt:
+      # Pin the local module so gofumpt groups tokenomics/** imports as first-party
+      # (std · blank · third-party · blank · tokenomics), matching the repo-wide
+      # convention and the standalone `gofumpt` binary. Without this, golangci-lint's
+      # gofumpt does NOT auto-detect the module (unlike the CLI, which reads go.mod)
+      # and would demand the std/local separator be stripped from ~every file.
+      module-path: tokenomics

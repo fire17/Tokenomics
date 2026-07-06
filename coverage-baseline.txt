@@ -1,0 +1,44 @@
+# coverage-baseline.txt — committed per-package coverage floor (VAL-TEST-002).
+# The ratchet enforces max(origin/main-measured, this file), so the gate never
+# silently passes at base 0.0 when the base ref fails to build (the enterprise
+# spine is not on origin/main). Regenerate after a DELIBERATE coverage change
+# with `make coverage-baseline` and commit. Format: <import-path> <percent>.
+cmd/tokenomics 62.4
+cmd/tokenomicsd 21.9
+internal/atrest 72.0
+internal/audit 100.0
+internal/ca 77.2
+internal/consent 73.8
+internal/core/applyplan 90.1
+internal/core/cache 84.1
+internal/core/config 96.4
+internal/core/data 91.9
+internal/core/detect 78.0
+internal/core/economics 93.9
+internal/core/engine 92.9
+internal/core/gradient 90.4
+internal/core/msg 85.5
+internal/core/policy 90.9
+internal/core/profile 87.3
+internal/core/providers 84.7
+internal/core/recoverride 87.7
+internal/core/registry 100.0
+internal/core/safeio 90.7
+internal/core/snapshot 93.3
+internal/core/social 82.0
+internal/core/testutil/covercheck 21.5
+internal/core/testutil/goldentest 73.8
+internal/core/testutil/perfbudget 75.0
+internal/core/usercatalog 84.8
+internal/enroll 72.6
+internal/identity 95.0
+internal/keystore 35.7
+internal/oidc 83.7
+internal/server 70.8
+internal/sign 90.5
+internal/store 49.7
+internal/supplychain 95.7
+internal/tui 73.0
+internal/version 77.8
+internal/wire 95.3
+tokenomics 98.1

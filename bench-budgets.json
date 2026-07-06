@@ -1,0 +1,19 @@
+{
+  "_comment": "Phase-gated perf-budget registry (ADR-Q4, VAL-TEST-009/010). kind: 0=LatencyCap(observed<=max_ns), 1=RSSCap(observed<=bytes), 2=ThroughputFloor(observed>=bytes B/s). phase 1 = measured by `make bench-check`; phase 3 = t.Skip stub for a binary not yet built. A >10% regression vs these values turns the gate red.",
+  "budgets": [
+    { "name": "cli_warm_startup",     "kind": 0, "max_ns": 150000000,  "phase": 1, "note": "warm-cache CLI start <=150ms" },
+    { "name": "cli_cold_startup",     "kind": 0, "max_ns": 1500000000, "phase": 1, "note": "empty-cache first-parse CLI start <=1.5s (load/thermal flake: measured ~523ms quiet vs 2.156s on a loaded box, ~4x on a single spawn; now best-of-3 with a fresh cold HOME per sample to filter load noise — rerun before believing a regression on a heavily-loaded box)" },
+    { "name": "engine_assemble",      "kind": 0, "max_ns": 500000000,  "phase": 1, "note": "engine.Assemble typical <=500ms" },
+    { "name": "engine_assemble_p99",  "kind": 0, "max_ns": 1500000000, "phase": 1, "note": "engine.Assemble p99 <=1.5s (load/thermal flake: passes ~120µs isolated; rerun before believing a regression on a heavily-loaded box)" },
+    { "name": "snapshot_json",        "kind": 0, "max_ns": 5000000,    "phase": 1, "note": "Snapshot.JSON() serialize <=5ms" },
+    { "name": "claude_parse_tput",    "kind": 2, "bytes": 50000000,    "phase": 1, "note": "Claude JSONL parse throughput >=50MB/s" },
+    { "name": "codex_16mb_drain",     "kind": 0, "max_ns": 50000000,   "phase": 1, "note": ">16MB codex line drain <=50ms" },
+    { "name": "cache_hit",            "kind": 0, "max_ns": 5000000,    "phase": 1, "note": "cache hit-path <=5ms" },
+    { "name": "cli_peak_rss",         "kind": 1, "bytes": 52428800,    "phase": 1, "note": "CLI peak RSS <=50MB" },
+
+    { "name": "agent_304_startup",    "kind": 0, "max_ns": 0, "phase": 3, "note": "phase-3: agent binary not built" },
+    { "name": "server_p99",          "kind": 0, "max_ns": 0, "phase": 3, "note": "phase-3: control-plane server not built" },
+    { "name": "spa_first_paint",     "kind": 1, "bytes": 51200, "phase": 3, "note": "SPA initial-route proxy (VAL-SPA-003): embedded entry-bundle gz <=50KB (51200B), HARD-enforced by cmd/tokenomicsd TestSPABundleGzBudget, plus warm-cache 304/ETag revalidation (TestSPAWarmCacheRevalidates). No browser paint number is fabricated. Stays phase=3 for the benchcheck registry because the core-only benchcheck harness cannot read the embedded SPA; enforcement lives in the tokenomicsd test suite." },
+    { "name": "full_sync",           "kind": 0, "max_ns": 0, "phase": 3, "note": "phase-3: fleet full-sync not built" }
+  ]
+}

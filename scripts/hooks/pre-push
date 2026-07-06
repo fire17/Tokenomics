@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Tokenomics pre-push hook (VAL-LINT-007, ADR-Q1).
+#
+# A THIN wrapper over `make ci` — no gate logic lives here. It runs the SAME canonical
+# merge gate (VAL-LINT-005) that GitHub Actions runs (VAL-LINT-006), giving sub-push
+# feedback and acting as the LIVE merge gate whenever Actions is not enabled on the
+# remote (ADR-Q1 degraded mode, D-3). Install it with `make hooks`.
+#
+# Exit non-zero (blocking the push) if any gate is red.
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+echo "pre-push: running 'make ci' (canonical merge gate) before push…"
+if ! make ci; then
+	echo "pre-push: 'make ci' failed — push blocked. Fix the red gate(s) above and retry." >&2
+	exit 1
+fi
+echo "pre-push: make ci green — allowing push."

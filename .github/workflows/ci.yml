@@ -1,0 +1,58 @@
+# Tokenomics CI (VAL-LINT-005/006, ADR-Q1).
+#
+# Runs the IDENTICAL canonical merge gate — `make ci` — across an OS×arch matrix. The
+# Makefile is the single source of truth: this workflow contributes ONLY the matrix
+# fan-out (linux/amd64 + darwin/arm64), never a gate the local pre-push hook lacks
+# (VAL-LINT-007). So a CVE / repro / coverage / lint failure cannot be green locally then
+# red on CI, and vice-versa (P12, zero gate-logic duplication).
+#
+# NOTE (D-3): whether GitHub Actions is enabled on the remote (git@github.com:fire17/
+# Tokenomics.git) is a user sign-off. This workflow is committed ready-to-flip: enabling
+# Actions turns it on with NO code change. Until then, the pre-push hook (`make hooks`)
+# is the live gate.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One in-flight run per ref; a newer push cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: make ci (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # OS×arch fan-out: ubuntu-latest = linux/amd64, macos-latest = darwin/arm64.
+        # Both provide bash + shasum + make, which the Makefile gates rely on.
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+          cache: true
+
+      # The whole canonical merge gate, one target, identical to the pre-push hook.
+      # `go run`-pinned tools (golangci-lint, govulncheck) are fetched + module-cached here.
+      - name: make ci
+        run: make ci
+
+      # VAL-SEC-014 — publish the SBOM artifact produced by the `sbom` gate.
+      - name: upload sbom
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.os }}
+          path: dist/sbom.json
+          if-no-files-found: ignore
