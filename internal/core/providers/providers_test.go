@@ -55,11 +55,11 @@ func TestDefaultCatalogOrderedAndComplete(t *testing.T) {
 	if len(list) < 10 {
 		t.Fatalf("catalog has %d entries, want the full seed set", len(list))
 	}
-	// The pinned mock spotlight leads (0shot-distilation, Rank 0), then the three
-	// real biggest-savings-first method entries.
-	if list[0].ID != "0shot-distilation" || list[1].ID != "plan-arbitrage" ||
-		list[2].ID != "codex-utilization" || list[3].ID != "auto-compaction" {
-		t.Errorf("menu order = %s,%s,%s,%s; want 0shot-distilation,plan-arbitrage,codex-utilization,auto-compaction",
+	// The three real biggest-savings-first method entries lead; the mock spotlight
+	// (0shot-distilation) now sits at the BOTTOM of the Methods section (Rank 4).
+	if list[0].ID != "plan-arbitrage" || list[1].ID != "codex-utilization" ||
+		list[2].ID != "auto-compaction" || list[3].ID != "0shot-distilation" {
+		t.Errorf("menu order = %s,%s,%s,%s; want plan-arbitrage,codex-utilization,auto-compaction,0shot-distilation",
 			list[0].ID, list[1].ID, list[2].ID, list[3].ID)
 	}
 	// Every entry carries multipliers + action options (the seam).

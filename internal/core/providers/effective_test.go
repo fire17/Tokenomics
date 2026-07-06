@@ -37,6 +37,11 @@ func TestDefaultCatalog_EffectiveMultipliers(t *testing.T) {
 		"babysitter":            1.08,
 		"model-auto-select":     1.3,
 		"claude-codex-deferral": 1.3,
+		// new no-brainer skills + super-tool entry (from the Creations registry)
+		"nexus":           1.10,
+		"choreo":          1.02,
+		"zenith":          1.15,
+		"progress-report": 1.03,
 	}
 
 	// Every want key exists in the catalog with the expected value + saved

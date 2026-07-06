@@ -6,20 +6,25 @@ import (
 	"fmt"
 	"os"
 
+	"tokenomics/internal/core/msg"
 	"tokenomics/internal/core/registry"
 	"tokenomics/internal/core/safeio"
 	"tokenomics/internal/core/usercatalog"
 )
 
 // init wires the seeded/shipped-ID guard into the authored-recs store so
-// usercatalog.Add refuses IDs that would shadow a shipped recommendation. It is
-// dependency inversion (usercatalog stays free of any import of these defaults),
-// so there is no import cycle.
+// usercatalog.Add refuses IDs that would shadow a shipped recommendation, and
+// the SAME guard into the messaging suggestion ingest (msg.ReservedRecID,
+// VAL-SUGGEST-003) so an ingested kind:suggestion can't shadow one either. It
+// is dependency inversion (usercatalog and msg stay free of any import of
+// these defaults), so there is no import cycle.
 func init() {
-	usercatalog.Reserved = func(id string) bool {
+	reserved := func(id string) bool {
 		_, ok := DefaultCatalog().Get(id)
 		return ok
 	}
+	usercatalog.Reserved = reserved
+	msg.ReservedRecID = reserved
 }
 
 // commonActions are the placeholder action-options every recommendation
@@ -64,9 +69,9 @@ func defaultRecommendations() []registry.Recommendation {
 	return []registry.Recommendation{
 		// -------------------------------------------------------------------
 		// PINNED SPOTLIGHT (mock / placeholder) — 0SHOT-DISTILATION.
-		// Deliberately TOP-PINNED: Rank 0 sorts it above plan-arbitrage (Rank 1),
-		// and its "0"-prefixed ID sorts first alphabetically as a tiebreak, so it
-		// renders FIRST in the menu. Every value here — multiplier, formula,
+		// Now at the BOTTOM of the Methods section: Rank 4 sorts it AFTER
+		// auto-compaction (Rank 3) and before the no-brainer skills (Rank 8+), so it
+		// renders last among the methods. Every value here — multiplier, formula,
 		// confidence — is a MOCK placeholder; the user supplies the real details
 		// later. Detection is intentionally NOT wired (no method rule / signature
 		// for this ID), so it renders "not present" (○) rather than a false green.
@@ -74,15 +79,15 @@ func defaultRecommendations() []registry.Recommendation {
 		// hijacks the derived NEXT-BEST-ACTION.
 		// -------------------------------------------------------------------
 		{
-			ID: "0shot-distilation", Title: "0SHOT-DISTILATION",
-			Category: "method", Rank: 0,
+			ID: "0shot-distilation", Title: "Bestow - Auto-0Shot-Distilation",
+			Category: "method", Rank: 4,
 			EffectiveMultiplier: 2.0,
 			Formula:             "mock — placeholder; real derivation TBD (0-shot distillation of Early HF Waves OPT + other patterns from creations)",
 			Rationale:           "(mock — details TBD) Placeholder for a zero-shot distillation lever that distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into a single recommendation. The multiplier, confidence, and detection here are all mock values pending the user's real details.",
 			TokenMultiplier:     1.5, CostMultiplier: 0.9, Confidence: "low",
-			Blurb:         "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — pinned placeholder.",
-			Description:   "(mock — details TBD) Pinned placeholder for a zero-shot distillation lever. Distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into one recommendation. Multipliers and detection are mock; the user supplies the real details later.",
-			Placeholder:   "**(mock — placeholder, pinned to the very top — details TBD.)**\n\n**0SHOT-DISTILATION** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green.",
+			Blurb:         "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — mock placeholder, at the bottom of Methods.",
+			Description:   "(mock — details TBD) Placeholder for a zero-shot distillation lever, at the bottom of the Methods section. Distills Early HF Waves OPT and other patterns from creations — nexus, AutoCompact, tracks, doctrine, cship, identify — into one recommendation. Multipliers and detection are mock; the user supplies the real details later.",
+			Placeholder:   "**(mock — placeholder, now at the bottom of the Methods section — details TBD.)**\n\n**Bestow - Auto-0Shot-Distilation** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green.",
 			ActionOptions: commonActions(),
 		},
 		{
@@ -119,6 +124,30 @@ func defaultRecommendations() []registry.Recommendation {
 			Blurb:         "Auto-compaction at ~50% context keeps long tasks lean; large savings on long-running work.",
 			Description:   "Keep context lean with auto-compaction at ~50% so fewer tokens are re-sent each turn on long-running tasks, where per-turn re-processing cost compounds. The saving is computed from real usage, not asserted as a fixed >70% claim. Scored green only when the setting is detectably enabled, else NA — never falsely green.",
 			Placeholder:   "Enable **auto-compaction at ~50% context** so long-running tasks re-send far fewer tokens each turn. For long tasks this plausibly saves a large share of cost (computed from real usage, **not asserted** as a fixed \">70%\" claim).\n\nGreen only when the compaction setting is **detectably enabled**; otherwise it shows **NA** (never falsely green).",
+			ActionOptions: commonActions(),
+		},
+		{
+			ID: "nexus", Title: "Nexus (async session control plane)",
+			Category: "skill", Rank: 8,
+			EffectiveMultiplier: 1.10,
+			Formula:             "qualitative — reliably delivers context hygiene (auto-compaction) + async recipe delivery; the compaction token win flows through the auto-compaction lever, so this is scored as a modest ~10% standalone enabler to avoid double-counting that mechanism",
+			Rationale:           "Nexus is an async, recipe-based control plane for AI-coding sessions: it queues a recipe (compact, prompt, skill, or custom command) for a session and delivers it into the live composer the moment the session is ready (input clear of user text + idle), via a single non-blocking, detached, singleton background worker. Its token leverage is mostly as an ENABLER — it makes context hygiene (auto-compaction) reliable and hands-free and keeps sessions unblocked so work does not stall — rather than a direct token reducer. Because its headline saving (compacting long sessions) is already captured by the auto-compaction lever, it is scored as a modest ~10% standalone effect to avoid double-counting that same mechanism; its independent value is the async delivery, singleton no-duplication, and instant-on-ready dispatch. It helps most on long, multi-session workflows and is near-inert on short one-shot tasks (confidence: low).",
+			TokenMultiplier:     1.05, CostMultiplier: 0.95, Confidence: "low",
+			Blurb:         "Async recipe control plane — delivers compact/prompt/skill/command into a session the moment it's idle.",
+			Description:   "Async, recipe-based control plane for AI-coding sessions: queue a recipe (compact, prompt, skill, custom command) and Nexus delivers it into the live composer the moment the session is idle + input-clear, via a singleton non-blocking background worker. Mostly a context-hygiene ENABLER (it makes auto-compaction reliable) plus async delivery; scored ~×1.10 standalone to avoid double-counting the compaction lever. Low-confidence.",
+			Placeholder:   "**Nexus** is an async, recipe-based **control plane** for AI-coding sessions. Queue a recipe — `compact`, a prompt, a skill, or a custom command — for a session and Nexus delivers it into the **live composer the moment the session is ready** (input clear of your text + idle), via a single **non-blocking, detached, singleton** background worker.\n\nIts token leverage is mostly as an **enabler**: it makes context hygiene (**auto-compaction**) reliable and hands-free and keeps sessions unblocked so work never stalls. Because the compaction saving is already counted under the auto-compaction lever, Nexus is scored as a **modest ~10% standalone** effect (to avoid double-counting); its independent value is async delivery, no-duplication, and instant-on-ready dispatch. Multiplier is a low-confidence estimate.",
+			ActionOptions: commonActions(),
+		},
+		{
+			ID: "choreo", Title: "Choreo (live swarm-viewer for agent teams)",
+			Category: "skill", Rank: 9,
+			EffectiveMultiplier: 1.02,
+			Formula:             "qualitative — observability/DX tool; negligible direct token effect, small indirect via catching a runaway subagent early",
+			Rationale:           "Choreo is a background service that makes spawned tmux subagents appear beside their parent automatically: when a lead spawns teammates (a claude-swarm-<pid> tmux server), it splits the lead's pane and attaches a live viewer, then reaps it when the swarm drains. It is primarily an OBSERVABILITY / developer-experience tool for parallel agent-team and subagent work — it changes no tokens directly. Its only token effect is indirect and small: seeing a subagent go off-track early lets you stop wasted work before it snowballs (similar in spirit to a turn-by-turn monitor, but purely visual). It helps most when running many parallel subagents you want to watch live, and is inert for single-session work (confidence: low).",
+			TokenMultiplier:     1.02, CostMultiplier: 0.99, Confidence: "low",
+			Blurb:         "Auto-attaches a live viewer pane beside a lead when it spawns tmux subagents; reaps on drain.",
+			Description:   "DX/observability service: auto-attaches a live swarm-viewer tmux pane beside the parent whenever a Claude Code lead spawns subagents (claude-swarm-<pid> server), reaping it when the swarm drains. Makes parallel agent-team work watchable live. Negligible direct token effect (~×1.02, low-confidence); small indirect value from catching a runaway subagent early.",
+			Placeholder:   "**Choreo** makes spawned tmux subagents **appear beside their parent automatically**. When a lead spawns teammates (a `claude-swarm-<pid>` tmux server), Choreo splits the lead's pane, attaches a **live viewer**, and reaps it when the swarm drains — controlled by `/choreo` (on/off/bare-toggle), globally persisted, flock-guarded single worker.\n\nIt is primarily an **observability / DX** tool for parallel agent-team and subagent work: it changes **no tokens directly**. Its only token effect is indirect and small — seeing a subagent drift early lets you stop wasted work before it snowballs. It helps most when you run many parallel subagents you want to watch live. Multiplier is a low-confidence estimate.",
 			ActionOptions: commonActions(),
 		},
 		{
@@ -206,6 +235,18 @@ func defaultRecommendations() []registry.Recommendation {
 			ActionOptions: commonActions(),
 		},
 		{
+			ID: "progress-report", Title: "Progress-report (full session dossier)",
+			Category: "skill", Rank: 17,
+			EffectiveMultiplier: 1.03,
+			Formula:             "qualitative — reporting/observability skill; negligible direct token effect, small indirect from catching drift + cutting re-explanation on long/hand-off sessions",
+			Rationale:           "Progress-report is an extended /report skill that renders a full progress dossier — a verdict-up-front table, enforced progress bars with ETAs on every workstream (done, in-flight, and future), and a fixed section battery (what just happened, the overall ledger, what's next, parallelism/tokenomic opportunities, an honest retrospective, risks/notes). It changes no tokens directly; it is a coordination/observability lever. Its small token effect is indirect: a precise status snapshot catches drift early and removes the wasted tokens of re-deriving 'where are we' or re-explaining state across a compaction or an agent hand-off. It helps most on long-horizon, multi-track missions and is near-inert on quick one-shot tasks (confidence: low).",
+			TokenMultiplier:     1.02, CostMultiplier: 0.99, Confidence: "low",
+			Blurb:         "Full session/mission dossier — progress bars, ETAs, and a fixed section battery so you always know exactly where things stand.",
+			Description:   "No-brainer skill: an extended /report that renders a complete progress dossier (verdict table, enforced progress bars + ETAs on every workstream, and a fixed section battery). Pure coordination/observability — negligible direct token effect (~×1.03, low-confidence); small indirect value from catching drift and cutting re-explanation on long or handed-off sessions.",
+			Placeholder:   "**Progress-report** renders a full session/mission **dossier**: a verdict-up-front table, **enforced progress bars with ETAs** on every workstream (done, in-flight, and future), and a fixed section battery — what just happened, the overall ledger, what's next, parallelism/tokenomic opportunities, an honest retrospective, and risks/notes.\n\nIt changes **no tokens directly**; it is a **coordination / observability** lever. Its small token effect is indirect — a precise snapshot catches drift early and removes the wasted tokens of re-deriving \"where are we\" or re-explaining state across a compaction or an agent hand-off. It helps most on long, multi-track missions. Multiplier is a low-confidence estimate.",
+			ActionOptions: commonActions(),
+		},
+		{
 			ID: "agent-reach", Title: "Agent-Reach",
 			Category: "super-tool", Rank: 20,
 			EffectiveMultiplier: 1.03,
@@ -239,6 +280,18 @@ func defaultRecommendations() []registry.Recommendation {
 			Blurb:         "Turn-by-turn quality monitor that supervises long agent runs.",
 			Description:   "Super tool that supervises long agent runs turn-by-turn, catching drift early to prevent rework. Helps long autonomous runs; per-turn monitor overhead offsets some saving, netting ~8%. Name collision (a5c-ai vs PR-Babysitter) — pinned to PR-Babysitter (low-confidence).",
 			Placeholder:   "A **turn-by-turn quality monitor** that supervises long agent runs and catches drift early, before it snowballs into expensive rework. It helps most on long, autonomous runs where an unsupervised agent can wander off-track for many turns, and adds a small per-turn monitoring overhead that offsets some of the saving. Name collision (a5c-ai vs PR-Babysitter) — **pinned to PR-Babysitter**; netting drift/rework against overhead gives ~8%. Multiplier is a low-confidence estimate.",
+			ActionOptions: commonActions(),
+		},
+		{
+			ID: "zenith", Title: "Zenith harness (long-horizon completion)",
+			Category: "super-tool", Rank: 23,
+			EffectiveMultiplier: 1.15,
+			Formula:             "qualitative — a completeness/quality harness: SPENDS more tokens on orchestration + validation but prevents premature-stop rework; scored ~×1.15 as value-per-dollar (not token reduction). Anchored by the report's result: best mean rank at less than half a comparable long-horizon harness's per-task cost",
+			Rationale:           "Zenith is a continuous-improvement harness for long-running coding tasks: one orchestrator session drives worker and validator subagents through repeated gap-finding, revisable planning, independent verification, adaptive orchestration, and a strict stopping discipline — its premise is that long-running agents fail by STOPPING before the task is truly complete. It does NOT reduce tokens; it deliberately spends MORE (orchestration + independent validation + gates) in exchange for far higher completion and correctness, which avoids the costliest waste of all: shipping incomplete or wrong work that must be redone. Framed in tokens-per-dollar-of-VALUE, that quality lift is modeled as a modest ~×1.15 (it earned the best mean rank at less than half a comparable long-horizon harness's per-task cost, and ranked first on the Frontier SWE benchmark). It helps most on long-horizon, multi-file missions that must reach genuine, verified completion, and is overkill for one-shot edits. Confidence is low pending per-user calibration — the value depends on how often it prevents an expensive incomplete-work redo (confidence: low).",
+			TokenMultiplier:     1.1, CostMultiplier: 0.95, Confidence: "low",
+			Blurb:         "Orchestrator harness that drives long-horizon missions to TRUE, verified completion (gap-find → verify → gate).",
+			Description:   "Super tool: a continuous-improvement harness where one orchestrator drives worker/validator subagents via repeated gap-finding, revisable planning, independent verification, and stopping discipline — built because long agents fail by stopping too early. Spends MORE tokens for far higher completion/correctness (value-per-dollar, not token reduction); modeled ~×1.15 (best mean rank at <½ a comparable harness's cost, #1 on Frontier SWE). Low-confidence.",
+			Placeholder:   "**Zenith** is a continuous-improvement **harness** for long-running coding tasks (Intelligent Internet's *RALPH→Zenith* report). One **orchestrator** session drives **worker** and **validator** subagents through repeated **gap-finding, revisable planning, independent verification, adaptive orchestration, and strict stopping discipline** — its whole premise is that long-running agents fail not for lack of progress but by **stopping before the task is truly complete**.\n\nIt does **not reduce tokens** — it deliberately spends **more** (orchestration + independent validation + gates) in exchange for far higher completion and correctness, avoiding the costliest waste: shipping incomplete/wrong work that must be redone. As value-per-dollar that quality lift is modeled at a modest **~×1.15** (it earned the best mean rank at **less than half** a comparable long-horizon harness's per-task cost, and ranked **first on Frontier SWE**). Best for long-horizon, multi-file missions that must reach verified completion; overkill for one-shot edits. Multiplier is a low-confidence estimate.\n\n(This is the very harness currently building the Tokenomics enterprise phase.)",
 			ActionOptions: commonActions(),
 		},
 		// ---------------------------------------------------------------------
