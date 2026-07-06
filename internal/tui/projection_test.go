@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"fmt"
-	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -11,13 +9,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	teatest "github.com/charmbracelet/x/exp/teatest/v2"
 )
-
-// fgSGR is the truecolor foreground escape body for c (e.g. "38;2;0;229;196"),
-// used to prove the effective-set factors are rendered each in their rec's color.
-func fgSGR(c color.Color) string {
-	r, g, b, _ := c.RGBA()
-	return fmt.Sprintf("38;2;%d;%d;%d", r>>8, g>>8, b>>8)
-}
 
 // effMultOf returns a catalog entry's effective multiplier by ID (test helper).
 func effMultOf(m Model, id string) float64 {
@@ -274,9 +265,8 @@ func TestEffective_Teatest_ToggleMovesNumbersLive(t *testing.T) {
 		return strings.Contains(ansi.Strip(string(b)), "Recommendations — biggest savings first")
 	}, teatest.WithDuration(10*time.Second))
 
-	// Skip the pinned rank-0 entry so the focus lands on plan-arbitrage, then
-	// SPACE deactivates it.
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	// plan-arbitrage is the top entry (Bestow moved to the bottom of Methods), so
+	// SPACE deactivates it directly.
 	tm.Send(tea.KeyPressMsg{Code: tea.KeySpace})
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		out := ansi.Strip(string(b))

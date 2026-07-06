@@ -89,13 +89,13 @@ type RunwayForecast struct {
 type BudgetState int
 
 const (
-	// BudgetNone: no budget configured (Budget <= 0).
+	// BudgetNone is the state when no budget is configured (Budget <= 0).
 	BudgetNone BudgetState = iota
-	// BudgetOver: month-to-date spend has ALREADY exceeded the budget.
+	// BudgetOver is the state when month-to-date spend has ALREADY exceeded the budget.
 	BudgetOver
-	// BudgetHitThisMonth: on track to cross the budget before month end.
+	// BudgetHitThisMonth is the state when spend is on track to cross the budget before month end.
 	BudgetHitThisMonth
-	// BudgetSafe: projected to finish the month under budget.
+	// BudgetSafe is the state when spend is projected to finish the month under budget.
 	BudgetSafe
 )
 
@@ -445,7 +445,8 @@ func RenderRunwayPanel(f RunwayForecast, width int) string {
 	}
 	lines = append(lines, dimStyle.Render(fmt.Sprintf(
 		"as of day %d/%d · burn %s/day",
-		int(math.Ceil(f.ElapsedDays)), int(f.DaysInMonth), fmtUSD(f.DailyBurnUSD))))
+		int(math.Ceil(f.ElapsedDays)), int(f.DaysInMonth), fmtUSD(f.DailyBurnUSD),
+	)))
 	return panel("Budget Runway", strings.Join(lines, "\n"))
 }
 

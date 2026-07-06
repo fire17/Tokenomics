@@ -50,10 +50,9 @@ func projFactorStyle(i int) lipgloss.Style {
 }
 
 var (
-	// projTitleStyle / projSelStyle / projBoxStyle style the Projection panel and
-	// the menu multi-select marker in the distinct projection hue.
+	// projTitleStyle / projBoxStyle style the Projection panel and the menu
+	// multi-select marker in the distinct projection hue.
 	projTitleStyle = lipgloss.NewStyle().Bold(true).Foreground(colProjection)
-	projSelStyle   = lipgloss.NewStyle().Bold(true).Foreground(colProjection)
 	projBoxStyle   = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(colProjection).

@@ -339,8 +339,7 @@ func TestNav_FullStackBothModes(t *testing.T) {
 // navigation stack and back, asserting the detail placeholder renders, then quit.
 func TestNav_Teatest_ForwardAndBack(t *testing.T) {
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(200, 60))
-	tm.Type("m")                                 // dashboard → menu
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})  // skip the pinned rank-0 entry → focus plan-arbitrage
+	tm.Type("m")                                 // dashboard → menu (plan-arbitrage is the top entry)
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) // menu → detail (enter)
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) // detail → action (enter)
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {

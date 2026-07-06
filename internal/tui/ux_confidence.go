@@ -29,8 +29,11 @@ const (
 	// treated as the WIDEST band (same spread as low) so an unlabeled estimate
 	// never reads as more precise than it is.
 	ConfUnknown Confidence = iota
+	// ConfLow is a low-confidence label — the band stays wide.
 	ConfLow
+	// ConfMedium is a medium-confidence label — a moderately tight band.
 	ConfMedium
+	// ConfHigh is a high-confidence label — the tightest band.
 	ConfHigh
 )
 

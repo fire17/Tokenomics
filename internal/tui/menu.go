@@ -4,43 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
-
+	"tokenomics/internal/core/recoverride"
 	"tokenomics/internal/core/snapshot"
 )
-
-// recDot returns the 3-STATE status DOT glyph + style for a catalog row (recstate
-// #11 R1), replacing the old [ ]/[x] checkbox. It is derived from detection
-// (Present = availability) and the live EFFECTIVE ACTIVE SET (recActive), so the
-// single glyph conveys a rec's whole state and green stays detection-DRIVEN
-// (VAL-MENU-GREEN-001):
-//
-//   - ● green (dotGreenStyle) = ACTIVE           — present && effectively active
-//   - ● white (dotWhiteStyle) = AVAILABLE, NOT active — present && user-deactivated
-//   - ○ dim   (dotDimStyle)   = NOT AVAILABLE     — not detected present
-func (m Model) recDot(e snapshot.CatalogEntry) (string, lipgloss.Style) {
-	switch {
-	case !e.Present:
-		return "○", dotDimStyle
-	case m.recActive(e):
-		return "●", dotGreenStyle
-	default:
-		return "●", dotWhiteStyle
-	}
-}
-
-// recStatusWord is the human label for a rec's 3-state status (used by the detail
-// header, where a word aids clarity; the menu row shows the dot alone).
-func (m Model) recStatusWord(e snapshot.CatalogEntry) string {
-	switch {
-	case !e.Present:
-		return "not available"
-	case m.recActive(e):
-		return "active"
-	default:
-		return "available (inactive)"
-	}
-}
 
 // categoryTitle maps a catalog category to its menu section header, preserving
 // the biggest-savings-first grouping (VAL-MENU-001).
@@ -66,9 +32,9 @@ func (m Model) menuView() string {
 	var b strings.Builder
 	b.WriteString(panelTitleStyle.Render("Recommendations — biggest savings first") + "\n")
 	if m.reordering {
-		b.WriteString(accentStyle.Render("⇕ REORDER") + " " + dimStyle.Render("↑/↓ move across all categories · r/enter set · esc cancel") + "\n")
+		b.WriteString(accentStyle.Render("⇕ REORDER") + " " + dimStyle.Render("↑/↓ move · cross a section header to switch category · r/enter set · esc cancel") + "\n")
 	} else {
-		b.WriteString(dimStyle.Render("● active · ● available (space toggles) · ○ not installed · enter to open · r reorder") + "\n")
+		b.WriteString(dimStyle.Render("● active · ● available (space toggles) · ○ not installed · m set status · enter open · r reorder") + "\n")
 	}
 
 	if len(m.snap.Catalog) == 0 {
@@ -76,11 +42,13 @@ func (m Model) menuView() string {
 		return b.String()
 	}
 
-	// In reorder mode the list is flat (category headers suppressed) so a rec can be
-	// dragged anywhere relative to ALL others; the grouped headers return on commit.
+	// The grouped, categorized layout is kept in reorder mode too (same UI — no
+	// condensing): section headers stay, and because a boundary-crossing move makes
+	// the held rec adopt the destination section (reorderMove), the groups remain
+	// contiguous and a rec visibly moves between categories as it's dragged.
 	lastCat := ""
 	for i, e := range m.snap.Catalog {
-		if !m.reordering && e.Category != lastCat {
+		if e.Category != lastCat {
 			b.WriteString("\n" + labelStyle.Render(categoryTitle(e.Category)) + "\n")
 			lastCat = e.Category
 		}
@@ -92,7 +60,8 @@ func (m Model) menuView() string {
 // menuRow renders one catalog row: cursor, presence mark, title, status word,
 // and the token multiplier. The title is green when the item is active.
 func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
-	glyph, gStyle := m.recDot(e)
+	eff := m.effectiveFor(e)
+	glyph, gStyle := recStatusDot(eff)
 
 	cursor := "  "
 	if i == m.menuIdx {
@@ -104,8 +73,8 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 	}
 
 	titleStyle := valueStyle
-	if m.recActive(e) {
-		titleStyle = okStyle // active → green title
+	if eff.Effective == recoverride.StatusActive {
+		titleStyle = okStyle // active (detected OR user-set) → green title
 	}
 
 	// Style the plain-padded title so the trailing multiplier column lines up
@@ -129,8 +98,9 @@ func (m Model) detailView() string {
 
 	var b strings.Builder
 	b.WriteString(panelTitleStyle.Render(e.Title) + "\n")
-	glyph, gStyle := m.recDot(e)
-	b.WriteString(gStyle.Render(glyph) + " " + dimStyle.Render(m.recStatusWord(e)+" · "+e.Category) + "\n")
+	eff := m.effectiveFor(e)
+	glyph, gStyle := recStatusDot(eff)
+	b.WriteString(gStyle.Render(glyph) + " " + dimStyle.Render(recStatusWordFor(eff)+" · "+e.Category) + "\n")
 	if e.Blurb != "" {
 		b.WriteString(valueStyle.Render(e.Blurb) + "\n")
 	}

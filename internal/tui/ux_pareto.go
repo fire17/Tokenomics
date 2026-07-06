@@ -213,7 +213,8 @@ func ParetoViewWidth(s snapshot.Snapshot, width int) string {
 		if b.Estimate {
 			tag = warnStyle.Render("(est)")
 		}
-		fmt.Fprintf(&body, "%s %s  %s %s  %s\n",
+		fmt.Fprintf(
+			&body, "%s %s  %s %s  %s\n",
 			valueStyle.Render(fmt.Sprintf("%-*s", labelW, b.Label)),
 			bar,
 			accentStyle.Render(fmtUSD(b.USD)),

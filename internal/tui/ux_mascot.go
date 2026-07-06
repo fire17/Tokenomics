@@ -28,21 +28,21 @@ import (
 type MascotMood string
 
 const (
-	// MoodNoData: nothing parsed yet — the mascot waves the user in.
+	// MoodNoData fires when nothing is parsed yet — the mascot waves the user in.
 	MoodNoData MascotMood = "no_data"
-	// MoodChefsKiss: cache leverage is excellent (high tokens-saved share).
+	// MoodChefsKiss fires when cache leverage is excellent (high tokens-saved share).
 	MoodChefsKiss MascotMood = "chefs_kiss"
-	// MoodCacheCold: real usage but cache leverage is poor — the biggest leak.
+	// MoodCacheCold fires on real usage but poor cache leverage — the biggest leak.
 	MoodCacheCold MascotMood = "cache_cold"
-	// MoodOpusBold: the top-tier model dominates the token mix — likely oversized.
+	// MoodOpusBold fires when the top-tier model dominates the token mix — likely oversized.
 	MoodOpusBold MascotMood = "opus_bold"
-	// MoodTrendUp: daily cost is trending up over the trailing series.
+	// MoodTrendUp fires when daily cost is trending up over the trailing series.
 	MoodTrendUp MascotMood = "trend_up"
-	// MoodTrendDown: daily cost is trending down — frugality is paying off.
+	// MoodTrendDown fires when daily cost is trending down — frugality is paying off.
 	MoodTrendDown MascotMood = "trend_down"
-	// MoodSolid: strong overall grade with no louder condition — quiet approval.
+	// MoodSolid fires on a strong overall grade with no louder condition — quiet approval.
 	MoodSolid MascotMood = "solid"
-	// MoodShrug: the neutral default when nothing stands out.
+	// MoodShrug is the neutral default when nothing stands out.
 	MoodShrug MascotMood = "shrug"
 )
 

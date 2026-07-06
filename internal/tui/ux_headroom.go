@@ -292,14 +292,17 @@ func headroomVerdict(g HeadroomGauge) string {
 				"Over the %.0f%% line — compacting would cut re-bill to %s/turn, saving %s per turn.",
 				g.CompactionPct*100,
 				fmtUSD(g.CompactedReBillPerTurnUSD),
-				fmtUSD(g.SavingsPerTurnUSD)))
+				fmtUSD(g.SavingsPerTurnUSD),
+			))
 		}
 		return warnStyle.Render(fmt.Sprintf(
 			"Over the %.0f%% line — enable auto-compaction to stop re-billing the excess prefix.",
-			g.CompactionPct*100))
+			g.CompactionPct*100,
+		))
 	}
 	return okStyle.Render(fmt.Sprintf(
-		"Below the %.0f%% compaction line — headroom is healthy.", g.CompactionPct*100))
+		"Below the %.0f%% compaction line — headroom is healthy.", g.CompactionPct*100,
+	))
 }
 
 // HeadroomHeadline is a compact one-line summary suitable for a status strip or a

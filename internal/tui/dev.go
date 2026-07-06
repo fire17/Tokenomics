@@ -100,12 +100,27 @@ func viewKey(v viewState) string {
 		return "rating"
 	case viewSettings:
 		return "settings"
+	case viewMessages:
+		return "messages"
+	case viewThread:
+		return "thread"
 	default:
 		return "dashboard"
 	}
 }
 
 // viewFromKey maps a --resume-view value back to a view (unknown → dashboard).
+// defaultLandingView is the screen the CLI opens on: the recommendations menu is
+// the default window (VAL-MENU-NAV) so it is what the user sees first, with the
+// dashboard one keypress away (esc/b/left/h). First-run users instead land on the
+// dashboard so the quick-wins onboarding card shows once.
+func defaultLandingView(showFirstRun bool) viewState {
+	if showFirstRun {
+		return viewDashboard
+	}
+	return viewMenu
+}
+
 func viewFromKey(s string) viewState {
 	switch s {
 	case "menu":
@@ -120,6 +135,12 @@ func viewFromKey(s string) viewState {
 		return viewRating
 	case "settings":
 		return viewSettings
+	case "messages":
+		return viewMessages
+	case "thread":
+		// A re-exec can't restore WHICH thread was open (the id is model-local);
+		// land on the notification center instead — never a dead view.
+		return viewMessages
 	default:
 		return viewDashboard
 	}

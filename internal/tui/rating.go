@@ -122,13 +122,14 @@ func (m Model) ratingDrillView() string {
 	for _, c := range r.Components {
 		fi := factorInfoFor(c.Name)
 		contribution := c.Weight / 100 * c.Score
-		b.WriteString(fmt.Sprintf("%-20s %-6s %-14s %-8s %s\n",
+		fmt.Fprintf(&b,
+			"%-20s %-6s %-14s %-8s %s\n",
 			valueStyle.Render(fmt.Sprintf("%-20s", fi.label)),
 			dimStyle.Render(fmt.Sprintf("%2.0f%%", c.Weight)),
 			accentStyle.Render(fmt.Sprintf("%5.1f/100", c.Score)),
 			dimStyle.Render(fmt.Sprintf("+%.1f", contribution)),
 			ratingBar(c.Score, 12),
-		))
+		)
 	}
 
 	if lever, ok := biggestLever(r.Components); ok {

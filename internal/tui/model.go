@@ -9,7 +9,11 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"tokenomics/internal/core/msg"
+	"tokenomics/internal/core/recoverride"
 	"tokenomics/internal/core/snapshot"
+	"tokenomics/internal/core/social"
+	"tokenomics/internal/core/usercatalog"
 )
 
 // viewState is which screen the single model is showing. The same model backs
@@ -27,6 +31,10 @@ const (
 	viewRating                     // the rating rubric drill-down (VAL-RATING-DRILL-001)
 	viewSettings                   // the in-CLI Settings screen (#52) — SETTINGS ADDITIVE
 	viewAuthoring                  // the local recommendation-authoring form (LOCAL RECOMMENDATION AUTHORING)
+	viewMessages                   // the messaging notification center: thread list + unread (W-MSG-NOTIFY, ADR-M8)
+	viewThread                     // one message thread (minimal here; the chat surface lands with W-MSG-CHAT)
+	viewFriends                    // the friends list: friend edges + actor-relative state + last-synced marker (FRIENDSM-013, W-SOC-VIEWFRIENDS)
+	viewImport                     // the interactive import picker for an inbound rec-share (#40 share/import flow, GAP-002)
 )
 
 // Model is the single bubbletea root model that backs BOTH presentation modes
@@ -85,16 +93,23 @@ type Model struct {
 	// ---- RECS REORDER (drag a rec up/down across ALL categories) --------------
 	// reordering is true while the user drags the menuIdx-selected rec into a new
 	// GLOBAL position (entered with 'r' in the recs view). While it is set the menu
-	// renders a flat, header-less list and up/down MOVE the held rec instead of the
-	// cursor; 'r'/enter commit the new order (persisted via saveRecOrder), esc
-	// cancels and restores reorderBackup. recOrder is the persisted rec-ID order,
-	// re-applied to snap.Catalog on load and after every watch refresh. This is
-	// purely presentational — it never affects the effective-set tokenomics. See
-	// reorder_recs.go.
-	reordering    bool
-	reorderBackup []snapshot.CatalogEntry
-	recOrder      []string
-	saveRecOrder  func(order []string)
+	// keeps its FULL grouped layout (headers + details pane, unchanged) and up/down
+	// MOVE the held rec instead of the cursor; 'r'/enter commit the new order
+	// (persisted via saveRecOrder), esc cancels and restores reorderBackup. recOrder
+	// is the persisted rec-ID order, re-applied to snap.Catalog on load and after
+	// every watch refresh. When the held rec crosses a section boundary it ADOPTS
+	// that section (its display category switches), recorded in recCategory and
+	// persisted via saveRecCategory. Both are purely presentational display
+	// overrides — they never affect detection or the effective-set tokenomics (the
+	// engine used the real category at assembly time). See reorder_recs.go.
+	reordering        bool
+	mouseReorder      bool // true while a MOUSE drag-reorder is in progress (release commits)
+	reorderBackup     []snapshot.CatalogEntry
+	recOrder          []string
+	saveRecOrder      func(order []string)
+	recCategory       map[string]string // rec ID → overridden display section (presentational)
+	recCategoryBackup map[string]string // snapshot for esc-cancel
+	saveRecCategory   func(overrides map[string]string)
 
 	// ---- EFFECTIVE ACTIVE SET (recstate #11 R2/R3) — ADDITIVE ----------------
 	// effActivated / effDeactivated are the live overrides the menu SPACE key writes
@@ -110,6 +125,11 @@ type Model struct {
 	// projection.go (effectiveOnSet / effectiveMult / toggleActive).
 	effActivated   map[string]bool
 	effDeactivated map[string]bool
+	// recstate #59: PERSISTED manual status overrides (recoverride.Store), driven by
+	// the 'm' cycle key and mirrored by `tokenomics recs set`. Distinct from the
+	// ephemeral effActivated/effDeactivated what-if set: these survive restarts and
+	// carry provenance (rendered as a different-but-close shade). Loaded in NewModel.
+	recOverrides recoverride.Store
 	// toggleNote is the transient hint shown after a SPACE on a not-available rec.
 	toggleNote string
 	// submitNotice holds the transient authoring "saved" placeholder text, surfaced in
@@ -285,6 +305,60 @@ type Model struct {
 	odometer Odometer
 	confetti Confetti
 
+	// ---- MESSAGING NOTIFICATION SURFACE (W-MSG-NOTIFY, additive) ----
+	// All state is SEEDED off the render path (Init/refresh tea.Cmds + injected
+	// closures); View() only formats what is already here and never touches the
+	// store (VAL-NOTIFY-007/012). Unread itself lives in the msg store — it
+	// survives a dev re-exec because only --resume-view needs to round-trip
+	// (ADR-M2/VAL-NOTIFY-011). nil closures ⇒ the messaging surfaces are inert
+	// (tests / store unavailable), exactly like authorSave==nil.
+	loadBadge   func() (msg.Badge, error)
+	loadThreads func() ([]msg.ThreadMeta, error)
+	loadThread  func(threadID string, since int64) ([]msg.Message, error)
+	markRead    func(threadID string, upto int64) error
+	syncInbox   func() error // transport pull+ingest (wired by the sync slice; nil ⇒ local-only refresh)
+	msgBadge    msg.Badge
+	// msgBadgeStr is the PRE-RENDERED status-bar badge fragment ("msg ● 3"),
+	// rebuilt only when the badge changes (setMsgBadge) so the View() hot path
+	// appends a ready string — allocation-free badge overhead (VAL-NOTIFY-007).
+	msgBadgeStr   string
+	msgThreads    []msg.ThreadMeta
+	msgCursor     int
+	msgToast      string // transient "message sent"/"new reply" toast; cleared on next key (submitNotice idiom, VAL-NOTIFY-010)
+	msgSyncing    bool   // single-flight refresh guard (reloading idiom, VAL-NOTIFY-015)
+	msgLastSync   time.Time
+	msgPrevView   viewState // view to return to on esc (the Settings prevView idiom)
+	msgThreadID   string
+	msgThreadMsgs []msg.Message
+	// ---- W-MSG-CHAT: the compose surface + consent lifecycle (DESIGN 7/10) ----
+	// sendMessage stamps From = the dev's own dev_id in the DI layer and rides
+	// Store.Send (the consent-gated path); chatConsent/grantChatConsent read and
+	// grant the ONE enumerated chat scope; selfThread is the DI-computed
+	// "admin:<dev>" (core and the TUI never derive identity, CHAT-005/006).
+	sendMessage      func(threadID, kind string, body msg.SealedBody) error
+	chatConsent      func() (granted, set bool)
+	grantChatConsent func() error
+	selfThread       func() string
+	socialCounts     func() social.SocialSummary // T5 badge split (VAL-SOC-007); nil ⇒ zero
+	socialSummary    social.SocialSummary        // cached counts, refreshed OFF the render path
+	msgCompose       *msgCompose                 // open compose form; owns the keyboard while non-nil
+	msgDisabled      bool                        // consent revoked: sends blocked, honest empty state (CHAT-020)
+	// FRIENDSM-013 view-friends surface (W-SOC-VIEWFRIENDS): the frame state, the
+	// off-render authoritative-mirror read closure (nil ⇒ inert, the AuthorSave
+	// idiom), and the view to return to on esc (the msgPrevView idiom).
+	friends         friendsFrame
+	loadFriends     func() ([]social.FriendView, error)
+	friendsPrevView viewState
+	// GAP-002 / #40 interactive import: the picker overlay (viewImport) opened with
+	// 'I' on a thread carrying a rec-share, its bound apply closure, and the view to
+	// return to on accept/cancel. importFromShare is the injected DI seam (nil ⇒
+	// inert in tests, the AuthorSave idiom); it reuses the SAME
+	// UnpackShare→BuildPlan→Apply machinery as the headless `msg import`.
+	importPicker    *importPickerModel
+	importApply     func(ids []string) (string, error)
+	importPrevView  viewState
+	importFromShare func(share msg.Message) (plan social.ImportPlan, current usercatalog.Store, from string, apply func(ids []string) (string, error), ok bool)
+
 	quitting bool
 }
 
@@ -301,6 +375,7 @@ func NewModel(s snapshot.Snapshot, fullscreen bool) Model {
 		snap: s, fullscreen: fullscreen, bannerFont: DefaultBannerFont,
 		// recstate #11: effective-set overrides start empty (effective set == detected).
 		effActivated: map[string]bool{}, effDeactivated: map[string]bool{},
+		recOverrides: loadRecOverrides(),
 		// #52 settings defaults (bandOffset zero-value = center/+0% default)
 		animSpeed:       1.0,
 		settingsDragRow: -1, // #4 no slider drag in progress
@@ -330,6 +405,20 @@ func (m Model) Init() tea.Cmd {
 	if m.bannerColorMode.animated() {
 		cmds = append(cmds, m.bannerAnimCmd())
 	}
+	if m.loadBadge != nil {
+		// Seed the unread badge from the store OFF the render path (a tea.Cmd runs
+		// in its own goroutine): View() only ever formats the pre-seeded value and
+		// never computes the badge itself (VAL-NOTIFY-007).
+		cmds = append(cmds, m.loadBadgeCmd())
+	}
+	if m.view == viewMessages {
+		// A dev re-exec resumed straight into the inbox (--resume-view=messages):
+		// seed the thread list too, so the reopened center is populated from the
+		// store, not empty (VAL-NOTIFY-011).
+		if c := m.loadThreadsCmd(); c != nil {
+			cmds = append(cmds, c)
+		}
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -350,6 +439,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case msgBadgeMsg:
+		// Messaging (W-MSG-NOTIFY): badge/thread/sync results arrive as typed
+		// messages from command goroutines — the store is never read in View().
+		return m.onMsgBadge(msg)
+	case msgThreadsMsg:
+		return m.onMsgThreads(msg)
+	case msgSyncDoneMsg:
+		return m.onMsgSyncDone(msg)
+	case msgThreadMsgsMsg:
+		return m.onMsgThreadMsgs(msg)
+	case msgSocialMsg:
+		return m.onMsgSocial(msg)
+	case msgSentMsg:
+		return m.onMsgSent()
+	case friendsLoadedMsg:
+		// FRIENDSM-013: a fresh authoritative friend-edge read from loadFriendsCmd's
+		// command goroutine — the local mirror is never read on the render path.
+		return m.onFriendsLoaded(msg)
+
 	case tickMsg:
 		// Watch heartbeat: reschedule + (maybe) kick off an async reload. Runs off
 		// the render path so the UI is never blocked during a refresh.
@@ -360,7 +468,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// scroll/selection/focus.
 		prev := m.snap.Savings.TotalUSD // #13 capture pre-refresh savings for milestone check
 		nm := m.onSnapshot(msg)
-		nm.snap.Catalog = applyRecOrder(nm.snap.Catalog, nm.recOrder) // keep the user's custom order across refreshes
+		nm.snap.Catalog = applyRecOrder(nm.snap.Catalog, nm.recOrder)       // keep the user's custom order across refreshes
+		nm.snap.Catalog = applyRecCategory(nm.snap.Catalog, nm.recCategory) // keep switched display sections across refreshes
 		// #13 fire a confetti burst when a savings milestone is crossed this refresh.
 		if ms := CrossedMilestone(prev, nm.snap.Savings.TotalUSD); ms > 0 {
 			nm.confetti = NewConfetti(ms)
@@ -446,12 +555,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// every non-settings view these three cases fall through to (m, nil), so the
 	// wheel-only behavior elsewhere is unchanged.
 	case tea.MouseClickMsg:
-		if m.view != viewSettings || m.settingsRelnotes {
-			// #12 — ADDITIVE: the release-notes sub-pane has no clickable rows.
-			return m, nil
-		}
 		e := msg.Mouse()
 		if e.Button != tea.MouseLeft {
+			return m, nil
+		}
+		if m.view == viewMenu && m.ready {
+			// Mouse-drag reorder: grab the rec under the cursor and enter reorder mode
+			// (motion moves it, release commits) — the mouse twin of the 'r' keyboard flow.
+			if idx, ok := m.menuRowAt(e.Y); ok {
+				m.menuIdx = idx
+				m = m.enterReorder()
+				if m.reordering {
+					m.mouseReorder = true
+				}
+			}
+			return m, nil
+		}
+		if m.view != viewSettings || m.settingsRelnotes {
+			// #12 — ADDITIVE: the release-notes sub-pane has no clickable rows.
 			return m, nil
 		}
 		if row, ok := m.settingsRowAt(e.Y); ok {
@@ -470,11 +591,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseMotionMsg:
-		if m.view != viewSettings || m.settingsDragRow < 0 {
-			return m, nil
-		}
 		e := msg.Mouse()
 		if e.Button != tea.MouseLeft {
+			return m, nil
+		}
+		if m.view == viewMenu && m.mouseReorder {
+			// Drag: move the held rec toward the row now under the cursor (step by step,
+			// so the held rec follows the pointer). Bounds are guarded in reorderMove.
+			if idx, ok := m.menuRowAt(e.Y); ok {
+				for m.menuIdx < idx {
+					m = m.reorderMove(1)
+				}
+				for m.menuIdx > idx {
+					m = m.reorderMove(-1)
+				}
+			}
+			return m, nil
+		}
+		if m.view != viewSettings || m.settingsDragRow < 0 {
 			return m, nil
 		}
 		kind := settingsRows()[m.settingsDragRow].kind
@@ -487,6 +621,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return nm, cmd
 
 	case tea.MouseReleaseMsg:
+		if m.view == viewMenu && m.mouseReorder {
+			// End the mouse drag-reorder: commit the new global order (persisted).
+			m.mouseReorder = false
+			m = m.commitReorder()
+			return m, nil
+		}
 		m.settingsDragRow = -1
 		return m, nil
 	// ---- end #4 SETTINGS MOUSE ----
@@ -522,6 +662,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.view == viewAuthoring {
 			return m.updateAuthoring(msg)
 		}
+		// GAP-002 interactive import: while the picker is open it OWNS every key
+		// (space/arrows/enter/esc/q) — the same early-route guarantee as authoring, so
+		// a global shortcut ('i' wordmark, 'q' quit, …) can never fire mid-review.
+		if m.view == viewImport {
+			return m.updateImport(msg)
+		}
+		// W-MSG-CHAT: while a message compose form (or its one-time consent
+		// prompt) is open, every key routes to it FIRST — the same guarantee as
+		// authoring: typed text can never fire a global shortcut, and an
+		// inbound message never steals the buffer (VAL-NOTIFY-008, CHAT-013).
+		if m.msgCompose != nil {
+			return m.updateMsgCompose(msg)
+		}
 		// #2 First-run Quick-Wins card: ANY key dismisses it (and only that — the key
 		// doesn't also navigate), persisting the "seen" flag so it shows once. Quit
 		// keys still quit (handled below only after this returns on non-quit keys).
@@ -535,6 +688,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// #9 clear the transient "copied" toast on the next keypress (mirrors submitNotice).
 		m.shareNotice = ""
+		// Messaging toast shares the same lifecycle: any key clears it (VAL-NOTIFY-010).
+		m.msgToast = ""
 		switch msg.String() {
 		case "q", "ctrl+c":
 			m.quitting = true
@@ -598,6 +753,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// current view so esc/S returns to it; the live banner preview above the list
 			// re-renders through composeScreen. Clear once (geometry differs).
 			return m.toggleSettings()
+		case "M":
+			// Open the messaging notification center (ADR-M8: 'M' shift+m — 'm' stays
+			// the recs menu). A global key following the Settings idiom: remember the
+			// current view for esc-return, clear once (geometry differs). While the
+			// authoring form owns input this line is never reached (the compose
+			// short-circuit above routes every key to the form first).
+			return m.openMessages()
+		case "P":
+			// Open the friends list (FRIENDSM-013, W-SOC-VIEWFRIENDS): the social
+			// twin of the messaging center. 'P' for peers (the domain term is
+			// FriendView.Peer) — 'F'/'f' are taken (feedback / banner font). A
+			// global key following the same 'M'/Settings idiom: remember the current
+			// view for esc-return, clear once (geometry differs), and seed a fresh
+			// authoritative-mirror read off the render path.
+			return m.openFriends()
 		}
 		// A banner-geometry change ('f'/'i'/'t') shifts the rows below it. bubbletea's
 		// diff renderer can leave stale content when the layout height changes, so
@@ -648,6 +818,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return nm, nil
 		case viewSettings:
 			return m.updateSettings(msg) // #52 — ADDITIVE
+		case viewMessages:
+			return m.updateMessages(msg) // W-MSG-NOTIFY — ADDITIVE
+		case viewThread:
+			return m.updateThread(msg) // W-MSG-NOTIFY (minimal; chat lands with W-MSG-CHAT)
+		case viewFriends:
+			return m.updateFriendsView(msg) // FRIENDSM-013 — ADDITIVE (W-SOC-VIEWFRIENDS)
 		default:
 			return m.updateDashboard(msg)
 		}
@@ -749,14 +925,15 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	n := len(m.snap.Catalog)
 	if m.reordering {
 		// Reorder (drag) mode: up/down MOVE the held rec across the whole flat list;
-		// r/enter commit the new order, esc cancels. All other keys are swallowed so
-		// the drag can't be interrupted mid-move.
+		// o/enter commit the new order, esc cancels. All other keys are swallowed so
+		// the drag can't be interrupted mid-move. ('o' — not 'r' — enters and commits
+		// reorder now that 'r' is the global-style rating drill-down from the menu.)
 		switch msg.String() {
 		case "up", "k":
 			return m.reorderMove(-1), nil
 		case "down", "j":
 			return m.reorderMove(1), nil
-		case "r", "enter":
+		case "o", "enter":
 			return m.commitReorder(), tea.ClearScreen
 		case "esc":
 			return m.cancelReorder(), tea.ClearScreen
@@ -778,13 +955,30 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.view = viewDashboard
 		return m, nil
 	case "up", "k":
-		if m.menuIdx > 0 {
+		// Wrap-around nav through ONE hidden "nothing selected" sentinel slot
+		// (menuIdx == -1) between the bottom and the top: from the top, up →
+		// sentinel; from the sentinel, up → the bottom rec (VAL-MENU-NAV).
+		switch {
+		case n == 0:
+			m.menuIdx = -1
+		case m.menuIdx < 0:
+			m.menuIdx = n - 1 // sentinel → bottom
+		case m.menuIdx == 0:
+			m.menuIdx = -1 // top → sentinel
+		default:
 			m.menuIdx--
 		}
 		m.nudgeMenuScroll() // R1: keep the selected row visible while overflowing
 		return m, nil
 	case "down", "j":
-		if m.menuIdx < n-1 {
+		switch {
+		case n == 0:
+			m.menuIdx = -1
+		case m.menuIdx < 0:
+			m.menuIdx = 0 // sentinel → top
+		case m.menuIdx == n-1:
+			m.menuIdx = -1 // bottom → sentinel
+		default:
 			m.menuIdx++
 		}
 		m.nudgeMenuScroll()
@@ -806,6 +1000,11 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// disappearing is a multi-row geometry jump in the pinned bottom cluster, so
 		// clear once (like f/i/t) to avoid stale rows ghosting.
 		return m.toggleActive(), tea.ClearScreen
+	case "m":
+		// recstate #59: cycle the focused rec's PERSISTED status override
+		// (not-installed → available → active → auto). Geometry can shift (note
+		// line), so clear once like space.
+		return m.cycleOverride(), tea.ClearScreen
 	case "d":
 		// R3: toggle the DETAILS SECTION. 'd' force-OPENS it (even on a narrow terminal,
 		// where it renders as a full-width panel below the list since there is no room for
@@ -828,15 +1027,28 @@ func (m Model) updateMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, tea.ClearScreen
 		}
 		return m, nil
-	case "r":
+	case "o":
 		// Enter REORDER (drag) mode on the selected rec: up/down then move it up or
-		// down across the whole flat list (all categories); r/enter set, esc cancel.
+		// down across the whole flat list (all categories); o/enter set, esc cancel.
+		// (Moved off 'r' — that key is now the rating drill-down, reachable from the
+		// recs menu landing just like the dashboard. Reorder is also available via
+		// mouse-drag and the headless `recs order/move` CLI.)
 		if n > 0 {
 			return m.enterReorder(), tea.ClearScreen
 		}
 		return m, nil
+	case "c":
+		// Open the side-by-side comparison view (VAL-COMPARE-001) directly from the
+		// recs menu — the default landing view (dev.go). Compare has no menu-local
+		// meaning, so it mirrors the dashboard's 'c' from here too.
+		return m.enterCompare()
+	case "r":
+		// Open the rating rubric drill-down (VAL-RATING-DRILL-001) from the menu
+		// landing, matching the dashboard's 'r'. Reorder moved to 'o' to free this key.
+		nm, _ := m.enterRating()
+		return nm, nil
 	case "enter", "right", "l":
-		if n > 0 {
+		if n > 0 && m.menuIdx >= 0 { // no rec is selected on the sentinel slot
 			m.view = viewDetail
 			m.actionIdx = 0
 		}
@@ -994,6 +1206,27 @@ func (m Model) View() tea.View {
 		// LOCAL RECOMMENDATION AUTHORING (additive): the authoring form body, framed
 		// like every other view.
 		content = m.composeScreen(m.authoring.bodyView())
+	case (m.view == viewMessages || m.view == viewThread) && m.msgCompose != nil:
+		// W-MSG-CHAT: an open compose form (or its one-time consent prompt)
+		// replaces the messaging view content while it owns the keyboard.
+		content = m.composeScreen(m.msgComposeView())
+	case m.view == viewMessages:
+		// Messaging notification center (W-MSG-NOTIFY): thread list + unread counts
+		// + last-synced line. Pure formatting of pre-seeded state — no store call
+		// ever happens on this path (VAL-NOTIFY-007/012).
+		content = m.composeScreen(m.messagesView())
+	case m.view == viewThread:
+		// One message thread with its chat history (W-MSG-CHAT).
+		content = m.composeScreen(m.threadView())
+	case m.view == viewFriends:
+		// Friends list (FRIENDSM-013): friend edges + actor-relative state + the
+		// last-synced marker. Pure formatting of the pre-seeded frame — the local
+		// mirror is never read on this path (VAL-SOC-007 / VAL-NOTIFY-012).
+		content = m.composeScreen(m.friends.friendsView())
+	case m.view == viewImport && m.importPicker != nil:
+		// GAP-002 interactive import picker (#40): review-before-accept for an
+		// inbound rec-share, framed like every other overlay view.
+		content = m.composeScreen(m.importPicker.render())
 	default:
 		if !m.ready {
 			content = m.headerView()
@@ -1054,6 +1287,11 @@ func (m Model) bottomClusterView() string {
 		// #9 transient "copied" toast after a yank.
 		if m.shareNotice != "" {
 			bottomParts = append(bottomParts, m.shareNotice)
+		}
+		// Messaging toast ("message sent" / "new reply") — same transient slot,
+		// cleared on the next keypress (VAL-NOTIFY-010).
+		if m.msgToast != "" {
+			bottomParts = append(bottomParts, m.msgToast)
 		}
 		if m.view == viewMenu {
 			if proj := m.projectionView(); proj != "" {
@@ -1383,7 +1621,7 @@ func (m Model) footerView() string {
 	var help string
 	switch m.view {
 	case viewMenu:
-		help = "↑/↓ move · space toggle active · a author · d details · enter open · esc/b back · ? help · q quit"
+		help = "↑/↓ move · space active · c compare · r rating · d details · esc/b back · ? help · q quit"
 	case viewAuthoring:
 		help = "author a recommendation · tab move · ctrl+s save · esc cancel · q quit"
 	case viewDetail:
@@ -1396,6 +1634,12 @@ func (m Model) footerView() string {
 		help = "rating rubric drill-down · esc/b back · ? help · q quit"
 	case viewSettings:
 		help = "↑/↓ move · ←/→ / -/+ / mouse adjust · enter toggle · R reset · esc/S close · ? help · q quit"
+	case viewMessages:
+		help = "↑/↓ move · enter open · r refresh · esc/M back · ? help · q quit"
+	case viewThread:
+		help = "esc/b back · ? help · q quit"
+	case viewFriends:
+		help = "friends — ↑/↓ move · r refresh · esc/P back · ? help · q quit"
 	default:
 		// Trimmed to fit a ~120-col footer without truncating "quit": drops the "enter/"
 		// prefix (enter also opens) and the "S settings" hint (S is a documented global
@@ -1408,6 +1652,14 @@ func (m Model) footerView() string {
 	// can identify and pick a default glyph by name.
 	line := footerStyle.Render(help + "   ·   mode: " + mode + " · font: " + ResolveFont(m.bannerFont))
 	var ind []string
+	if m.msgBadgeStr != "" {
+		// Unread-messages badge (W-MSG-NOTIFY): a subtle pre-rendered "✉ ● N"
+		// fragment following the statusIndicator idiom. The string was built off
+		// the render path when the badge last changed (setMsgBadge), so this is
+		// an allocation-free append — View() never computes the badge
+		// (VAL-NOTIFY-007).
+		ind = append(ind, m.msgBadgeStr)
+	}
 	if m.reloadReq {
 		// Brief flash while the rebuilt binary is re-exec'd (dev-mode).
 		ind = append(ind, accentStyle.Render("↻ reloading…"))

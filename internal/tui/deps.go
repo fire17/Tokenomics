@@ -9,5 +9,7 @@ package tui
 // future richer forms; it lives in the presentation layer only — the core never
 // imports it (VAL-ARCH-001).
 import (
+	// huh is pinned as a direct dep for possible future richer forms (see above);
+	// blank-imported so `go mod tidy` keeps it even while the TUI hand-rolls its forms.
 	_ "charm.land/huh/v2"
 )

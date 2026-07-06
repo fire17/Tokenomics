@@ -47,7 +47,6 @@ var (
 				Background(lipgloss.Color("#181A26")).
 				Padding(0, 1)
 	descPanelTitleStyle = lipgloss.NewStyle().Bold(true).Foreground(colProjection)
-	descPanelHintStyle  = lipgloss.NewStyle().Foreground(colDim).Italic(true)
 )
 
 // descPanelRecs is the set the right panel describes: the single FOCUSED (cursor)
@@ -89,6 +88,9 @@ func (m Model) wideEnoughForSplit() bool {
 // In detailsAuto it follows the width gate (wide → shown as a side-split, narrow →
 // hidden entirely, no bottom fallback); the force modes override that outright (R3).
 func (m Model) detailsShown() bool {
+	if m.menuIdx < 0 {
+		return false // the hidden sentinel slot: nothing selected → no details section
+	}
 	switch m.detailsVis {
 	case detailsForceClosed:
 		return false
@@ -304,4 +306,48 @@ func (m Model) menuWheel(msg tea.MouseWheelMsg) Model {
 	}
 	m.clampMenuScroll()
 	return m
+}
+
+// menuListY0 is the terminal Y of the recs list's FIRST line (the "Recommendations
+// — biggest savings first" title). composeScreen pins the optional reload banner +
+// header above the menu body, which is unboxed, so the body starts right after them.
+func (m Model) menuListY0() int {
+	y := 0
+	if m.showReloadBanner {
+		y += lipgloss.Height(m.reloadBannerView())
+	}
+	y += lipgloss.Height(m.headerView())
+	return y
+}
+
+// menuRecLines mirrors menuView's line layout: it returns the catalog index rendered
+// on each list line, or -1 for the title / hint / blank / category-header lines. The
+// grouped, header'd layout is identical in reorder mode (no condensing), so the same
+// walk applies. Used to hit-test a mouse Y back to a rec row.
+func (m Model) menuRecLines() []int {
+	out := []int{-1, -1} // line 0 = title, line 1 = hint/reorder line
+	if len(m.snap.Catalog) == 0 {
+		return append(out, -1, -1) // blank + "(catalog empty)"
+	}
+	lastCat := ""
+	for i, e := range m.snap.Catalog {
+		if e.Category != lastCat {
+			out = append(out, -1, -1) // the leading blank line + the category-header line
+			lastCat = e.Category
+		}
+		out = append(out, i) // the rec row
+	}
+	return out
+}
+
+// menuRowAt maps a mouse Y to the catalog index of the rec row under it (ok=false
+// when the Y misses a rec — a title/hint/header/blank line or off the list). It
+// accounts for the header offset and the current scroll.
+func (m Model) menuRowAt(y int) (int, bool) {
+	line := y - m.menuListY0() + m.menuScroll
+	recs := m.menuRecLines()
+	if line >= 0 && line < len(recs) && recs[line] >= 0 {
+		return recs[line], true
+	}
+	return 0, false
 }

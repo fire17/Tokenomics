@@ -134,7 +134,7 @@ func FirstRunCardView(s snapshot.Snapshot, width int) string {
 
 		mult := dimStyle.Render("×" + fmtMult(w.Entry.EffectiveMult()))
 
-		b.WriteString(fmt.Sprintf("%s %s  %s  %s\n", rank, name, usd, mult))
+		fmt.Fprintf(&b, "%s %s  %s  %s\n", rank, name, usd, mult)
 	}
 
 	b.WriteString("\n" + dimStyle.Render("These are your fastest levers. Press any key to explore the dashboard."))

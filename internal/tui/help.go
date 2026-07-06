@@ -35,6 +35,8 @@ func viewName(v viewState) string {
 		return "settings"
 	case viewAuthoring:
 		return "author a recommendation"
+	case viewFriends:
+		return "friends list"
 	default:
 		return "dashboard"
 	}
@@ -57,6 +59,8 @@ func globalGroups() []bindingGroup {
 			{"T", "next tip (rotate the tips line)"},
 			{"H", "hide / show the tips line"},
 			{"ctrl+r", "toggle dev-mode auto-reload (re-exec on rebuild)"},
+			{"M", "messages — notification center (unread threads)"},
+			{"P", "friends — peer list with request/friend/blocked state"},
 		}},
 		{"settings", []keyBinding{
 			{"S / ,", "open the settings screen (all persisted prefs)"},
@@ -70,12 +74,14 @@ func globalGroups() []bindingGroup {
 			{"?", "toggle this help"},
 			{"q / ctrl+c", "quit"},
 		}},
-		// #12: an always-visible NAVIGATION group listing the primary dashboard-entry
-		// actions, so 'c' compare / 'r' rating / 'm' recs are discoverable from ANY view
-		// (these keys only fire ON the dashboard — hence the "(from dashboard)" marker).
-		{"navigation (from dashboard)", []keyBinding{
-			{"c", "compare side by side (from dashboard)"},
-			{"r", "rating drill-down (from dashboard)"},
+		// #12 / Q-4: an always-visible NAVIGATION group listing the primary drill-down
+		// actions, so 'c' compare / 'r' rating / 'm' recs are discoverable from ANY view.
+		// 'c' and 'r' fire on both landing views — the dashboard AND the recs menu (the
+		// default landing, dev.go); 'm' opens the recs menu from the dashboard. They are
+		// per-view (not truly global) keys, hence the explicit "(dashboard & recs menu)".
+		{"navigation (dashboard & recs menu)", []keyBinding{
+			{"c", "compare side by side (dashboard & recs menu)"},
+			{"r", "rating drill-down (dashboard & recs menu)"},
 			{"m / enter", "open recommendations (from dashboard)"},
 		}},
 	}
@@ -102,9 +108,9 @@ func (m Model) viewBindings() []keyBinding {
 			{"wheel", "move selection (list fits) / scroll (list overflows)"},
 			{"g / G", "first / last"},
 			{"space", "select to add (projection)"},
+			{"o", "reorder (drag) the selected rec; o/enter commit, esc cancel"},
 			{"a", "author a new recommendation"},
 			{"d", "toggle details section (force-open even when narrow)"},
-			{"s", "submit selected (mock)"},
 			{"enter / l / →", "open recommendation"},
 			{"esc", "close details, then back to dashboard"},
 			{"b / h / ←", "back to dashboard"},
@@ -151,6 +157,27 @@ func (m Model) viewBindings() []keyBinding {
 			{"backspace", "delete a character"},
 			{"ctrl+s", "save the recommendation"},
 			{"esc", "cancel (nothing saved)"},
+		}
+	case viewMessages:
+		return []keyBinding{
+			{"j / k · ↓/↑", "move between threads"},
+			{"enter / l / →", "open thread (marks it read)"},
+			{"n", "new message to your admin"},
+			{"F", "send feedback (rating + experience)"},
+			{"r", "refresh the inbox now"},
+			{"esc / b / M", "back"},
+		}
+	case viewThread:
+		return []keyBinding{
+			{"c / n", "compose a reply in this thread"},
+			{"F", "send feedback (rating + experience)"},
+			{"esc / b", "back to messages"},
+		}
+	case viewFriends:
+		return []keyBinding{
+			{"j / k · ↓/↑", "move between friends"},
+			{"r", "refresh the friend list now"},
+			{"esc / b / P", "back"},
 		}
 	default: // dashboard
 		return []keyBinding{

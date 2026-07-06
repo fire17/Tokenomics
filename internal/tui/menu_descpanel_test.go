@@ -84,7 +84,9 @@ func TestMenu_DetailsToggle_Wide(t *testing.T) {
 // R3: on a NARROW terminal 'd' force-opens the details section as a FULL-WIDTH panel
 // stacked below the list (there is no room for a side-split); 'd'/esc close it.
 func TestMenu_DetailsToggle_NarrowForceOpen(t *testing.T) {
-	m := sizeModel(menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage"), 80, 44)
+	// Height 64 (not 44) so the full-width stacked panel has room for the description
+	// below the now-longer catalog list (narrow WIDTH 80 still forces the stacked path).
+	m := sizeModel(menuAt(NewModel(menuFixtureSnapshot(), true), "plan-arbitrage"), 80, 64)
 	if m.detailsShown() {
 		t.Fatal("details should be hidden on a narrow terminal by default")
 	}

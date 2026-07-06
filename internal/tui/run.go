@@ -9,7 +9,10 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"tokenomics/internal/core/gradient"
+	"tokenomics/internal/core/msg"
 	"tokenomics/internal/core/snapshot"
+	"tokenomics/internal/core/social"
+	"tokenomics/internal/core/usercatalog"
 )
 
 // Mode is the resolved presentation mode.
@@ -155,6 +158,59 @@ type RunOptions struct {
 	// honestly (session-derived figures are simply omitted).
 	Sessions    int
 	NewestMTime time.Time
+
+	// ---- MESSAGING NOTIFICATION SURFACE (W-MSG-NOTIFY, DESIGN 5.3) ----
+	// Closures over internal/core/msg.Store, built in main.go exactly like
+	// AuthorSave. nil closures ⇒ the messaging surfaces are inert (tests /
+	// store unavailable / consent off). All are called ONLY from tea.Cmd
+	// goroutines — never on the render path (VAL-NOTIFY-007/012).
+	// LoadBadge seeds the O(1) unread badge; LoadThreads the notification
+	// center list; LoadThread one thread's messages; MarkRead advances the
+	// per-thread read cursor on thread entry (VAL-NOTIFY-013); SyncInbox is the
+	// transport pull+ingest hook the refresh single-flights (wired by the sync
+	// slice; nil ⇒ refresh just re-reads the local store).
+	LoadBadge   func() (msg.Badge, error)
+	LoadThreads func() ([]msg.ThreadMeta, error)
+	LoadThread  func(threadID string, since int64) ([]msg.Message, error)
+	MarkRead    func(threadID string, upto int64) error
+	SyncInbox   func() error
+
+	// ---- CHAT COMPOSE + CONSENT (W-MSG-CHAT, DESIGN 5.3/7/10) ----
+	// SendMessage composes + sends through Store.Send, stamping From = the
+	// dev's own dev_id in the DI layer (CHAT-006); ChatConsent reads the ONE
+	// enumerated chat scope; GrantChatConsent records the opt-in the one-time
+	// first-compose prompt collects (CHAT-013); SelfThread is the DI-computed
+	// "admin:<dev>" (the TUI never derives identity, CHAT-005). nil ⇒ the
+	// compose surface is inert; the read-only messaging views still work.
+	SendMessage      func(threadID, kind string, body msg.SealedBody) error
+	ChatConsent      func() (granted, set bool)
+	GrantChatConsent func() error
+	SelfThread       func() string
+
+	// ---- SOCIAL BADGE COUNTS (T5, VAL-SOC-007) ----
+	// SocialCounts is the ONLY social wiring seam into the TUI: an injected
+	// closure returning the derived badge split (incoming shares, unread chat,
+	// pending friend requests). It is deliberately a closure — NO SocialSummary
+	// field is added to snapshot.Snapshot, so the layering law holds
+	// (SchemaVersion stays "1"; snapshot never imports social). nil ⇒ the social
+	// counts are absent (zero), exactly like the other messaging closures.
+	SocialCounts func() social.SocialSummary
+
+	// ---- INTERACTIVE IMPORT (GAP-002 / #40) ----
+	// ImportFromShare unpacks an inbound rec-share message into the import-picker
+	// inputs (the classified plan, the recipient's current authored catalog as the
+	// ×A baseline, and the sender id) plus a bound apply closure that imports the
+	// chosen ids — reusing the SAME social.UnpackShare→BuildPlan→Apply machinery as
+	// the headless `msg import`. ok=false ⇒ not an importable share. nil ⇒ TUI
+	// import is inert (tests / no social), exactly like AuthorSave==nil.
+	ImportFromShare func(share msg.Message) (plan social.ImportPlan, current usercatalog.Store, from string, apply func(ids []string) (string, error), ok bool)
+
+	// ---- FRIENDS LIST (FRIENDSM-013, W-SOC-VIEWFRIENDS) ----
+	// LoadFriends reads the authoritative friend edges (Substrate.Friends projected
+	// to the local FriendView) that back the view-friends surface. It is read OFF
+	// the render path in a tea.Cmd goroutine, exactly like LoadThreads. nil ⇒ the
+	// friends view is inert (honest empty state), like every other messaging seam.
+	LoadFriends func() ([]social.FriendView, error)
 }
 
 // RunResult reports what the interactive session wants next. When Reload is true
@@ -179,6 +235,11 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	m.recOrder = loadRecOrder()
 	m.snap.Catalog = applyRecOrder(m.snap.Catalog, m.recOrder)
 	m.saveRecOrder = func(order []string) { _ = saveRecOrderToDisk(order) }
+	// Presentational display-section overrides (rec dragged across a boundary),
+	// applied AFTER the order so grouping honors the switched categories.
+	m.recCategory = loadRecCategory()
+	m.snap.Catalog = applyRecCategory(m.snap.Catalog, m.recCategory)
+	m.saveRecCategory = func(overrides map[string]string) { _ = saveRecCategoryToDisk(overrides) }
 	if opts.Font != "" {
 		m.bannerFont = ResolveFont(opts.Font)
 	}
@@ -252,6 +313,21 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	// #7/#8 Freshness/unit-econ inputs from the parse layer (0 = degrade honestly).
 	m.sessions = opts.Sessions
 	m.newestMTime = opts.NewestMTime
+	// Messaging closures (W-MSG-NOTIFY): nil ⇒ inert, like AuthorSave. The badge
+	// seeds in Init() via a tea.Cmd — off the render path.
+	m.loadBadge = opts.LoadBadge
+	m.loadThreads = opts.LoadThreads
+	m.loadThread = opts.LoadThread
+	m.markRead = opts.MarkRead
+	m.syncInbox = opts.SyncInbox
+	// Chat compose + consent closures (W-MSG-CHAT): nil ⇒ compose stays inert.
+	m.sendMessage = opts.SendMessage
+	m.chatConsent = opts.ChatConsent
+	m.grantChatConsent = opts.GrantChatConsent
+	m.selfThread = opts.SelfThread
+	m.socialCounts = opts.SocialCounts       // T5 badge split (VAL-SOC-007); nil ⇒ zero
+	m.loadFriends = opts.LoadFriends         // FRIENDSM-013 authoritative edge read; nil ⇒ inert
+	m.importFromShare = opts.ImportFromShare // GAP-002 interactive import seam; nil ⇒ inert
 	// #3 Efficiency Streak Flame: compute the daily-return streak ONCE at launch, off
 	// the render path (LoadStreak/UpdateStreak/SaveStreak do I/O). StreakFragment
 	// returns "" until a streak is earned, so no guard is needed at the render site.
@@ -260,6 +336,11 @@ func Run(s snapshot.Snapshot, opts RunOptions) (RunResult, error) {
 	// rotating teasing line/color. POSIX shells leave shamePowerShell false (no line).
 	m.shamePowerShell = detectPowerShell()
 	m.shameSeed = time.Now().UnixNano()
+	// Default landing screen (VAL-MENU-NAV): the recommendations menu is the default
+	// window (what the user sees first); the dashboard is one keypress away via
+	// esc/b/left/h. First-run users land on the dashboard so the quick-wins
+	// onboarding card shows. An explicit ResumeView (dev re-exec) still wins below.
+	m.view = defaultLandingView(m.showFirstRun)
 	if opts.ResumeView != "" {
 		m.view = viewFromKey(opts.ResumeView)
 		if m.view == viewMenu && opts.ResumeMenuIdx > 0 {

@@ -67,7 +67,7 @@ func (m Model) focusedEntry() (snapshot.CatalogEntry, bool) {
 	if len(m.snap.Catalog) == 0 {
 		return snapshot.CatalogEntry{}, false
 	}
-	idx := -1
+	var idx int
 	switch m.view {
 	case viewMenu, viewDetail, viewAction:
 		idx = m.menuIdx

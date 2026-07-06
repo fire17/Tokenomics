@@ -19,16 +19,20 @@ func TestNotes_FollowsMenuFocus(t *testing.T) {
 	m = menuAt(m, "plan-arbitrage") // dashboard → menu, focus plan-arbitrage (order-robust)
 
 	notes := plain(m.notesView())
-	for _, want := range []string{"Plan arbitrage", "×40.0", "conf high",
-		"Heavy non-sensitive work on a heavily-subsidized Max plan"} {
+	for _, want := range []string{
+		"Plan arbitrage", "×40.0", "conf high",
+		"Heavy non-sensitive work on a heavily-subsidized Max plan",
+	} {
 		mustContain(t, notes, want, "notes for focused plan-arbitrage")
 	}
 
 	// Move to codex-utilization (row 1) — the notes switch to ITS economics/why.
 	m = press(m, "down")
 	notes = plain(m.notesView())
-	for _, want := range []string{"Codex utilization", "×3.36", "conf medium",
-		"Deferring suitable work to Codex"} {
+	for _, want := range []string{
+		"Codex utilization", "×3.36", "conf medium",
+		"Deferring suitable work to Codex",
+	} {
 		mustContain(t, notes, want, "notes for focused codex-utilization")
 	}
 	if strings.Contains(notes, "Heavy non-sensitive work") {
@@ -38,8 +42,10 @@ func TestNotes_FollowsMenuFocus(t *testing.T) {
 	// Move to auto-compaction (row 2).
 	m = press(m, "down")
 	notes = plain(m.notesView())
-	for _, want := range []string{"Auto-compaction", "×3.67",
-		"context re-processing cost accumulates"} {
+	for _, want := range []string{
+		"Auto-compaction", "×3.67",
+		"context re-processing cost accumulates",
+	} {
 		mustContain(t, notes, want, "notes for focused auto-compaction")
 	}
 }
@@ -48,11 +54,10 @@ func TestNotes_FollowsMenuFocus(t *testing.T) {
 // row; on the dashboard (no per-item focus) there are no notes, and the status bar
 // still renders its 3-mode line (mode-1's next-best-action by default).
 func TestNotes_CompareAndDashboard(t *testing.T) {
-	// Compare view: focus plan-arbitrage → its notes (order-robust: a pinned
-	// rank-0 entry may lead the catalog).
+	// Compare view: plan-arbitrage now leads the catalog (Bestow moved to the
+	// bottom of Methods), so the top compare row is plan-arbitrage.
 	m := sizeModel(NewModel(menuFixtureSnapshot(), true), 220, 50)
 	m = press(m, "c")
-	m = press(m, "down") // skip the pinned rank-0 entry → plan-arbitrage
 	notes := plain(m.notesView())
 	mustContain(t, notes, "Plan arbitrage", "compare notes track selected row")
 	mustContain(t, notes, "×40.0", "compare notes show effective multiplier")
@@ -97,8 +102,7 @@ func TestNotes_WrapAndStatusBarSingleLine(t *testing.T) {
 // tracks across focus changes (the menu no longer has a bottom-notes fallback).
 func TestStatusBar_Teatest_UpdatesOnFocusChange(t *testing.T) {
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(170, 50))
-	tm.Type("m")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown}) // skip the pinned rank-0 entry → focus plan-arbitrage
+	tm.Type("m") // plan-arbitrage is the top entry (Bestow moved to the bottom of Methods)
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
 		return strings.Contains(ansi.Strip(string(b)), "Heavy non-sensitive work")
 	}, teatest.WithDuration(10*time.Second))

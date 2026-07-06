@@ -238,12 +238,13 @@ func (f *textField) update(msg tea.KeyPressMsg) fieldStatus {
 // view shows the current value (accented when focused) with a caret, or a dim
 // placeholder hint when empty.
 func (f *textField) view(focused bool) string {
-	body := f.value
-	if focused {
+	var body string
+	switch {
+	case focused:
 		body = valueStyle.Render(f.value) + accentStyle.Render("▎")
-	} else if f.value == "" {
+	case f.value == "":
 		body = dimStyle.Render("(empty)")
-	} else {
+	default:
 		body = labelStyle.Render(f.value)
 	}
 	return "  " + body

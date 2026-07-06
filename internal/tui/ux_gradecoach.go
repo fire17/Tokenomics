@@ -246,11 +246,13 @@ func GradeCoachBlock(plan GradeCoachPlan) string {
 	if m.Sufficient {
 		b.WriteString(dimStyle.Render(fmt.Sprintf(
 			"(at %.0f%% weight, lifting this one factor %.0f pts alone carries you to %s)",
-			m.Component.Weight, m.RequiredLift, plan.NextGrade)))
+			m.Component.Weight, m.RequiredLift, plan.NextGrade,
+		)))
 	} else {
 		b.WriteString(warnStyle.Render(fmt.Sprintf(
 			"(maxing this factor adds only +%.1f pts — you'll need gains elsewhere too to reach %s)",
-			m.ScoreGain, plan.NextGrade)))
+			m.ScoreGain, plan.NextGrade,
+		)))
 	}
 	return b.String()
 }

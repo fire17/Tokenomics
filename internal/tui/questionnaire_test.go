@@ -19,7 +19,6 @@ import (
 var (
 	kEnter     = tea.KeyPressMsg{Code: tea.KeyEnter}
 	kDown      = tea.KeyPressMsg{Code: tea.KeyDown}
-	kUp        = tea.KeyPressMsg{Code: tea.KeyUp}
 	kSpace     = tea.KeyPressMsg{Code: tea.KeySpace}
 	kShiftUp   = tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}
 	kShiftDown = tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}

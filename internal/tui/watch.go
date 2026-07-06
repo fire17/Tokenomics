@@ -77,6 +77,14 @@ func (m Model) onTick() (Model, tea.Cmd) {
 		m.reloading = true
 		cmds = append(cmds, m.reloadCmd())
 	}
+	// Inbox refresh piggybacks the existing watch tick (DESIGN 6: never a new
+	// daemon) with its own single-flight guard, so all messaging sync I/O also
+	// runs off the render path (VAL-NOTIFY-012/015).
+	if c := m.msgRefreshCmd(); c != nil {
+		cmds = append(cmds, c)
+		m.msgSyncing = true
+		m.msgLastSync = time.Now()
+	}
 	return m, tea.Batch(cmds...)
 }
 
@@ -123,7 +131,11 @@ func (m *Model) clampToSnapshot() {
 		}
 		return i
 	}
-	m.menuIdx = clamp(m.menuIdx)
+	// menuIdx may be -1 (the hidden "nothing selected" sentinel); preserve it and
+	// clamp only real selections into range.
+	if m.menuIdx >= 0 {
+		m.menuIdx = clamp(m.menuIdx)
+	}
 	m.compareRow = clamp(m.compareRow)
 	if m.actionIdx < 0 {
 		m.actionIdx = 0

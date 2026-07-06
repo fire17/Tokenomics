@@ -62,7 +62,7 @@ func TestHelp_EveryViewListsItsKeys(t *testing.T) {
 		want []string
 	}{
 		{viewDashboard, []string{"compare", "rating", "open recommendations", "spotlight", "yank", "insights"}},
-		{viewMenu, []string{"select to add", "author", "toggle details", "submit"}},
+		{viewMenu, []string{"select to add", "author", "toggle details"}},
 		{viewDetail, []string{"move action", "run action"}},
 		{viewCompare, []string{"focus column", "add mock column", "all-on", "remove mock column"}},
 		{viewRating, []string{"back to dashboard"}},

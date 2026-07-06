@@ -79,10 +79,14 @@ type StreakState struct {
 type StreakTier int
 
 const (
-	TierEmber   StreakTier = iota // below the first threshold (getting started)
-	TierFlame                     // ≥ 7 consecutive qualifying days
-	TierBlaze                     // ≥ 30
-	TierInferno                   // ≥ 100
+	// TierEmber is below the first threshold (getting started).
+	TierEmber StreakTier = iota
+	// TierFlame is ≥ 7 consecutive qualifying days.
+	TierFlame
+	// TierBlaze is ≥ 30 consecutive qualifying days.
+	TierBlaze
+	// TierInferno is ≥ 100 consecutive qualifying days.
+	TierInferno
 )
 
 // Tier reports the flame tier for the state's current streak length.

@@ -28,10 +28,13 @@ import (
 type CacheBarPeriod int
 
 const (
-	// CacheBarDay/Week/Month/Total pick the 1D / 1W / 1M / all-time rollups.
+	// CacheBarDay picks the 1D (rolling day) rollup.
 	CacheBarDay CacheBarPeriod = iota
+	// CacheBarWeek picks the 1W (rolling week) rollup.
 	CacheBarWeek
+	// CacheBarMonth picks the 1M (rolling month) rollup.
 	CacheBarMonth
+	// CacheBarTotal picks the all-time rollup.
 	CacheBarTotal
 )
 

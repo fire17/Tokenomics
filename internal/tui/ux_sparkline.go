@@ -7,6 +7,7 @@
 // and it reuses the package's existing primitives (sparkline, meanStd,
 // anomalyZThreshold, perModelRows) so there is a single source of truth for
 // "what a sparkline looks like" and "what counts as a spike".
+
 package tui
 
 import (

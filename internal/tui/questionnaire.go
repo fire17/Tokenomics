@@ -202,7 +202,8 @@ func (m Questionnaire) stepView() string {
 	for i, f := range m.fields {
 		parts = append(parts, m.fieldBlock(f, i == m.focus))
 	}
-	parts = append(parts,
+	parts = append(
+		parts,
 		m.submitBlock(m.focus == len(m.fields)),
 		footerStyle.Render(m.footerHint()),
 	)
