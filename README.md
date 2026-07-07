@@ -11,9 +11,7 @@
 [![merge gate: 13 checks](https://img.shields.io/badge/merge%20gate-13%20checks-2ea043)](#the-13-gate-merge-battery)
 [![Stars](https://img.shields.io/github/stars/fire17/Tokenomics?style=social)](https://github.com/fire17/Tokenomics/stargazers)
 
-<!-- CI badge intentionally omitted until the workflow lands — a sibling lane is
-     adding .github/workflows this same wave. Activate when it merges:
-     [![CI](https://github.com/fire17/Tokenomics/actions/workflows/ci.yml/badge.svg)](https://github.com/fire17/Tokenomics/actions/workflows/ci.yml) -->
+[![CI](https://github.com/fire17/Tokenomics/actions/workflows/ci.yml/badge.svg)](https://github.com/fire17/Tokenomics/actions/workflows/ci.yml)
 
 </p>
 
