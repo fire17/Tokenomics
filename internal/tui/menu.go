@@ -83,7 +83,17 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 	// IS the row's whole state, and the status WORD stays dropped (#43): the dot's
 	// glyph + color convey it, so the row carries only the EFFECTIVE tokenomics ×.
 	title := titleStyle.Render(fmt.Sprintf("%-44s", e.Title))
-	meta := dimStyle.Render("· ×" + fmtMult(e.EffectiveMult()))
+	// Row meta: · ×M · NN% · <scope>. The savings % is derived once (SavingsPercent
+	// off EffectiveMult) and the scope is dim catalog text; both segments are
+	// omitted cleanly when there is nothing to show (×1 baseline / no scope).
+	seg := "· ×" + fmtMult(e.EffectiveMult())
+	if s := e.SavingsPercent(); s > 0 {
+		seg += fmt.Sprintf(" · %d%%", s)
+	}
+	if sc := strings.TrimSpace(e.Scope); sc != "" {
+		seg += " · " + sc
+	}
+	meta := dimStyle.Render(seg)
 	return cursor + gStyle.Render(glyph) + " " + title + "  " + meta
 }
 
@@ -107,6 +117,17 @@ func (m Model) detailView() string {
 	// The saved headline economics: effective ×, confidence, and the "why".
 	b.WriteString(accentStyle.Render(fmt.Sprintf("×%s", fmtMult(e.EffectiveMult()))) +
 		" " + dimStyle.Render("effective tokenomics multiplier (higher = better · baseline ×1) · confidence "+confidenceOr(e.Confidence)) + "\n")
+	// The programmatic token-saving % that the multiplier implies (SavingsPercent),
+	// plus the scope one-liner naming what the saving applies to.
+	if s := e.SavingsPercent(); s > 0 {
+		line := fmt.Sprintf("≈ %d%% token saving", s)
+		if sc := strings.TrimSpace(e.Scope); sc != "" {
+			line += " · " + sc
+		}
+		b.WriteString(okStyle.Render(line) + "\n")
+	} else if sc := strings.TrimSpace(e.Scope); sc != "" {
+		b.WriteString(dimStyle.Render(sc) + "\n")
+	}
 	if r := strings.TrimSpace(e.Rationale); r != "" {
 		b.WriteString(dimStyle.Render("why: ") + valueStyle.Render(r) + "\n")
 	}

@@ -246,8 +246,13 @@ type Recommendation struct {
 	Description         string   `json:"description"`
 	Blurb               string   `json:"blurb,omitempty"`
 	Placeholder         string   `json:"placeholder,omitempty"`
-	Confidence          string   `json:"confidence,omitempty"`
-	IncompatibleWith    []string `json:"incompatible_with,omitempty"`
+	// Scope is the short display one-liner naming what the saving applies to,
+	// carried into the snapshot so the menu row / recs list can show it after the
+	// multiplier + savings %. Forward-tolerant: an absent field is empty and fine,
+	// so an older user catalog.json needs no migration.
+	Scope            string   `json:"scope,omitempty"`
+	Confidence       string   `json:"confidence,omitempty"`
+	IncompatibleWith []string `json:"incompatible_with,omitempty"`
 
 	// --- Authored-recommendation fields (LOCAL RECOMMENDATION AUTHORING) ------
 	// These extend the pure-data recommendation so a dev can draft a full new rec

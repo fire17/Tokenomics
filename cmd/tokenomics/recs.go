@@ -119,7 +119,15 @@ func recsList(args []string, stdout, stderr *os.File) int {
 		return 0
 	}
 	for i, e := range ordered {
-		fmt.Fprintf(stdout, "%2d  %-22s ×%-5s %s\n", i+1, e.ID, strconv.FormatFloat(e.EffectiveMultiplier, 'g', 3, 64), e.Title)
+		// Columns: <n> <id> ×<mult> <NN%> <title> · <scope>. The savings % is the
+		// programmatic figure (snapshot.SavingsPercent); scope trails the title as
+		// its short "what it saves on" one-liner (omitted when empty).
+		line := fmt.Sprintf("%2d  %-22s ×%-5s %3d%%  %s", i+1, e.ID,
+			strconv.FormatFloat(e.EffectiveMultiplier, 'g', 3, 64), e.SavingsPercent(), e.Title)
+		if sc := strings.TrimSpace(e.Scope); sc != "" {
+			line += " · " + sc
+		}
+		fmt.Fprintln(stdout, line)
 	}
 	return 0
 }

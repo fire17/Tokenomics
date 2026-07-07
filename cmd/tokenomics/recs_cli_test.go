@@ -188,6 +188,63 @@ func TestRecsAdd_ErrorPaths(t *testing.T) {
 	}
 }
 
+// TestRecs_ListAndStatusShowSavingsAndScope proves the display feature end to end
+// through the real run() entrypoint: `recs list` and `recs status` both render the
+// programmatic savings % (computed from the multiplier, never hand-typed) and the
+// shipped scope one-liner. Semble's scope is fire17's canonical example.
+func TestRecs_ListAndStatusShowSavingsAndScope(t *testing.T) {
+	hermeticHome(t)
+
+	code, list, errOut := captureRun(t, "recs", "list")
+	if code != 0 {
+		t.Fatalf("recs list exit=%d stderr=%s", code, errOut)
+	}
+	// The scope one-liner and a percent column both appear.
+	if !strings.Contains(list, "Saves on all code lookups (replaces grep/find)") {
+		t.Errorf("recs list missing semble scope one-liner, got:\n%s", list)
+	}
+	if !strings.Contains(list, "%") {
+		t.Errorf("recs list missing a savings %% column, got:\n%s", list)
+	}
+	// plan-arbitrage is ×40 → 98% saving, computed from the multiplier.
+	if !strings.Contains(list, "98%") {
+		t.Errorf("recs list should show plan-arbitrage's computed 98%%, got:\n%s", list)
+	}
+
+	code, status, errOut := captureRun(t, "recs", "status")
+	if code != 0 {
+		t.Fatalf("recs status exit=%d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(status, "Saves on all code lookups (replaces grep/find)") {
+		t.Errorf("recs status text missing semble scope, got:\n%s", status)
+	}
+}
+
+// TestRecsAdd_ScopeRoundTrips confirms an authored rec's --scope flag flows into
+// the saved Recommendation (and thus downstream into the catalog display).
+func TestRecsAdd_ScopeRoundTrips(t *testing.T) {
+	hermeticHome(t)
+
+	code, out, errOut := captureRun(t, "recs", "add",
+		"--title", "Scopey Rec", "--multiplier", "2", "--description", "scope test",
+		"--scope", "Saves on widgets (does the thing)", "--json")
+	if code != 0 {
+		t.Fatalf("recs add --json exit=%d stderr=%s", code, errOut)
+	}
+	var rec registry.Recommendation
+	if err := json.Unmarshal([]byte(out), &rec); err != nil {
+		t.Fatalf("recs add --json stdout is not a Recommendation: %v\n%s", err, out)
+	}
+	if rec.Scope != "Saves on widgets (does the thing)" {
+		t.Errorf("scope = %q, want the flag value", rec.Scope)
+	}
+	// It renders in the list with its ×2 → 50% computed saving.
+	code, list, _ := captureRun(t, "recs", "list")
+	if code != 0 || !strings.Contains(list, "Saves on widgets (does the thing)") {
+		t.Errorf("authored scope should appear in recs list, got:\n%s", list)
+	}
+}
+
 // TestRecsAdd_Help confirms `recs add --help` prints the usage banner and exits
 // 0 (flag.ErrHelp is mapped to a clean exit), so an agent can discover the flags
 // non-interactively.

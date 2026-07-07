@@ -250,7 +250,7 @@ func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.Catalo
 		} else {
 			present = tools[rec.ID].Present
 		}
-		out = append(out, snapshot.CatalogEntry{
+		entry := snapshot.CatalogEntry{
 			ID:                  rec.ID,
 			Title:               rec.Title,
 			Category:            rec.Category,
@@ -264,6 +264,7 @@ func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.Catalo
 			ActionOptions:       rec.ActionOptions,
 			Blurb:               rec.Blurb,
 			Placeholder:         rec.Placeholder,
+			Scope:               rec.Scope,
 			IncompatibleWith:    rec.IncompatibleWith,
 			// Authored-recommendation fields flow through automatically.
 			URL:           rec.URL,
@@ -272,7 +273,11 @@ func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.Catalo
 			MultiplierMax: rec.MultiplierMax,
 			Setup:         projectSetup(rec.Setup),
 			Source:        rec.Source,
-		})
+		}
+		// Populate the savings % from the ONE derivation (snapshot.SavingsPercent),
+		// so headless JSON consumers read savings_percent without re-deriving it.
+		entry.SavingsPct = entry.SavingsPercent()
+		out = append(out, entry)
 	}
 	return out
 }

@@ -205,15 +205,18 @@ func previewCatalog() []snapshot.CatalogEntry {
 	recs := providers.DefaultCatalog().List()
 	out := make([]snapshot.CatalogEntry, 0, len(recs))
 	for _, rec := range recs {
-		out = append(out, snapshot.CatalogEntry{
+		entry := snapshot.CatalogEntry{
 			ID:                  rec.ID,
 			Title:               rec.Title,
 			Category:            rec.Category,
 			EffectiveMultiplier: rec.EffectiveMultiplier,
 			TokenMultiplier:     rec.TokenMultiplier,
 			CostMultiplier:      rec.CostMultiplier,
+			Scope:               rec.Scope,
 			IncompatibleWith:    rec.IncompatibleWith,
-		})
+		}
+		entry.SavingsPct = entry.SavingsPercent()
+		out = append(out, entry)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

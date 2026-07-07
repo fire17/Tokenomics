@@ -38,6 +38,7 @@ func runRecsAdd(args []string, stdout, stderr *os.File) int {
 		id         = fs.String("id", "", "explicit rec id slug (optional; derived from --title when omitted)")
 		desc       = fs.String("description", "", "what it is (required)")
 		useCase    = fs.String("use-case", "", "when to reach for it (optional)")
+		scope      = fs.String("scope", "", "short display one-liner: what the saving applies to (optional)")
 		urlFlag    = fs.String("url", "", "home / docs URL (optional)")
 		category   = fs.String("category", "", `category (default "authored"): method|skill|super-tool|extended|authored`)
 		confidence = fs.String("confidence", "", `confidence (default "low"): low|medium|high`)
@@ -70,6 +71,7 @@ func runRecsAdd(args []string, stdout, stderr *os.File) int {
 		Category:            *category,
 		Description:         strings.TrimSpace(*desc),
 		UseCase:             strings.TrimSpace(*useCase),
+		Scope:               strings.TrimSpace(*scope),
 		URL:                 strings.TrimSpace(*urlFlag),
 		EffectiveMultiplier: *mult,
 		MultiplierMin:       *multMin,

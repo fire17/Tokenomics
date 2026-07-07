@@ -3,6 +3,7 @@ package providers
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"tokenomics/internal/core/economics"
@@ -176,6 +177,18 @@ func TestDefaultCatalog_HasExtendedEntries(t *testing.T) {
 	for _, rec := range cat.List() {
 		if rec.Placeholder == "" {
 			t.Errorf("%s has an empty placeholder", rec.ID)
+		}
+	}
+}
+
+// TestDefaultCatalog_EveryEntryHasScope pins that every SHIPPED recommendation
+// carries a non-empty Scope one-liner (the "what the saving applies to" text the
+// menu row / recs list render after the savings %). It is honest catalog data, so
+// no built-in entry may ship without it.
+func TestDefaultCatalog_EveryEntryHasScope(t *testing.T) {
+	for _, rec := range DefaultCatalog().List() {
+		if strings.TrimSpace(rec.Scope) == "" {
+			t.Errorf("%s has an empty scope one-liner", rec.ID)
 		}
 	}
 }

@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"tokenomics/internal/core/recoverride"
+	"tokenomics/internal/core/snapshot"
 	"tokenomics/internal/tui"
 )
 
@@ -108,12 +110,26 @@ func runRecsStatus(args []string, stdout, stderr *os.File) int {
 		fmt.Fprintln(stdout, string(data))
 		return 0
 	}
+	// Index the ordered snapshot so the text view can annotate each status line
+	// with the rec's programmatic savings % + scope one-liner. The --json output
+	// stays the pure recoverride.Effective provenance contract (status only).
+	byID := make(map[string]snapshot.CatalogEntry, len(ordered))
+	for _, e := range ordered {
+		byID[e.ID] = e
+	}
 	for _, e := range merged {
 		tag := ""
 		if e.Origin == recoverride.OriginUser {
 			tag = "  (user override; detected " + e.Detected + ")"
 		}
-		fmt.Fprintf(stdout, "%-22s %-14s%s\n", e.ID, e.Effective, tag)
+		econ := ""
+		if ce, ok := byID[e.ID]; ok {
+			econ = fmt.Sprintf("  %3d%%", ce.SavingsPercent())
+			if sc := strings.TrimSpace(ce.Scope); sc != "" {
+				econ += " · " + sc
+			}
+		}
+		fmt.Fprintf(stdout, "%-22s %-14s%s%s\n", e.ID, e.Effective, econ, tag)
 	}
 	return 0
 }

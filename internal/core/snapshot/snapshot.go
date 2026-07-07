@@ -3,6 +3,7 @@ package snapshot
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"time"
 )
 
@@ -246,6 +247,16 @@ type CatalogEntry struct {
 	ActionOptions       []string `json:"action_options"`
 	Blurb               string   `json:"blurb,omitempty"`
 	Placeholder         string   `json:"placeholder,omitempty"`
+	// Scope is the short display one-liner naming WHAT the saving applies to
+	// (e.g. "Saves on all code lookups (replaces grep/find)") — catalog data, so
+	// it stays user-editable. SavingsPct is the token-saving PERCENTAGE the
+	// multiplier implies, carried into the JSON contract at mapping time so a
+	// headless consumer reads it without re-deriving; it is the frozen output of
+	// SavingsPercent() (the SINGLE derivation, computed from EffectiveMult(),
+	// never hand-typed). omitempty keeps both clean for entries lacking a scope
+	// or at the ×1 baseline (0% saving).
+	Scope      string `json:"scope,omitempty"`
+	SavingsPct int    `json:"savings_percent,omitempty"`
 	// IncompatibleWith lists the IDs of recommendations this entry does not
 	// compound with (overlap / diminishing returns / incompatibility). It carries
 	// the catalog's pairwise-interaction data into the snapshot so a frontend can
@@ -295,6 +306,21 @@ func (e CatalogEntry) EffectiveMult() float64 {
 	default:
 		return 1.0
 	}
+}
+
+// SavingsPercent is the SINGLE derivation of the token-saving percentage a
+// recommendation's multiplier implies — computed programmatically from
+// EffectiveMult(), never hand-typed. savings = (1 − 1/M) × 100, rounded to the
+// nearest whole percent; a multiplier at or below the ×1 baseline saves nothing,
+// so it returns 0 (×1.5 → 33, ×2 → 50, ×4 → 75, ×10 → 90). Every frontend reads
+// the number from here (or from the SavingsPct field this populates at mapping
+// time), so the formula lives in exactly one place.
+func (e CatalogEntry) SavingsPercent() int {
+	m := e.EffectiveMult()
+	if m <= 1 {
+		return 0
+	}
+	return int(math.Round((1 - 1/m) * 100))
 }
 
 // JSON returns the deterministic, indented JSON encoding of the snapshot — the
