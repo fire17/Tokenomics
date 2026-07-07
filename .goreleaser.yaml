@@ -147,32 +147,28 @@ release:
     > source-only under BUSL-1.1 (see LICENSING.md).
 
 # -----------------------------------------------------------------------------
-# HOMEBREW TAP (macOS + Linux) — PREPARED. ACTIVATE when:
-#   1. github.com/fire17/homebrew-tap exists (public; the `homebrew-` prefix is
-#      what makes `brew tap fire17/tap` resolve).
-#   2. GITHUB_TOKEN (or a dedicated PAT via `token:`) has contents:write on it.
-#   3. The main repo is public with a pushed tag + release.
-# Then uncomment; `brew install fire17/tap/tokenomics` becomes the one-liner.
+# HOMEBREW TAP (macOS + Linux) — ACTIVE since 2026-07-07 (D6 executed).
+# `skip_upload: auto` keeps rc/beta prereleases off the tap; the formula
+# publishes on the first STABLE tag. Tap repo: github.com/fire17/homebrew-tap.
 # Hand-written from-source fallback formula: .deify/goreleaser-prep/Formula-tokenomics.rb.draft
-#
-# brews:
-#   - name: tokenomics
-#     ids:
-#       - default
-#     repository:
-#       owner: fire17
-#       name: homebrew-tap
-#       branch: main
-#     directory: Formula
-#     homepage: "https://github.com/fire17/Tokenomics"
-#     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
-#     license: "Apache-2.0"
-#     skip_upload: auto   # stable tags only; rc/beta stay off the tap
-#     test: |
-#       system "#{bin}/tokenomics", "--version"
-#     install: |
-#       bin.install "tokenomics"
-#       man1.install "man/tokenomics.1" if File.exist?("man/tokenomics.1")
+brews:
+  - name: tokenomics
+    ids:
+      - default
+    repository:
+      owner: fire17
+      name: homebrew-tap
+      branch: main
+    directory: Formula
+    homepage: "https://github.com/fire17/Tokenomics"
+    description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
+    license: "Apache-2.0"
+    skip_upload: auto   # stable tags only; rc/beta stay off the tap
+    test: |
+      system "#{bin}/tokenomics", "--version"
+    install: |
+      bin.install "tokenomics"
+      man1.install "man/tokenomics.1" if File.exist?("man/tokenomics.1")
 
 # -----------------------------------------------------------------------------
 # SCOOP BUCKET (Windows) — PREPARED. ACTIVATE when:
