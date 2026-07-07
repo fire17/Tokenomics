@@ -28,7 +28,7 @@ func TestDefaultCatalog_EffectiveMultipliers(t *testing.T) {
 		// calibrated from research (feel-test round B1)
 		"ponytail":              1.12,
 		"caveman":               1.04,
-		"semble":                1.08,
+		"semble":                1.37,
 		"headroom":              1.16,
 		"codebase-memory-mcp":   1.10,
 		"deepwiki-rs":           1.04,

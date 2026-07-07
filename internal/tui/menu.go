@@ -84,16 +84,20 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 	// glyph + color convey it, so the row carries only the EFFECTIVE tokenomics ×.
 	title := titleStyle.Render(fmt.Sprintf("%-44s", e.Title))
 	// Row meta: · ×M · NN% · <scope>. The savings % is derived once (SavingsPercent
-	// off EffectiveMult) and the scope is dim catalog text; both segments are
-	// omitted cleanly when there is nothing to show (×1 baseline / no scope).
-	seg := "· ×" + fmtMult(e.EffectiveMult())
+	// off EffectiveMult) and the scope is dim catalog text. Every separator sits in
+	// a fixed column across ALL rows: the title is padded (above), ×M is padded to
+	// 4 runes, and the %-segment is either " · NN%" or the same-width blank so the
+	// scope dot never drifts on ×1-baseline rows.
+	seg := fmt.Sprintf("· ×%-4s", fmtMult(e.EffectiveMult()))
 	if s := e.SavingsPercent(); s > 0 {
-		seg += fmt.Sprintf(" · %d%%", s)
+		seg += fmt.Sprintf(" · %2d%%", s)
+	} else {
+		seg += strings.Repeat(" ", 6)
 	}
 	if sc := strings.TrimSpace(e.Scope); sc != "" {
 		seg += " · " + sc
 	}
-	meta := dimStyle.Render(seg)
+	meta := dimStyle.Render(strings.TrimRight(seg, " "))
 	return cursor + gStyle.Render(glyph) + " " + title + "  " + meta
 }
 

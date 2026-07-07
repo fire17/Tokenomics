@@ -118,16 +118,26 @@ func recsList(args []string, stdout, stderr *os.File) int {
 		fmt.Fprintln(stdout, string(data))
 		return 0
 	}
+	// Every separator aligns as a column across ALL lines: the title is padded to
+	// the longest title in this listing so the trailing " · <scope>" dot sits in
+	// one vertical line (fmt string width counts runes).
+	maxTitle := 0
+	for _, e := range ordered {
+		if l := len([]rune(e.Title)); l > maxTitle {
+			maxTitle = l
+		}
+	}
 	for i, e := range ordered {
 		// Columns: <n> <id> ×<mult> <NN%> <title> · <scope>. The savings % is the
 		// programmatic figure (snapshot.SavingsPercent); scope trails the title as
 		// its short "what it saves on" one-liner (omitted when empty).
-		line := fmt.Sprintf("%2d  %-22s ×%-5s %3d%%  %s", i+1, e.ID,
-			strconv.FormatFloat(e.EffectiveMultiplier, 'g', 3, 64), e.SavingsPercent(), e.Title)
+		line := fmt.Sprintf("%2d  %-22s ×%-5s %3d%%  %-*s", i+1, e.ID,
+			strconv.FormatFloat(e.EffectiveMultiplier, 'g', 3, 64), e.SavingsPercent(),
+			maxTitle, e.Title)
 		if sc := strings.TrimSpace(e.Scope); sc != "" {
 			line += " · " + sc
 		}
-		fmt.Fprintln(stdout, line)
+		fmt.Fprintln(stdout, strings.TrimRight(line, " "))
 	}
 	return 0
 }

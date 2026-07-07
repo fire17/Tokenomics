@@ -6,6 +6,16 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.21 — 2026-07-07 · drive-home wave: rc1 published, channel matrix complete, GitHub CI, public README, semble recalibrated
+
+- **v1.0.0-rc1 is PUBLICLY RELEASED** — https://github.com/fire17/Tokenomics/releases/tag/v1.0.0-rc1 (13 assets); install-gate proven from the published channel: darwin_arm64 + linux .deb sha256 MATCH, downloaded binary runs `tokenomics 1.0.0-rc1` (tag-injected).
+- **Distribution channel matrix completed** — `brews:` migrated to `homebrew_casks:` (zero goreleaser deprecations, incl. the second-layer singular→plural `binaries:`/`manpages:` fix; quarantine-strip postflight for the unsigned binary); `scoops:` ACTIVATED with new public `fire17/scoop-bucket` repo; docker prepared as `dockers_v2:` (ghcr, FROM scratch) and winget checklist kept; both tap + bucket publish automatically on the first STABLE tag (`skip_upload: auto`).
+- **GitHub Actions wired** — `ci.yml` (ubuntu+macos matrix: vet, `make test`, `-race ./...`; the load-sensitive local gates deliberately excluded per rule 10 — they keep guarding via the pre-push hook) and `release.yml` (GoReleaser on `v*` tags, `contents:write`); both actionlint-clean. The pre-existing full-`make ci` workflow was replaced — bench/fuzz flake on shared runners.
+- **Public README overhauled (awesome-readme pass, honesty-first)** — hand-crafted SVG hero banner, 6 verified-live badges, killer section "the savings number you can't hand-type" with code receipts (`SavingsPercent()` single derivation + pinned test table), mermaid architecture, quickstart, recs sample with ×/%/scope, all prior technical content carried into collapsibles. Honest count fix: **20 built-in** recs (a machine may detect and show more — locally-detected skills are not repo content).
+- **semble recalibrated ×1.08 → ×1.37 (7% → 27%), confidence medium** — derivation written into the row: 1/(1 − share×reduction) = 1/(1 − 0.30×0.90) ≈ 1.37; the ×10 anchor is the PER-LOOKUP drop, diluted by lookups' ~30% share of session tokens (range ×1.29–1.46). Description/placeholder de-staled; mock rows left untouched (no invented numbers).
+- **Column-true separators** (fire17): every part of a rec line now aligns vertically across ALL lines — `recs list` pads the title to the listing's longest so the scope `·` is one column; the TUI row pads ×M to 4 runes and blank-fills the %-segment on ×1-baseline rows so the scope dot never drifts.
+- Pre-rewrite history bundle copied offsite (`~/Backups/tokenomics/`, hash-verified) alongside the in-repo `.deify/backups/` copy.
+
 ## v0.1.20 — 2026-07-07 · recs display: programmatic savings-% + scope one-liner on every recommendation
 
 - **Every rec line now answers "how much and on what"** — after the ×multiplier, each recommendation shows its **token-savings percentage** and a short **scope one-liner** (what the saving applies to), in the TUI recs menu row + detail view, headless `recs list`, and `recs status` text. Example: `semble ×1.08 7% Saves on all code lookups (replaces grep/find)`.

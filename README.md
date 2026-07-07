@@ -1,72 +1,148 @@
-# Tokenomics
+<div align="center">
 
-Suite of tools and skills to **maximize your token economics and efficiencies** for
-AI coding harnesses (Claude Code, Codex, …) — enterprise & personal use.
+<img src="assets/banner.svg" alt="Tokenomics — maximize your AI-harness token economics, honestly." width="100%">
 
-Tokenomics is a Go CLI plus a headless backbone that diagnoses a harness's token
-economics — usage, cost, savings, and an optimization rating — and walks you
-toward improvements. It ships as a single static binary.
+<p>
 
-> Status: **v0.1.x** — see `RELEASE_NOTES.md` for the current version and change
-> log (`internal/version.Version` is the single source of truth). The UI-agnostic core, the typed
-> JSON snapshot contract, native + ccusage data providers, harness/method
-> detection, the interactive Charm TUI (dashboard · first-run questionnaire ·
-> recommendations menu · side-by-side compare · settings), and the non-interactive
-> headless backbone (`report` · `policy [lint]` · `apply` · `config` · `recs` ·
-> `profile` · `desired` · `msg` · `agent`) are all in place, alongside the
-> enterprise control-plane server (`cmd/tokenomicsd`). Recommendation **install
-> actions are placeholders** (descriptive text only) — real install/enable is a
-> later phase (see [Out of scope](#out-of-scope)).
+[![release](https://img.shields.io/github/v/release/fire17/Tokenomics?include_prereleases&color=e8b84a&label=release)](https://github.com/fire17/Tokenomics/releases)
+[![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![core: Apache-2.0](https://img.shields.io/badge/core-Apache--2.0-blue)](LICENSE)
+[![enterprise: BUSL-1.1](https://img.shields.io/badge/enterprise-BUSL--1.1-8a2be2)](LICENSE-ENTERPRISE)
+[![merge gate: 13 checks](https://img.shields.io/badge/merge%20gate-13%20checks-2ea043)](#the-13-gate-merge-battery)
+[![Stars](https://img.shields.io/github/stars/fire17/Tokenomics?style=social)](https://github.com/fire17/Tokenomics/stargazers)
 
-## Build & run
+<!-- CI badge intentionally omitted until the workflow lands — a sibling lane is
+     adding .github/workflows this same wave. Activate when it merges:
+     [![CI](https://github.com/fire17/Tokenomics/actions/workflows/ci.yml/badge.svg)](https://github.com/fire17/Tokenomics/actions/workflows/ci.yml) -->
 
-```sh
-go build -o tokenomics ./cmd/tokenomics   # single static binary
-./tokenomics --version                     # version
-./tokenomics --help                        # full flag list
-./tokenomics                               # render the dashboard (auto fullscreen/inline)
-./tokenomics --json                        # headless: print the snapshot JSON contract
-./tokenomics report --json                 # headless: same snapshot, as a subcommand
-./tokenomics policy --policy tokenomic_choices.yml   # headless: tool-policy central report
+</p>
+
+<i>Diagnose and maximize the token economics of your AI coding harness — and never show you a number it could have made up.</i>
+
+**[The fact that should stop you](#the-part-that-should-stop-you)** ·
+**[Quickstart](#quickstart)** ·
+**[What it recommends](#what-it-recommends)** ·
+**[The 13-gate battery](#the-13-gate-merge-battery)**
+
+</div>
+
+---
+
+**Tokenomics** is a Go CLI + headless backbone that reads your AI coding harness's real
+usage logs (Claude Code, Codex, …), then reports your **usage, cost, savings, a 0–100 /
+A–F optimization rating, and a compounding tokenomics multiplier** — and walks you toward
+concrete improvements from a recommendations catalog. It ships as a single static binary,
+runs with no network, and touches your harness data **read-only**.
+
+The audience is a developer burning tokens who wants to burn fewer. The pitch is not
+"trust our savings number" — it's "you can't make our savings number lie."
+
+## The part that should stop you
+
+Every "AI cost optimizer" quotes you a savings figure. Almost all of them are typed into a
+slide by a human. **Tokenomics structurally cannot do that.** The percentage next to every
+recommendation is not stored, not authored, not editable — it is *derived*, at one line of
+code, from that recommendation's multiplier:
+
+- **One derivation, one site.** The saving percent comes only from `CatalogEntry.SavingsPercent()`
+  in [`internal/core/snapshot/snapshot.go`](internal/core/snapshot/snapshot.go): `savings = (1 − 1/×) × 100`,
+  rounded, and `0` for any multiplier ≤ 1. It is populated in exactly one place —
+  [`engine.go`](internal/core/engine/engine.go) — so no frontend, no catalog file, and no
+  author can hand-type a different number.
+- **Table-tested against the math.** [`snapshot/savings_test.go`](internal/core/snapshot/savings_test.go)
+  pins it: ×1.5→33, ×2→50, ×4→75, ×10→90, ×40→98. If the formula drifts, the build fails.
+- **The multiplier itself is honest too.** The plan-subsidy multiplier is computed live from
+  your real usage — there is no hardcoded "40× / $8000" anywhere. Every economic figure is a
+  *computed or configurable estimate with caveats*, and unpriced models are named, not
+  silently swallowed (`savings.unpriced_models`).
+- **One frozen contract keeps it honest across every surface.** The CLI TUI, the headless
+  JSON, and the enterprise server all render the exact same typed value — a
+  `snapshot.Snapshot` with a byte-deterministic encoding and a frozen `schema_version` of
+  `"1"`. There is no second code path that could report a different number.
+
+> [!IMPORTANT]
+> The headline metric of a savings tool is the one number it's most tempted to fudge.
+> Here it's a pure function of the multiplier, computed once, guarded by a test — claim
+> honesty enforced as a code invariant, not a promise.
+
+## How one value drives three frontends
+
+The core engine is **UI-agnostic**: it produces one typed value and never imports any
+presentation code (an AST test in `internal/core/arch` enforces this). Every renderer is
+just a candidate frontend consuming the same frozen contract.
+
+```mermaid
+flowchart LR
+  D["usage logs<br/><i>~/.claude · ~/.codex</i>"] --> E
+  subgraph CORE["internal/core (UI-agnostic)"]
+    E["engine.Assemble()<br/>config · detect · economics"]
+  end
+  E --> S["snapshot.Snapshot<br/><b>schema_version 1</b><br/><i>byte-deterministic</i>"]
+  S --> TUI["Charm TUI<br/><i>dashboard · recs · compare</i>"]
+  S --> HL["headless JSON<br/>report · policy · apply"]
+  S --> ENT["tokenomicsd<br/><i>enterprise control plane</i>"]
+  style CORE fill:#101a2e,stroke:#e8b84a,color:#f5d67b
+  style S fill:#1a1030,stroke:#e8b84a,color:#f5d67b
+  style TUI fill:#0b0f1a,stroke:#4f86d6,color:#e6e8f0
+  style HL fill:#0b0f1a,stroke:#4f86d6,color:#e6e8f0
+  style ENT fill:#0b0f1a,stroke:#8a2be2,color:#e6e8f0
 ```
 
-Requires Go 1.26+. `go vet ./...` and `go test ./...` are green.
+## Quickstart
 
-**Platform:** Unix (macOS / Linux) is supported and tested. Windows is unverified —
-the `--dev` auto-reload re-execs the rebuilt binary with `syscall.Exec`, which is
-Unix-only; the rest of the tool is portable Go, but the dev-reload path won't build
-or run on Windows as-is.
+Requires **Go 1.26+** to build from source (or grab a prebuilt archive — no toolchain
+needed).
 
-## Quality gates
+```sh
+# Option A — build & install from source (Go 1.26+)
+git clone https://github.com/fire17/Tokenomics.git && cd Tokenomics
+make install                      # → 'tokenomics' on your PATH (~/go/bin)
 
-`make ci` is the single merge gate — every check below must be green before a change
-lands (each is also runnable standalone; run `make help` for the full list):
+# Option B — prebuilt release archive (macOS / Linux / Windows; no Go needed)
+#   download from https://github.com/fire17/Tokenomics/releases
+#   (Homebrew tap coming — see .goreleaser.yaml)
+```
 
-| Gate | `make` target | What it enforces |
-| --- | --- | --- |
-| **Vet** | `vet` | `go vet ./...` — suspicious constructs. |
-| **Lint** | `lint` | `golangci-lint` + gofumpt formatting; the write-primitive guard (config writes only via `safeio`). |
-| **Test** | `test` | `go test ./...` — unit/contract suites, incl. the arch layering invariant, the SPA gates, the man-page drift check, and the version↔RELEASE_NOTES parity guard. |
-| **Race** | `race` | `go test -race` on the concurrency-bearing packages. |
-| **Coverage** | `cover-check` | Tier-1 per-package floors + a 1.0pp ratchet (coverage never regresses). |
-| **Benchmarks** | `bench-check` | Latency budgets for the hot paths (assemble, ingest, headless). |
-| **Fuzz smoke** | `fuzz-smoke` | Short fuzz run over the parsers/decoders — must find zero crashers. |
-| **Goldens** | `golden` | Byte-deterministic snapshot/render goldens (regen via the package's documented flag/env). |
-| **Supply chain** | `vuln` / `dep-allowlist` / `sbom` | `govulncheck`, the reviewed dependency allowlist, and a CycloneDX SBOM. |
-| **Reproducibility** | `repro` / `repro-build` | Byte-identical rebuilds (`-trimpath`, `CGO_ENABLED=0`). |
-| **Leak / sweep** | `leak` / `sweep-check` | Goroutine-leak delta = 0; no stray junk build artifacts get tracked. |
+Then:
 
-Segregated (not in `make ci`): `make test-pty` (serialized terminal-interaction
-suite), `make man` / `make man-check` (regenerate + drift-check `man/tokenomics.1`
-from the CLI flag registry), and `make release-check` (the release discipline gate —
-asserts `internal/version/version.go` and the newest `RELEASE_NOTES.md` entry advanced
-together; `scripts/release.sh` never edits either file). `make release` cuts a full
-reproducible, checksummed, tagged release behind a green `make ci`.
+```sh
+tokenomics                        # interactive dashboard (auto fullscreen / inline)
+tokenomics report --json          # the headless snapshot contract (schema_version "1")
+tokenomics recs list              # every recommendation with its × / savings% / scope
+```
+
+Every headless verb is pipe-safe: it prints once, exits, never prompts, never opens the
+TUI, and **never prints a secret value**.
+
+> [!NOTE]
+> Unix (macOS / Linux) is supported and tested. The `--dev` auto-reload path uses
+> `syscall.Exec` (Unix-only); the rest is portable Go, but dev-reload won't build on
+> Windows as-is.
+
+## What it recommends
+
+`tokenomics recs list` prints every recommendation with its multiplier, its **derived**
+savings percent, and a one-line scope of what the saving applies to. A sample of the
+built-in catalog (real output — the `×` and `%` are the catalog's declared estimates, and
+the `%` is computed from the `×` by the single formula above):
+
+| Recommendation | × | Savings % | Scope |
+| --- | --- | --- | --- |
+| `plan-arbitrage` | ×40 | 98% | Saves on model spend (subsidized Max plan) |
+| `auto-compaction` | ×3.67 | 73% | Saves on long sessions (compacts context) |
+| `codex-utilization` | ×3.36 | 70% | Saves on token-heavy work (defers to Codex) |
+| `0shot-distilation` | ×2 | 50% | Saves across all sessions (distills patterns) |
+| `choreo` | ×1.02 | 2% | Saves on agent fleets (catches drift early) |
+
+There are **20 built-in recommendations**; `tokenomics recs list` may show more on your
+machine, because it also surfaces optimizations it detects locally. Reorder them
+(`recs order` / `recs move`), override a status (`recs set`), or author your own
+(`recs add`, or `a` in the TUI). The catalog is data — drop a JSON array at
+`~/.config/tokenomics/catalog.json` and it's merged in with no code change.
 
 ## Run modes
 
-One binary, three surfaces — all consuming the exact same core value
-(`snapshot.Snapshot`):
+One binary, three surfaces — all consuming the exact same `snapshot.Snapshot`:
 
 | Mode | How to invoke | What it does |
 | --- | --- | --- |
@@ -74,22 +150,20 @@ One binary, three surfaces — all consuming the exact same core value
 | **Inline** (scrolling) | `tokenomics --inline`, or auto on a short/interactive TTY | The same interactive UI in the normal scrollback buffer (no alt-screen). |
 | **Headless / static** | `tokenomics --json`, `tokenomics report`, `tokenomics policy`, or **any** piped/non-TTY run | Non-interactive: prints once and exits `0`. Never prompts, never launches the questionnaire or TUI. Safe under a pipe or closed stdin. |
 
-`--tui` and `--inline` are mutually exclusive (→ exit `2`). With no mode flag the
-tool auto-selects: a non-interactive stdout (pipe/file) prints the static
-dashboard; an interactive TTY gets fullscreen or inline by terminal height.
+`--tui` and `--inline` are mutually exclusive (→ exit `2`). With no mode flag the tool
+auto-selects by whether stdout is a TTY and how tall the terminal is. Interactive extras:
+`--watch` (live refresh; `w` toggles), `--dev` (auto-reload re-exec when the binary is
+rebuilt — **on by default** in the feel-test phase; `--dev=false` or `ctrl+r` disables),
+`--font NAME`, `--dynamic-colors`, `--reconfigure`/`--init`, `--author`. Press `?` in the
+UI for keybindings.
 
-Interactive extras: `--watch` (live refresh; `w` toggles), `--dev` (auto-reload
-re-exec when the binary is rebuilt — **on by default** in the feel-test phase;
-`--dev=false` or `ctrl+r` disables), `--font NAME`, `--dynamic-colors`,
-`--reconfigure`/`--init` (re-run the setup), `--author` (author a local
-recommendation; also `a` in the recs menu). Press `?` in the UI for keybindings.
+<details>
+<summary><b>The headless backbone — every verb (automation / enterprise surface)</b></summary>
 
-### Headless backbone
+<br/>
 
-A non-interactive verb surface for automation / enterprise consumption, all
-dispatched **before** any flag/TTY logic (see `tokenomics <verb> --help` and
-`man tokenomics` for full detail). Every verb is pipe-safe: it never
-prompts, never opens the TUI, and never prints a secret value.
+A non-interactive verb surface, all dispatched **before** any flag/TTY logic (see
+`tokenomics <verb> --help` and `man tokenomics`):
 
 | Command | Emits / does |
 | --- | --- |
@@ -99,16 +173,16 @@ prompts, never opens the TUI, and never prints a secret value.
 | `tokenomics apply [--policy PATH \| --from-cache] [--dry-run] [--json]` | reconciles the machine to a desired policy; exit code reflects the outcome (7-code ladder below) |
 | `tokenomics config get\|set\|list\|keys\|path …` | read/write the effective economics table (atomic, `0600`) |
 | `tokenomics recs [list\|order\|move\|reset\|path] …` | inspect/reorder the recommendations **display order** (purely presentational) |
-| `tokenomics recs set <id> <not-installed\|available\|active\|auto>` | override a rec's status (writes the same `rec_overrides.json` the TUI cycle key does; `auto` clears the override, reverting to detection) |
+| `tokenomics recs set <id> <not-installed\|available\|active\|auto>` | override a rec's status (writes the same `rec_overrides.json` the TUI cycle key does; `auto` clears the override) |
 | `tokenomics recs status [--json] [--provider …]` | each rec's detected vs. effective status + provenance (folds overrides over detection) |
-| `tokenomics recs add --title T --multiplier M […]` | author a new local rec headlessly (the CLI twin of `--author` / the recs-menu `a` key) |
+| `tokenomics recs add --title T --multiplier M […]` | author a new local rec headlessly (the CLI twin of `--author`) |
 | `tokenomics profile get\|set\|list\|keys\|path …` | read/write the questionnaire profile + UI preferences |
 | `tokenomics desired author\|diff\|dry-run …` | admin-side DesiredState authoring, structured diff, and reconcile preview |
 | `tokenomics msg inbox\|send\|read\|consent\|suggest\|share\|import\|chat\|friends …` | the local messaging store (threads, dev↔dev chat/friends, rec/config shares) |
 | `tokenomics agent consent\|report\|sync\|verify-release …` | device-side consent state, consent-filtered outbound report, signed-DesiredState pull, and release-pointer verification |
 
-**General exit codes:** `0` success · `2` bad flag / unknown subcommand · `1`
-config error or a missing/unreadable/invalid input file.
+**General exit codes:** `0` success · `2` bad flag / unknown subcommand · `1` config
+error or a missing/unreadable/invalid input file.
 
 **`apply` exit ladder** (7 outcomes, precedence **2 > 1 > 3 > 6 > 4 > 5 > 0**):
 
@@ -122,42 +196,53 @@ config error or a missing/unreadable/invalid input file.
 | `5` | converged-from-cache (advisory) |
 | `6` | sensitivity violation |
 
-### Enterprise control plane (`cmd/tokenomicsd`)
+</details>
 
-A separate server binary (`go build ./cmd/tokenomicsd`) hosts the enterprise
-control plane over TLS 1.3: an OIDC-cookie admin plane and an mTLS agent plane,
-an embedded admin SPA (Preact + signals, strict CSP), and an encrypted-at-rest
-messages store. It is **not** built by `make build` (which builds only the CLI).
-See `scripts/dev-enterprise.sh` for the local dev loop.
+## The 13-gate merge battery
 
-## Architecture: a UI-agnostic core behind a frontend seam
-
-This is the **core-vs-frontend-candidate** architecture: a single UI-agnostic
-core produces one typed value, and each renderer (the Charm TUI, the headless
-JSON) is just one *candidate frontend* consuming it. The design principle is
-**do the recommended thing now, but stay generic so alternatives are swappable
-candidates**. Concretely, the core engine never
-imports presentation code; presentation depends on the core, never the reverse
-(enforced by a test in `internal/core/arch`).
+`make ci` is the single merge gate — **thirteen** ordered checks, every one green before a
+change lands (each also runs standalone; `make help` lists them all):
 
 ```
-                      ┌──────────────────────────────┐
-                      │   internal/core (UI-agnostic) │
-   data sources  ───► │  config · registry · providers│ ───►  snapshot.Snapshot
-   (~/.claude, …)     │  economics · detect · engine  │       (one typed value,
-                      │  data · profile · safeio      │        JSON-serializable)
-                      └──────────────────────────────┘
-                                     │
-             ┌───────────────────────┴────────────────────────┐
-             ▼                                                  ▼
-     internal/tui (Charm v2)                    cmd/tokenomics report / --json
-     frontend-candidate #1                      headless JSON contract + policy
-             │                                                  │
-       (Node+Ink, Python+Textual = documented future candidates,
-        consuming the SAME snapshot/JSON contract — not built this mission)
+ci: vet lint test race fuzz-smoke golden cover-check bench-check vuln repro sbom leak sweep-check
 ```
 
-### Package layout
+<details>
+<summary><b>What each gate enforces</b></summary>
+
+<br/>
+
+| Gate | `make` target | What it enforces |
+| --- | --- | --- |
+| **Vet** | `vet` | `go vet ./...` — suspicious constructs. |
+| **Lint** | `lint` | curated `golangci-lint` + gofumpt formatting; the write-primitive guard (config writes only via `safeio`). |
+| **Test** | `test` | `go test ./...` — unit/contract suites, incl. the arch layering invariant, the SPA gates, the man-page drift check, and the version↔RELEASE_NOTES parity guard. |
+| **Race** | `race` | `go test -race` on the concurrency-bearing packages. |
+| **Fuzz smoke** | `fuzz-smoke` | 10 fuzz targets, 30s each, over the parsers/decoders — must find zero crashers. |
+| **Goldens** | `golden` | byte-compare every JSON/wire contract golden (regen via the documented flag/env). |
+| **Coverage** | `cover-check` | Tier-1 per-package floors + a 1.0pp ratchet (coverage never regresses). |
+| **Benchmarks** | `bench-check` | latency budgets for the hot paths (assemble, ingest, headless). |
+| **Vuln** | `vuln` | `govulncheck ./...`. |
+| **Reproducibility** | `repro` | two `-trimpath` builds; the content-addressed BuildID must match byte-for-byte. |
+| **SBOM** | `sbom` | a CycloneDX software bill of materials. |
+| **Leak** | `leak` | goroutine / fd net-delta == 0. |
+| **Sweep** | `sweep-check` | no junk build artifacts get tracked. |
+
+Segregated (not in `make ci`): `make test-pty` (serialized terminal-interaction suite),
+`make man` / `make man-check` (regenerate + drift-check `man/tokenomics.1` from the CLI flag
+registry), `make security` (supply-chain + build gates incl. the reviewed dependency
+allowlist), and `make release` / `release-check` (assert `internal/version/version.go` and
+the newest `RELEASE_NOTES.md` entry advanced together).
+
+</details>
+
+<details>
+<summary><b>Architecture &amp; package layout — the core-vs-frontend seam</b></summary>
+
+<br/>
+
+The core engine never imports presentation code; presentation depends on the core, never
+the reverse (enforced by a test in `internal/core/arch`).
 
 | Package | Role | Imports presentation? |
 | --- | --- | --- |
@@ -167,7 +252,7 @@ imports presentation code; presentation depends on the core, never the reverse
 | `internal/core/providers` | Claude/Codex harness providers, native/ccusage data providers, default catalog | never |
 | `internal/core/data` | native usage-log parsers (Claude + Codex) + aggregation | never |
 | `internal/core/detect` | harness/tool/auth/plan/method detection (injectable sources) | never |
-| `internal/core/economics` | cost math, windows, savings, ranking, and the compounding tokenomics multiplier | never |
+| `internal/core/economics` | cost math, windows, savings, ranking, and the compounding multiplier | never |
 | `internal/core/profile` | first-run questionnaire profile (persisted under the tool's config dir) | never |
 | `internal/core/policy` | headless desired-vs-detected tool-policy central report | never |
 | `internal/core/safeio` | read-only harness reads; tool writes scoped to its own config dir | never |
@@ -176,15 +261,16 @@ imports presentation code; presentation depends on the core, never the reverse
 | `internal/tui` | Charm v2 renderer — **frontend-candidate #1** | yes (only here) |
 | `cmd/tokenomics` | entrypoint + flags + headless subcommands; picks a frontend | — |
 
-### The frontend-candidate seam & the JSON contract
+</details>
 
-The Charm TUI is **one frontend behind a clear seam**. Both the TUI and the
-headless entrypoints consume exactly one value — `snapshot.Snapshot` — and the
-core produces it without knowing which frontend will render it.
+<details>
+<summary><b>The JSON contract — the stable interface an alternate frontend reads</b></summary>
 
-**The JSON contract is the stable interface an alternate frontend reads.** Run
-`tokenomics --json` (or `tokenomics report`) to get it. Its top-level shape (see
-`internal/core/snapshot/snapshot.go` for the typed source of truth):
+<br/>
+
+Run `tokenomics --json` (or `tokenomics report`) to get it. Top-level shape (see
+[`internal/core/snapshot/snapshot.go`](internal/core/snapshot/snapshot.go) for the typed
+source of truth):
 
 ```jsonc
 {
@@ -195,154 +281,120 @@ core produces it without knowing which frontend will render it.
                    "models": [...], "totals", "cost_usd" } ],
   "windows":  { "day", "week", "month", "total" },          // each: { tokens, cost_usd }
   "savings":  { "cache_usd", "plan_subsidy_multiplier", "model_swap_usd",
-                "compaction_pct", "total_usd", "caveats": [...] },
+                "compaction_pct", "total_usd", "unpriced_models": [...], "caveats": [...] },
   "rating":   { "score", "grade", "tokenomics_multiplier", "components": [...] },
   "detection":{ "auth_mode", "plan_confidence", "methods": [...] },
   "catalog":  [ { "id", "title", "category", "present", "token_multiplier",
-                  "cost_multiplier", "action_options": [...] } ]
+                  "cost_multiplier", "savings_percent", "scope", "action_options": [...] } ]
 }
 ```
 
-The encoding is **deterministic** (fixed field order, no maps in the snapshot),
-so the output is diff-stable and round-trips (`Snapshot.JSON` ⇄ `snapshot.Parse`).
+The encoding is **deterministic** (fixed field order, no maps in the snapshot), so the
+output is diff-stable and round-trips (`Snapshot.JSON` ⇄ `snapshot.Parse`).
 
-## Data providers (native + ccusage)
+</details>
 
-Usage comes from a `registry.DataProvider`. Two ship today; pick with
-`--provider`:
+<details>
+<summary><b>Data providers, configuration files &amp; extending the tool</b></summary>
 
-- **`native`** (default) — parses the harness logs directly with the Go stdlib,
-  no external dependency. Claude: `~/.claude/projects/**/*.jsonl` (sums
-  turn-level `message.usage` on `assistant` records only, dedupes on
-  `requestId`/`uuid`, and never adds `iterations[]` — which would double-count).
-  Codex: `~/.codex/sessions/**/rollout-*.jsonl` (takes the **last** cumulative
-  `token_count` per session, not a sum, and excludes backup dirs like
-  `sessions copy update` / `sessions_backup_*`). This is the reliable default and
-  works with no network.
-- **`ccusage`** — an optional alternate that shells out to `npx ccusage@latest …`.
-  If ccusage is absent or fails, the tool falls back to `native` (never crashes).
+<br/>
 
-An unknown `--provider` value also falls back to `native`.
+**Data providers (native + ccusage).** Usage comes from a `registry.DataProvider`; pick
+with `--provider`:
 
-## Configuration files
+- **`native`** (default) — parses the harness logs directly with the Go stdlib, no external
+  dependency. Claude: `~/.claude/projects/**/*.jsonl` (sums turn-level `message.usage` on
+  `assistant` records only, dedupes on `requestId`/`uuid`). Codex:
+  `~/.codex/sessions/**/rollout-*.jsonl` (takes the **last** cumulative `token_count` per
+  session, excludes backup dirs). Works with no network.
+- **`ccusage`** — an optional alternate that shells out to `npx ccusage@latest …`; if it's
+  absent or fails, the tool falls back to `native` (never crashes). An unknown `--provider`
+  value also falls back to `native`.
 
-All tunable numbers live in **data**, not code. The tool reads embedded defaults
-and lets you override each file in its own config dir
-(`$XDG_CONFIG_HOME/tokenomics/`, default `~/.config/tokenomics/`). The tool
-**only ever writes under this dir** — never under `~/.claude`, `~/.codex`, or
-cship config (see [Honesty & safety](#honesty--safety-invariants)).
+**Configuration files.** All tunable numbers live in **data**, not code. The tool reads
+embedded defaults and lets you override each file in its own config dir
+(`$XDG_CONFIG_HOME/tokenomics/`, default `~/.config/tokenomics/`). The tool **only ever
+writes under this dir** — never under `~/.claude`, `~/.codex`, or cship config.
 
 | File | Purpose |
 | --- | --- |
-| `economics.json` | per-model prices, modifiers, plan costs, **rating weights & thresholds**, tokenizer ratio, provenance (embedded default in `internal/core/config/economics.json`) |
-| `catalog.json` | user recommendations merged into the built-in catalog (embedded default in `internal/core/providers/catalog.go`) |
+| `economics.json` | per-model prices (date-aware), modifiers, plan costs, **rating weights & thresholds**, tokenizer ratio, provenance |
+| `catalog.json` | user recommendations merged (upsert-by-id) into the built-in catalog |
 | `profile.json` | first-run questionnaire answers + UI preferences (written by the tool) |
-| `tokenomic_choices.yml` | the headless desired-tool **policy** (read by `tokenomics policy`; see below) |
+| `tokenomic_choices.yml` | the headless desired-tool **policy** (see [`tokenomic_choices.example.yml`](tokenomic_choices.example.yml)) |
 
-### Editing prices & weights (`economics.json`)
+Cost lookup is **date-aware**: a usage record is priced with the rate effective at its
+timestamp — no pricing magic numbers live in the cost logic, it reads the table. `rating`
+recomputes from the weights (cache-hit 30 · model right-size 20 · context hygiene 20 ·
+batch 15 · plan-utilization 15) and thresholds you set.
 
-Copy the embedded default to `~/.config/tokenomics/economics.json` and edit it;
-the tool prefers your file and falls back to the embedded default if it's absent
-(a malformed file degrades to the default, it never crashes).
+**Extending (open-closed).** Adding a harness, data source, recommendation, or frontend is
+registration, not surgery — and the `internal/core/arch` test guarantees none of them can
+pull a presentation dependency into the core:
 
-- **Prices** live under `models[].prices[]`, each with an `effective` date and
-  `input_per_mtok` / `output_per_mtok` / `cache_read_per_mtok` (+ cache-write
-  tiers). Cost lookup is **date-aware**: a usage record is priced with the rate
-  effective at its timestamp (e.g. Sonnet 5 intro 2/10 until 2026-08-31, then
-  3/15 from 2026-09-01). No pricing magic numbers live in the cost logic — it
-  reads the table.
-- **Modifiers**: `batch` (−50%), `data_residency_us` (×1.1), `fast_mode`.
-- **Rating**: `rating_weights` (cache-hit 30 · model right-size 20 ·
-  context/compaction hygiene 20 · batch 15 · plan-utilization 15) and
-  `rating_thresholds` (score→grade). Change a weight → the 0–100 score and A–F
-  grade recompute from it.
-- Also: `plans` (plan $ costs), `tokenizer_ratio`, and `compaction_savings_fraction`.
+- **Add a harness** — implement `registry.HarnessProvider`, register in
+  `providers.DefaultHarnesses()`.
+- **Add a data provider** — implement `registry.DataProvider`, register in
+  `providers.DefaultData()`.
+- **Add a recommendation** — add a `registry.Recommendation` row, or drop one in
+  `catalog.json` at runtime.
+- **Add a frontend candidate** — read the JSON from `tokenomics --json` / `tokenomics
+  report` (or call `engine.Assemble` in-process for a Go frontend), then render however you
+  like. You depend only on the `schema_version`-tagged contract.
 
-### Editing recommendations (`catalog.json`)
-
-The recommendation catalog is data too. Drop a JSON array of recommendation
-entries at `~/.config/tokenomics/catalog.json`; each is **merged (upsert-by-id)**
-into the built-in catalog. An entry carries a token multiplier, cost multiplier,
-and an action-options list, so the compounding score engine and the menus pick it
-up **with no code change**. You can also author one interactively with
-`tokenomics --author` (or `a` in the recs menu).
-
-### Headless tool policy (`tokenomic_choices.yml`)
-
-An admin declares which recommendations developers *should* have; `tokenomics
-policy` reports, per tool, whether it is desired, actually present on the machine,
-and therefore compliant. A ready-to-copy sample is
-[`tokenomic_choices.example.yml`](tokenomic_choices.example.yml):
-
-```yaml
-version: 1
-organization: "Acme Engineering"
-tools:
-  - id: cship              # a recommendation id from `tokenomics report --json` → .catalog[].id
-  - id: plan-arbitrage
-  - id: auto-compaction
-    note: "recommended for long sessions"
-  - id: caveman
-    desired: false         # explicitly opted out — reported but not required
-```
-
-`tokenomics policy` resolves the file from `--policy PATH`, then `./tokenomic_choices.yml`,
-then `~/.config/tokenomics/tokenomic_choices.yml`. It emits a central-report JSON
-payload suitable for a collector. **Reporting only this phase** — nothing is
-installed, enforced, or uploaded (the report's `upload` field is a `deferred`
-stub). The file and the report must never contain secrets — only tool ids and
-labels.
-
-## Extending the tool (open-closed)
-
-Adding a harness, data source, recommendation, or frontend is registration, not
-surgery. The `internal/core/arch` test guarantees none of these can pull a
-presentation dependency into the core.
-
-- **Add a harness** — implement `registry.HarnessProvider` and register it in
-  `providers.DefaultHarnesses()`. Existing providers are untouched. (Claude +
-  Codex registered today.)
-- **Add a data provider** — implement `registry.DataProvider` and register it in
-  `providers.DefaultData()`. (native = reliable default; ccusage = optional
-  alternate.)
-- **Add a recommendation** — add a `registry.Recommendation` row (it carries
-  token/cost multipliers and an action-options list) to
-  `providers.defaultRecommendations()`, or drop one in `catalog.json` at runtime.
-- **Add a frontend candidate** — read the JSON from `tokenomics --json` /
-  `tokenomics report` (or, in-process for a Go frontend, call `engine.Assemble`
-  and consume the returned `snapshot.Snapshot`), then render it however you like
-  (Node+Ink, Python+Textual, a web page). Nothing in the core changes; you depend
-  only on the `schema_version`-tagged contract. (Alternate frontends are **out of
-  scope** this mission — only the seam + this documentation are delivered.)
+</details>
 
 ## Honesty & safety invariants
 
-- Economic figures are **computed or configurable estimates with caveats** — no
-  fabricated savings, no hardcoded "40×/$8000"; the plan-subsidy multiplier is
-  computed live from real usage.
-- Harness data (`~/.claude`, `~/.codex`, cship binary/config) is **read-only**.
-  The tool's own writes go only under its config dir (`~/.config/tokenomics/`),
-  enforced by `safeio`. This is validated across every flow (dashboard,
-  questionnaire, menu + detail, headless) by a safety test that fingerprints the
-  harness dirs before/after.
-- **No secret/credential values** are ever printed or logged — including in the
-  headless JSON. Credential/keychain reads happen only at runtime under user
-  consent and degrade to "unknown" if unavailable.
+- Economic figures are **computed or configurable estimates with caveats** — no fabricated
+  savings, no hardcoded "40× / $8000"; the plan-subsidy multiplier is computed live from
+  real usage, and the savings percent is derived, never hand-typed (see
+  [the fact above](#the-part-that-should-stop-you)).
+- Harness data (`~/.claude`, `~/.codex`, cship binary/config) is **read-only**. The tool's
+  own writes go only under its config dir (`~/.config/tokenomics/`), enforced by `safeio`
+  and validated by a safety test that fingerprints the harness dirs before/after.
+- **No secret/credential values** are ever printed or logged — including in the headless
+  JSON. Credential/keychain reads happen only at runtime under user consent and degrade to
+  "unknown" if unavailable.
 
-## Out of scope
+<details>
+<summary><b>Enterprise control plane &amp; what's out of scope</b></summary>
 
-Real install/enable/setup of recommendations (text placeholders only — a later
-phase); real policy enforcement / central upload (the headless `upload` is a
-deferred stub); harnesses beyond Claude + Codex (kept addable); Node+Ink /
-Python+Textual frontends (documented candidates only).
+<br/>
+
+The **enterprise control plane** is a separate server binary
+(`go build ./cmd/tokenomicsd`) — **not** built by `make build`, which builds only the CLI.
+It hosts the control plane over TLS 1.3: an OIDC-cookie admin plane and an mTLS agent
+plane, an embedded admin SPA (Preact + signals, strict CSP), and an encrypted-at-rest
+messages store. See `scripts/dev-enterprise.sh` for the local dev loop.
+
+**Out of scope (this phase):** real install/enable/setup of recommendations (text
+placeholders only — a later phase); real policy enforcement / central upload (the headless
+`upload` is a deferred stub); harnesses beyond Claude + Codex (kept addable); Node+Ink /
+Python+Textual frontends (documented candidates only, consuming the same JSON contract).
+
+</details>
 
 ## License
 
-Tokenomics is **open-core** — see [LICENSING.md](LICENSING.md) for the exact map:
+Tokenomics is **open-core** — see [LICENSING.md](LICENSING.md) for the exact directory map:
 
 - **Core** (CLI, TUI, engine — everything in the `tokenomics` binary):
-  [Apache-2.0](LICENSE).
+  [Apache-2.0](LICENSE). Genuinely open source: use it, modify it, ship it commercially.
 - **Enterprise** (`tokenomicsd` control plane, admin store, admin SPA):
-  [Business Source License 1.1](LICENSE-ENTERPRISE) — free for non-production
-  use; production use requires a commercial license (<agibingo@gmail.com>).
-  Each version converts to Apache-2.0 on its Change Date.
+  [Business Source License 1.1](LICENSE-ENTERPRISE) — free for non-production use;
+  production use requires a commercial license (<agibingo@gmail.com>). Each version
+  auto-converts to Apache-2.0 on its Change Date (2030-07-07).
+
+## Star it
+
+If a savings tool can't type its own numbers, the honest thing is to let the code prove it
+— which is exactly what the star is for. **Star the repo** if you think a token optimizer
+should be a code invariant, not a marketing claim; every star is a vote for receipts over
+adjectives.
+
+[![Star History Chart](https://api.star-history.com/svg?repos=fire17/Tokenomics&type=Date)](https://star-history.com/#fire17/Tokenomics&Date)
+
+<div align="center">
+<sub><i>Tokenomics — the savings number you can't hand-type. Built in the open, verified on every merge.</i></sub>
+</div>

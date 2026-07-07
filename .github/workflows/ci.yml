@@ -1,20 +1,28 @@
-# Tokenomics CI (VAL-LINT-005/006, ADR-Q1).
+# Tokenomics CI — the fast, deterministic merge gate for the public repo.
 #
-# Runs the IDENTICAL canonical merge gate — `make ci` — across an OS×arch matrix. The
-# Makefile is the single source of truth: this workflow contributes ONLY the matrix
-# fan-out (linux/amd64 + darwin/arm64), never a gate the local pre-push hook lacks
-# (VAL-LINT-007). So a CVE / repro / coverage / lint failure cannot be green locally then
-# red on CI, and vice-versa (P12, zero gate-logic duplication).
+# on push + pull_request to main; matrix ubuntu-latest (linux/amd64) + macos-latest
+# (darwin/arm64). This is the CI-SAFE subset of the local `make ci` battery: the
+# binary-free test lane, `go vet`, and the race detector.
 #
-# NOTE (D-3): whether GitHub Actions is enabled on the remote (git@github.com:fire17/
-# Tokenomics.git) is a user sign-off. This workflow is committed ready-to-flip: enabling
-# Actions turns it on with NO code change. Until then, the pre-push hook (`make hooks`)
-# is the live gate.
+# DELIBERATELY SKIPPED here (run locally via `make ci` / the pre-push hook, and on a
+# controlled box) — these are load-sensitive or slow and would flake or blow the budget
+# on shared, thermally-throttled GitHub runners (CLAUDE.md rule 10):
+#   • bench-check   — perf budgets (e.g. engine_assemble_p99) skip under -race and flake
+#                     on a loaded box; a shared runner is exactly that loaded box.
+#   • fuzz-smoke    — 10 targets × 30s each; expensive and time-variable, a nightly/local job.
+#   • test-pty      — the real-binary PTY suite is serialized + env-pinned (VAL-TEST-012);
+#                     segregated OUT of the fast gate by design.
+#   • perf/leak/repro/sbom/govulncheck — local-only / controlled-environment gates; the
+#                     Makefile + pre-push hook remain their single source of truth (ADR-Q1).
+#
+# NOTE (D-3): whether GitHub Actions is enabled on the remote is fire17's sign-off. This
+# workflow is committed ready-to-flip — enabling Actions turns it on with NO code change.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 # One in-flight run per ref; a newer push cancels the older run.
 concurrency:
@@ -25,34 +33,39 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    name: make ci (${{ matrix.os }})
+  test:
+    name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # OS×arch fan-out: ubuntu-latest = linux/amd64, macos-latest = darwin/arm64.
-        # Both provide bash + shasum + make, which the Makefile gates rely on.
+        # Both provide bash + make, which the Makefile `test` target relies on.
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
+      # go-version-file reads go.mod: the `go 1.26.1` directive plus the `toolchain
+      # go1.26.4` line. setup-go honors the toolchain directive, and Go's default
+      # GOTOOLCHAIN=auto transparently downloads go1.26.4 on first build if needed — so the
+      # module's exact patched toolchain (VAL-SEC-011) is what actually compiles here.
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.x'
-          check-latest: true
+          go-version-file: go.mod
           cache: true
 
-      # The whole canonical merge gate, one target, identical to the pre-push hook.
-      # `go run`-pinned tools (golangci-lint, govulncheck) are fetched + module-cached here.
-      - name: make ci
-        run: make ci
+      - name: go vet
+        run: go vet ./...
 
-      # VAL-SEC-014 — publish the SBOM artifact produced by the `sbom` gate.
-      - name: upload sbom
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sbom-${{ matrix.os }}
-          path: dist/sbom.json
-          if-no-files-found: ignore
+      # Binary-free lane: the //go:build pty real-binary suite is excluded, so this never
+      # builds/executes the CLI or reads live ~/.claude / ~/.codex (VAL-TEST-012). Mirrors
+      # the Makefile `test` target verbatim (zero gate-logic duplication, ADR-Q1).
+      - name: make test
+        run: make test
+
+      # Race detector across the whole module — mirrors the Makefile `race` target, which
+      # is `go test -race ./...` (it has NO curated package subset; the ./... run covers
+      # every concurrency-bearing package: data.mapFilesParallel, the wire/msg substrate,
+      # the server SSE replay ring, etc.).
+      - name: go test -race
+        run: go test -race ./...

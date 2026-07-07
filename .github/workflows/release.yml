@@ -1,0 +1,44 @@
+# Tokenomics release automation — cuts a GitHub Release on an annotated `v*` tag push.
+#
+# This workflow ONLY invokes GoReleaser; it owns no packaging logic. The distribution
+# config lives entirely in .goreleaser.yaml (GoReleaser v2), which is maintained by a
+# separate lane (the `brews:` → `homebrew_casks:` migration landed there). There is NO
+# coupling between this file and that config beyond the `release --clean` invocation — the
+# workflow is a thin trigger, the config is the single source of truth for artifacts.
+#
+# Tagging + pushing a tag is fire17's call; this fires only once a `v*` tag is pushed.
+name: release
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # create the GitHub Release, upload archives/checksums/packages.
+
+jobs:
+  goreleaser:
+    name: goreleaser release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # GoReleaser's changelog is built from git history between tags — it needs the
+          # full history, not the default shallow (depth-1) checkout.
+          fetch-depth: 0
+
+      # Same toolchain resolution as CI: go.mod's `go`/`toolchain` directives drive the
+      # exact patched go1.26.4 build (VAL-SEC-011), via GOTOOLCHAIN=auto if needed.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          # Pin the GoReleaser MAJOR to v2 — .goreleaser.yaml is a `version: 2` config.
+          version: '~> v2'
+          args: release --clean
+        env:
+          # The workflow's own token; contents:write above scopes it to release upload.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

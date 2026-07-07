@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340" role="img" aria-label="Tokenomics — maximize your AI-harness token economics, honestly. 13-gate merge battery, schema v1 contract, 20 built-in recommendations, Apache-2.0 core.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f1a"/>
+      <stop offset="0.55" stop-color="#101a2e"/>
+      <stop offset="1" stop-color="#1a1030"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f5d67b"/>
+      <stop offset="1" stop-color="#e8b84a"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#2a4a7f"/>
+      <stop offset="0.6" stop-color="#4f86d6"/>
+      <stop offset="1" stop-color="#e8b84a"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e8b84a"/>
+      <stop offset="1" stop-color="#e8b84a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="340" fill="url(#bg)"/>
+
+  <!-- faint grid motif -->
+  <g stroke="#3a4a6a" stroke-width="1" opacity="0.14">
+    <line x1="0" y1="85" x2="1280" y2="85"/>
+    <line x1="0" y1="170" x2="1280" y2="170"/>
+    <line x1="0" y1="255" x2="1280" y2="255"/>
+  </g>
+
+  <!-- compounding-savings bar motif: heights rise like the multiplier stack -->
+  <g transform="translate(852,60)">
+    <line x1="-14" y1="210" x2="360" y2="210" stroke="#3a4a6a" stroke-width="1.5" opacity="0.5"/>
+    <rect x="0"   y="168" width="40" height="42"  rx="3" fill="url(#bar)" opacity="0.92"/>
+    <rect x="58"  y="130" width="40" height="80"  rx="3" fill="url(#bar)" opacity="0.92"/>
+    <rect x="116" y="92"  width="40" height="118" rx="3" fill="url(#bar)" opacity="0.92"/>
+    <rect x="174" y="58"  width="40" height="152" rx="3" fill="url(#bar)" opacity="0.92"/>
+    <rect x="232" y="30"  width="40" height="180" rx="3" fill="url(#bar)" opacity="0.92"/>
+    <rect x="290" y="8"   width="40" height="202" rx="3" fill="url(#bar)"/>
+    <text x="310" y="-4" text-anchor="middle" font-family="Verdana, Geneva, sans-serif" font-size="20" font-weight="bold" fill="#f5d67b">×</text>
+  </g>
+
+  <!-- wordmark -->
+  <text x="82" y="150" font-family="Verdana, Geneva, sans-serif" font-size="74" font-weight="bold" letter-spacing="1" fill="url(#gold)">TOKENOMICS</text>
+
+  <!-- accent rule -->
+  <rect x="86" y="172" width="470" height="3" fill="url(#rule)"/>
+
+  <!-- subtitle -->
+  <text x="88" y="212" font-family="Georgia, 'Times New Roman', serif" font-size="27" font-style="italic" fill="#e6e8f0">Maximize your AI-harness token economics &#8212; honestly.</text>
+
+  <!-- stats line -->
+  <text x="88" y="256" font-family="Verdana, Geneva, sans-serif" font-size="15.5" letter-spacing="2.5" fill="#9fb3d6">13&#8209;GATE MERGE BATTERY &#183;&#160; SCHEMA v1 CONTRACT &#183;&#160; 20 BUILT&#8209;IN RECS &#183;&#160; APACHE&#8209;2.0 CORE</text>
+
+  <!-- honesty watermark: the one formula that makes the headline number un-fakeable -->
+  <text x="88" y="300" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="14" fill="#6f83a8" opacity="0.85">savings% = (1 &#8722; 1/&#215;) &#215; 100  &#183;  one derivation, table&#8209;tested, never hand&#8209;typed</text>
+</svg>

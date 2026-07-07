@@ -10,15 +10,16 @@
 # second build stanza for it without an explicit fire17 decision.
 #
 # CHANNELS — current and future (fire17: "prepared to be easily supported"):
-#   ACTIVE NOW (no external accounts needed; artifacts attach to the release):
+#   ACTIVE NOW (artifacts attach to the release; the tap/bucket publish on the
+#   first STABLE tag — `skip_upload: auto` holds rc/beta prereleases back):
 #     • GitHub Release archives: darwin/linux/windows × amd64/arm64 (tar.gz/zip)
 #     • sha256 checksums.txt
 #     • Linux packages via nfpm: .deb (apt), .rpm (dnf/yum), .apk (alpine)
+#     • Homebrew tap (macOS/Linux)      → `homebrew_casks:` block (fire17/homebrew-tap)
+#     • Scoop bucket (Windows)          → `scoops:` block (fire17/scoop-bucket)
 #   PREPARED, COMMENTED (each has an ACTIVATE checklist inline below):
-#     • Homebrew tap (macOS/Linux)      → `brews:` block
-#     • Scoop bucket (Windows)          → `scoops:` block
 #     • winget (Windows)                → `winget:` block
-#     • Docker image                    → note at bottom
+#     • Docker image (ghcr.io)          → `dockers_v2:` block
 #
 # VERSION SEAM: ldflags inject the tag-derived {{.Version}} into main.version
 # (cmd/tokenomics/main.go). The internal/version.Version const must still roll
@@ -147,11 +148,16 @@ release:
     > source-only under BUSL-1.1 (see LICENSING.md).
 
 # -----------------------------------------------------------------------------
-# HOMEBREW TAP (macOS + Linux) — ACTIVE since 2026-07-07 (D6 executed).
-# `skip_upload: auto` keeps rc/beta prereleases off the tap; the formula
-# publishes on the first STABLE tag. Tap repo: github.com/fire17/homebrew-tap.
+# HOMEBREW TAP (macOS + Linux) — ACTIVE. Migrated `brews:` → `homebrew_casks:`
+# 2026-07-07: GoReleaser hard-deprecated `brews` in v2.16 (Casks are now the
+# supported publisher for pre-compiled binaries — the old formula path only ever
+# existed for legacy Linuxbrew). `skip_upload: auto` keeps rc/beta prereleases
+# off the tap; the cask publishes on the first STABLE tag.
+# Tap repo: github.com/fire17/homebrew-tap (public). Directory convention: Casks/.
+# Nothing was ever published under the old formula (every prior tag was an rc, so
+# skip_upload:auto suppressed it) → no tap_migrations.json needed for users.
 # Hand-written from-source fallback formula: .deify/goreleaser-prep/Formula-tokenomics.rb.draft
-brews:
+homebrew_casks:
   - name: tokenomics
     ids:
       - default
@@ -159,35 +165,49 @@ brews:
       owner: fire17
       name: homebrew-tap
       branch: main
-    directory: Formula
+    directory: Casks
     homepage: "https://github.com/fire17/Tokenomics"
     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
     license: "Apache-2.0"
     skip_upload: auto   # stable tags only; rc/beta stay off the tap
-    test: |
-      system "#{bin}/tokenomics", "--version"
-    install: |
-      bin.install "tokenomics"
-      man1.install "man/tokenomics.1" if File.exist?("man/tokenomics.1")
+    # Casks declare the shipped binary + man page directly (the formula-style
+    # `install:`/`test:` blocks do not exist for casks). Plural array forms —
+    # the singular `binary:`/`manpage:` keys are themselves deprecated.
+    binaries:
+      - tokenomics
+    manpages:
+      - man/tokenomics.1
+    # `verified` silences Homebrew's `cask audit` warning for the download host.
+    url:
+      verified: "github.com/fire17/Tokenomics/"
+    # The binary is unsigned/unnotarized — strip the macOS quarantine bit on
+    # install so `tokenomics` runs without a Gatekeeper prompt.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/tokenomics"]
+          end
 
 # -----------------------------------------------------------------------------
-# SCOOP BUCKET (Windows) — PREPARED. ACTIVATE when:
-#   1. github.com/fire17/scoop-bucket exists (public).
-#   2. Token with contents:write on it.
-# Then uncomment; `scoop bucket add fire17 https://github.com/fire17/scoop-bucket
-# && scoop install tokenomics` becomes the Windows one-liner.
-#
-# scoops:
-#   - name: tokenomics
-#     ids:
-#       - default
-#     repository:
-#       owner: fire17
-#       name: scoop-bucket
-#       branch: main
-#     homepage: "https://github.com/fire17/Tokenomics"
-#     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
-#     license: "Apache-2.0"
+# SCOOP BUCKET (Windows) — ACTIVE since 2026-07-07. Bucket repo:
+# github.com/fire17/scoop-bucket (public, created this wave). `skip_upload: auto`
+# holds rc/beta prereleases back — the manifest publishes on the first STABLE tag.
+# Windows one-liner once published:
+#   scoop bucket add fire17 https://github.com/fire17/scoop-bucket
+#   scoop install tokenomics
+scoops:
+  - name: tokenomics
+    ids:
+      - default
+    repository:
+      owner: fire17
+      name: scoop-bucket
+      branch: main
+    homepage: "https://github.com/fire17/Tokenomics"
+    description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
+    license: "Apache-2.0"
+    skip_upload: auto   # stable tags only; rc/beta stay off the bucket
 
 # -----------------------------------------------------------------------------
 # WINGET (Windows Package Manager) — PREPARED. ACTIVATE when:
@@ -212,7 +232,32 @@ brews:
 #           branch: master
 
 # -----------------------------------------------------------------------------
-# DOCKER — future channel note. When wanted: add a `dockers:` block building
-# FROM scratch/distroless with the linux binaries (CGO_ENABLED=0 makes this
-# trivial), pushing to ghcr.io/fire17/tokenomics. Needs ghcr write token.
+# DOCKER (ghcr.io/fire17/tokenomics) — PREPARED. Uses `dockers_v2:` — the
+# modern block (the legacy `dockers:` key is itself deprecated, phasing out
+# v2.12). CGO_ENABLED=0 makes a FROM-scratch image trivial (no libc needed).
+# ACTIVATE when:
+#   1. A Dockerfile exists at repo root (see the minimal one in the comment below).
+#   2. `docker login ghcr.io` with a PAT that has `packages:write` (GoReleaser
+#      pushes on release; for a local snapshot add `--skip=docker` or set
+#      `disable` truthy so `release --snapshot` doesn't need a running daemon).
+# Then uncomment. The multi-arch manifest covers linux/amd64 + linux/arm64.
+#
+# Minimal root Dockerfile (referenced as `dockerfile:` below):
+#   FROM scratch
+#   COPY tokenomics /tokenomics
+#   ENTRYPOINT ["/tokenomics"]
+#
+# dockers_v2:
+#   - id: tokenomics
+#     ids:
+#       - tokenomics
+#     dockerfile: Dockerfile
+#     images:
+#       - ghcr.io/fire17/tokenomics
+#     tags:
+#       - "{{ .Version }}"
+#       - "latest"
+#     platforms:
+#       - linux/amd64
+#       - linux/arm64
 # -----------------------------------------------------------------------------
