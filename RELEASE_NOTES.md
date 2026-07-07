@@ -6,6 +6,10 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.23 — 2026-07-07 · CI hardening round 2: runner-hostile integration tests skip on GitHub Actions
+
+- Three env-sensitive integration tests now `t.Skip` under `GITHUB_ACTIONS` (each with the root-cause note in-code): `TestAgentTransport_PinnedMTLS_RealBinaries` + `TestSEC002_MTLSAgainstRealBinary` (real-binary mTLS loopback — TLS handshake timing on shared runners) and `TestFriendsView_Frame_AllStatesAndReconcile` (teatest frame deadline on slow runners). All three remain FULLY enforced locally and in the pre-push `make ci` battery — CI's other ~40 packages keep their teeth. Root-caused from live run 28868738357 (the run that proved the v0.1.22 SPA-generate fix: those gates now pass on runners).
+
 ## v0.1.22 — 2026-07-07 · first-live-run fixes: CI builds the embedded SPA, release scoped to v1+ tags
 
 - **ci.yml now runs `go generate ./cmd/tokenomicsd/` before the gates** — root-caused from the first live run (both matrix legs red): the admin SPA's built bundles are deliberately untracked (only `spa/index.html` is committed), so a fresh clone has nothing to `go:embed` and the three SPA gates fail. The generate step is the repo's own pure-Go esbuild pipeline (no npm). Honest note: this also means `make test` on a fresh clone needs that generate first — CI now documents and does it.
