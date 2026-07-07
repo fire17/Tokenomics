@@ -101,6 +101,7 @@ func TestNotes_WrapAndStatusBarSingleLine(t *testing.T) {
 // cols) auto-shows the details section as the right side-split, the surface this test
 // tracks across focus changes (the menu no longer has a bottom-notes fallback).
 func TestStatusBar_Teatest_UpdatesOnFocusChange(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(170, 50))
 	tm.Type("m") // plan-arbitrage is the top entry (Bestow moved to the bottom of Methods)
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {

@@ -149,6 +149,7 @@ func TestQuestionnaire_SingleScreen_ShowsAllFieldsAndRanking(t *testing.T) {
 // whole form — multiple prompts + Submit — confirming the single-screen render
 // on an actual program loop, not just a direct View() call.
 func TestQuestionnaire_SingleScreen_RealSurface(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	tm := teatest.NewTestModel(t, NewQuestionnaire(questSnapshot(), tempSave(t)),
 		teatest.WithInitialTermSize(120, 40))
 
@@ -179,6 +180,7 @@ func TestQuestionnaire_SingleScreen_RealSurface(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestQuestionnaire_FullFlow_PersistsAllAnswers(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	save := tempSave(t)
 	tm := teatest.NewTestModel(t, NewQuestionnaire(questSnapshot(), save),
 		teatest.WithInitialTermSize(120, 40))

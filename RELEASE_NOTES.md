@@ -6,6 +6,10 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.24 — 2026-07-07 · CI hardening round 3: class-level skip for runner-timing tests
+
+- Round 2's per-test whack-a-mole is replaced with a CLASS fix, after live run 28893621092 proved the lottery (different timing tests red on different legs each run; macOS leg went fully green): a shared `skipFrameDeadlineOnCI` helper (`internal/tui/ci_guard_test.go`) now guards **every teatest WaitFor frame test** (11 across 8 files, script-inserted), and both `internal/core/msg` wall-clock perf budgets skip under `GITHUB_ACTIONS` alongside their existing -race skip. 13 tests total skip on runners; all stay FULLY enforced locally and in the pre-push `make ci` battery (ADR-Q1: the Makefile remains the merge gate's single source of truth). Verified: plain `make test` 41 ok / 0 FAIL, `GITHUB_ACTIONS=true` skips exactly 13.
+
 ## v0.1.23 — 2026-07-07 · CI hardening round 2: runner-hostile integration tests skip on GitHub Actions
 
 - Three env-sensitive integration tests now `t.Skip` under `GITHUB_ACTIONS` (each with the root-cause note in-code): `TestAgentTransport_PinnedMTLS_RealBinaries` + `TestSEC002_MTLSAgainstRealBinary` (real-binary mTLS loopback — TLS handshake timing on shared runners) and `TestFriendsView_Frame_AllStatesAndReconcile` (teatest frame deadline on slow runners). All three remain FULLY enforced locally and in the pre-push `make ci` battery — CI's other ~40 packages keep their teeth. Root-caused from live run 28868738357 (the run that proved the v0.1.22 SPA-generate fix: those gates now pass on runners).

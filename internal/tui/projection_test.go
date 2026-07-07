@@ -253,6 +253,7 @@ func TestEffective_ThreeDotStatesRender(t *testing.T) {
 // deactivate the active plan-arbitrage with SPACE, and assert the live frame shows the
 // effective-set summary with the lowered effective ×.
 func TestEffective_Teatest_ToggleMovesNumbersLive(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	s := menuFixtureSnapshot()
 	// Effective × after deactivating plan-arbitrage, derived from the catalog.
 	after := currentOnSet(s)

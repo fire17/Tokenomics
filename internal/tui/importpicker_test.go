@@ -35,6 +35,7 @@ func testImportPlan(t *testing.T) social.ImportPlan {
 // peer's multiplier attributed as a CLAIM ("Peer X claims ×N") and the projected
 // downstream multiplier ("projected ×A -> ×B") BEFORE the accept action.
 func TestImportPicker_Frame(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	plan := testImportPlan(t)
 	tm := teatest.NewTestModel(t, NewImportPicker(plan, usercatalog.Store{}, "dev_peer"),
 		teatest.WithInitialTermSize(120, 40))

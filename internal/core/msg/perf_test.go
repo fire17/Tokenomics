@@ -2,6 +2,7 @@ package msg
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"testing"
 	"time"
@@ -35,6 +36,9 @@ func seedThreadAtCap(t testing.TB, s *Store, thread string) {
 func TestPerf_AppendP95UnderBudget(t *testing.T) {
 	if raceDetectorEnabled {
 		t.Skip("perf budgets are asserted without -race instrumentation (correctness still race-gated)")
+	}
+	if os.Getenv("GITHUB_ACTIONS") != "" {
+		t.Skip("wall-clock perf budget flakes on shared CI runners (live run 28893621092); enforced locally + pre-push")
 	}
 	setupStoreEnv(t)
 	s, err := OpenStore(StoreName)
@@ -78,6 +82,9 @@ func TestPerf_AppendP95UnderBudget(t *testing.T) {
 func TestPerf_IndexRewriteP95UnderBudget(t *testing.T) {
 	if raceDetectorEnabled {
 		t.Skip("perf budgets are asserted without -race instrumentation (correctness still race-gated)")
+	}
+	if os.Getenv("GITHUB_ACTIONS") != "" {
+		t.Skip("wall-clock perf budget flakes on shared CI runners (live run 28893621092); enforced locally + pre-push")
 	}
 	setupStoreEnv(t)
 	s, err := OpenStore(StoreName)

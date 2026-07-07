@@ -327,6 +327,7 @@ func bruteForceMax(s snapshot.Snapshot) float64 {
 // in a mock (score recomputes), add a mock and an all-on max mock, then remove a
 // mock — asserting the live frames and the final column layout.
 func TestCompare_Teatest_ColumnsToggleAddRemove(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	// QUARANTINED FROM THE -race LANE ONLY (VAL-TEST-006, flaky.md). This is the
 	// heaviest teatest (open → toggle → add two mocks → remove); its rapid
 	// tm.Send() key sequence does not make progress under the race detector

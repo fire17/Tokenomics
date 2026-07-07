@@ -125,6 +125,7 @@ func TestMenu_ListsFullCatalogInOrder(t *testing.T) {
 // dashboard press 'm' to open the menu and assert the catalog renders on the
 // live model, then quit.
 func TestMenu_Teatest_EntersAndListsCatalog(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(200, 60))
 	tm.Type("m")
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
@@ -338,6 +339,7 @@ func TestNav_FullStackBothModes(t *testing.T) {
 // tui-evidence method 1 (teatest): drive the real loop through the whole
 // navigation stack and back, asserting the detail placeholder renders, then quit.
 func TestNav_Teatest_ForwardAndBack(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	tm := teatest.NewTestModel(t, NewModel(menuFixtureSnapshot(), true), teatest.WithInitialTermSize(200, 60))
 	tm.Type("m")                                 // dashboard → menu (plan-arbitrage is the top entry)
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter}) // menu → detail (enter)

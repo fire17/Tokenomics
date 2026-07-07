@@ -26,6 +26,7 @@ func TestModel_AltScreenFlagPerMode(t *testing.T) {
 // assert the rendered frame contains the banner subtitle and panels, then quit
 // on 'q'.
 func TestModel_Teatest_RendersDashboardThenQuits(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	tm := teatest.NewTestModel(t, NewModel(fixtureSnapshot(), true), teatest.WithInitialTermSize(140, 45))
 
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool {
@@ -43,6 +44,7 @@ func TestModel_Teatest_RendersDashboardThenQuits(t *testing.T) {
 // of down-keys the viewport offset advances (proving the interaction took
 // effect), and 'q' registers the quit.
 func TestModel_Teatest_ScrollAdvancesViewport(t *testing.T) {
+	skipFrameDeadlineOnCI(t)
 	// A modest terminal leaves room for the (tall alligator2) banner header plus a
 	// short body, so the long dashboard still overflows and scrolling has an effect.
 	tm := teatest.NewTestModel(t, NewModel(fixtureSnapshot(), true), teatest.WithInitialTermSize(140, 24))
