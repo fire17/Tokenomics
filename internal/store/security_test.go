@@ -176,6 +176,9 @@ func TestSEC020_EnvelopeVersionZeroMigration(t *testing.T) {
 // -bench BenchmarkSEC007 ./internal/store; the assertions below fail the test
 // outright if the floors are missed.
 func TestSEC007_AESGCMPerformanceFloor(t *testing.T) {
+	if raceDetectorOn {
+		t.Skip("perf floor skipped under -race: detector instrumentation inflates AES-GCM wall-clock ~2-3x (CLAUDE.md rule 10); floors stay enforced in the plain test gate")
+	}
 	c, err := newBlobCipher(secKey(0x77))
 	if err != nil {
 		t.Fatal(err)
