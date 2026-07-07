@@ -87,8 +87,8 @@ recommendation; also `a` in the recs menu). Press `?` in the UI for keybindings.
 ### Headless backbone
 
 A non-interactive verb surface for automation / enterprise consumption, all
-dispatched **before** any flag/TTY logic (full detail in
-[`docs/headless.md`](docs/headless.md)). Every verb is pipe-safe: it never
+dispatched **before** any flag/TTY logic (see `tokenomics <verb> --help` and
+`man tokenomics` for full detail). Every verb is pipe-safe: it never
 prompts, never opens the TUI, and never prints a secret value.
 
 | Command | Emits / does |
@@ -335,3 +335,14 @@ Real install/enable/setup of recommendations (text placeholders only — a later
 phase); real policy enforcement / central upload (the headless `upload` is a
 deferred stub); harnesses beyond Claude + Codex (kept addable); Node+Ink /
 Python+Textual frontends (documented candidates only).
+
+## License
+
+Tokenomics is **open-core** — see [LICENSING.md](LICENSING.md) for the exact map:
+
+- **Core** (CLI, TUI, engine — everything in the `tokenomics` binary):
+  [Apache-2.0](LICENSE).
+- **Enterprise** (`tokenomicsd` control plane, admin store, admin SPA):
+  [Business Source License 1.1](LICENSE-ENTERPRISE) — free for non-production
+  use; production use requires a commercial license (<agibingo@gmail.com>).
+  Each version converts to Apache-2.0 on its Change Date.

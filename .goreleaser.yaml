@@ -1,0 +1,222 @@
+# GoReleaser v2 config — Tokenomics CLI (`tokenomics`)
+# =============================================================================
+# WIRED 2026-07-07 on fire17's D6 signature (from the verified draft at
+# .deify/goreleaser-prep/goreleaser.yml.draft; cross-compile matrix, version
+# seam, and reproducibility all proven in .deify/goreleaser-prep/VERIFY.md).
+#
+# SCOPE: distributes the CLI binary `tokenomics` (./cmd/tokenomics) ONLY.
+# The enterprise server `tokenomicsd` is deliberately NOT distributed — it is
+# enterprise, source-only under BUSL-1.1 (see LICENSING.md). Do NOT add a
+# second build stanza for it without an explicit fire17 decision.
+#
+# CHANNELS — current and future (fire17: "prepared to be easily supported"):
+#   ACTIVE NOW (no external accounts needed; artifacts attach to the release):
+#     • GitHub Release archives: darwin/linux/windows × amd64/arm64 (tar.gz/zip)
+#     • sha256 checksums.txt
+#     • Linux packages via nfpm: .deb (apt), .rpm (dnf/yum), .apk (alpine)
+#   PREPARED, COMMENTED (each has an ACTIVATE checklist inline below):
+#     • Homebrew tap (macOS/Linux)      → `brews:` block
+#     • Scoop bucket (Windows)          → `scoops:` block
+#     • winget (Windows)                → `winget:` block
+#     • Docker image                    → note at bottom
+#
+# VERSION SEAM: ldflags inject the tag-derived {{.Version}} into main.version
+# (cmd/tokenomics/main.go). The internal/version.Version const must still roll
+# in lockstep with RELEASE_NOTES per repo rule 3 (relnotes_version_test.go).
+#
+# REPRODUCIBILITY: -trimpath, CGO_ENABLED=0, mod_timestamp pinned to the commit;
+# -s -w deliberately omitted to stay closest to the canonical `make build`.
+#
+# TOOLCHAIN: go.mod declares go 1.26.1 / toolchain go1.26.4. In CI use
+# actions/setup-go with `go-version-file: go.mod`.
+
+version: 2
+
+project_name: tokenomics
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: tokenomics
+    main: ./cmd/tokenomics
+    binary: tokenomics
+    env:
+      # Pure-Go CLI (no cgo; the only sqlite dep is pure-Go and server-only).
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -X main.version={{ .Version }}
+      # Uncomment for smaller binaries (still deterministic):
+      # - -s -w
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    # Full 3×2 matrix verified to cross-compile from this tree (VERIFY.md).
+    # NOTE: Windows runtime is untested (the --dev reload path is Unix-only and
+    # auto-disabled there); linux/windows binaries ship as "builds-clean,
+    # runtime-community-tested" until a native smoke run exists.
+
+archives:
+  - id: default
+    ids:
+      - tokenomics
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - LICENSING.md
+      - README.md
+      - man/tokenomics.1
+
+# Linux native packages — ACTIVE: produced locally by nfpm inside GoReleaser,
+# attached to the GitHub release. Installable via `dpkg -i` / `rpm -i` / `apk
+# add --allow-untrusted` today; publishing to hosted apt/yum repositories
+# (packagecloud, cloudsmith, a self-hosted repo) is a later channel decision.
+nfpms:
+  - id: linux-packages
+    ids:
+      - tokenomics
+    package_name: tokenomics
+    vendor: fire17
+    homepage: "https://github.com/fire17/Tokenomics"
+    maintainer: "fire17 <agibingo@gmail.com>"
+    description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
+    license: "Apache-2.0"
+    formats:
+      - deb
+      - rpm
+      - apk
+    bindir: /usr/bin
+    contents:
+      - src: man/tokenomics.1
+        dst: /usr/share/man/man1/tokenomics.1
+      - src: LICENSE
+        dst: /usr/share/doc/tokenomics/LICENSE
+      - src: LICENSING.md
+        dst: /usr/share/doc/tokenomics/LICENSING.md
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "Merge pull request"
+      - "Merge branch"
+
+release:
+  github:
+    owner: fire17
+    name: Tokenomics
+  # Cut as a DRAFT first so fire17 reviews notes/artifacts before it goes public.
+  draft: true
+  # rc / beta tags auto-mark as prerelease (v1.0.0-rc1 → prerelease).
+  prerelease: auto
+  name_template: "{{ .ProjectName }} {{ .Version }}"
+  header: |
+    ## Tokenomics {{ .Version }}
+
+    Diagnoses & maximizes AI-harness token economics — CLI + TUI.
+
+    > This release ships the **CLI binary `tokenomics`** for macOS, Linux, and
+    > Windows (amd64 + arm64), as archives plus Linux .deb/.rpm/.apk packages.
+    > The enterprise server (`tokenomicsd`) is **not** distributed here — it is
+    > source-only under BUSL-1.1 (see LICENSING.md).
+
+# -----------------------------------------------------------------------------
+# HOMEBREW TAP (macOS + Linux) — PREPARED. ACTIVATE when:
+#   1. github.com/fire17/homebrew-tap exists (public; the `homebrew-` prefix is
+#      what makes `brew tap fire17/tap` resolve).
+#   2. GITHUB_TOKEN (or a dedicated PAT via `token:`) has contents:write on it.
+#   3. The main repo is public with a pushed tag + release.
+# Then uncomment; `brew install fire17/tap/tokenomics` becomes the one-liner.
+# Hand-written from-source fallback formula: .deify/goreleaser-prep/Formula-tokenomics.rb.draft
+#
+# brews:
+#   - name: tokenomics
+#     ids:
+#       - default
+#     repository:
+#       owner: fire17
+#       name: homebrew-tap
+#       branch: main
+#     directory: Formula
+#     homepage: "https://github.com/fire17/Tokenomics"
+#     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
+#     license: "Apache-2.0"
+#     skip_upload: auto   # stable tags only; rc/beta stay off the tap
+#     test: |
+#       system "#{bin}/tokenomics", "--version"
+#     install: |
+#       bin.install "tokenomics"
+#       man1.install "man/tokenomics.1" if File.exist?("man/tokenomics.1")
+
+# -----------------------------------------------------------------------------
+# SCOOP BUCKET (Windows) — PREPARED. ACTIVATE when:
+#   1. github.com/fire17/scoop-bucket exists (public).
+#   2. Token with contents:write on it.
+# Then uncomment; `scoop bucket add fire17 https://github.com/fire17/scoop-bucket
+# && scoop install tokenomics` becomes the Windows one-liner.
+#
+# scoops:
+#   - name: tokenomics
+#     ids:
+#       - default
+#     repository:
+#       owner: fire17
+#       name: scoop-bucket
+#       branch: main
+#     homepage: "https://github.com/fire17/Tokenomics"
+#     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
+#     license: "Apache-2.0"
+
+# -----------------------------------------------------------------------------
+# WINGET (Windows Package Manager) — PREPARED. ACTIVATE when:
+#   1. A fork of github.com/microsoft/winget-pkgs exists under fire17.
+#   2. Token with rights to push branches to that fork (GoReleaser opens the PR).
+#   3. First manual submission approved (winget requires an initial human PR).
+#
+# winget:
+#   - name: tokenomics
+#     publisher: fire17
+#     short_description: "Diagnose & maximize AI-harness token economics"
+#     license: "Apache-2.0"
+#     repository:
+#       owner: fire17
+#       name: winget-pkgs
+#       branch: "tokenomics-{{ .Version }}"
+#       pull_request:
+#         enabled: true
+#         base:
+#           owner: microsoft
+#           name: winget-pkgs
+#           branch: master
+
+# -----------------------------------------------------------------------------
+# DOCKER — future channel note. When wanted: add a `dockers:` block building
+# FROM scratch/distroless with the linux binaries (CGO_ENABLED=0 makes this
+# trivial), pushing to ghcr.io/fire17/tokenomics. Needs ghcr write token.
+# -----------------------------------------------------------------------------
