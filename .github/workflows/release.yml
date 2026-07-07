@@ -6,12 +6,22 @@
 # coupling between this file and that config beyond the `release --clean` invocation — the
 # workflow is a thin trigger, the config is the single source of truth for artifacts.
 #
-# Tagging + pushing a tag is fire17's call; this fires only once a `v*` tag is pushed.
+# Tagging + pushing a tag is fire17's call; this fires only once a matching tag is pushed.
+#
+# TAG SCOPE — 'v[1-9]*' NOT 'v*' (root-caused from the first live run, 2026-07-07, run
+# 28867242308): internal cadence tags (v0.1.21, …) are plain semver, so GoReleaser's
+# `skip_upload: auto` treats them as STABLE and tries to publish the Homebrew cask +
+# Scoop manifest to fire17/homebrew-tap and fire17/scoop-bucket — which 403s, because
+# the workflow's GITHUB_TOKEN is scoped to THIS repo only. v0.x cadence tags now stay
+# inert; v1+ rc/beta tags release-without-tap (prerelease → skip_upload holds), and the
+# first STABLE v1+ tag needs a fine-grained PAT with contents:write on the tap+bucket
+# repos, added as the TAP_GITHUB_TOKEN secret and wired into the goreleaser env below
+# (see the ACTIVATE checklist in .goreleaser.yaml) — fire17's action.
 name: release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v[1-9]*'
 
 permissions:
   contents: write # create the GitHub Release, upload archives/checksums/packages.

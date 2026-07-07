@@ -54,6 +54,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # The admin SPA's built bundles are NOT committed (only spa/index.html is tracked)
+      # — a fresh clone has nothing to go:embed, so the tokenomicsd SPA gates
+      # (TestSPABundleGzBudget / WarmCacheRevalidates / CodeSplit) fail without this.
+      # generate.go is a pure-Go esbuild pipeline: no npm/node needed. Root-caused from
+      # the first live CI run (2026-07-07, run 28867241845).
+      - name: go generate (build embedded SPA)
+        run: go generate ./cmd/tokenomicsd/
+
       - name: go vet
         run: go vet ./...
 

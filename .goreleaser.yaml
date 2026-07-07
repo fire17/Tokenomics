@@ -165,6 +165,12 @@ homebrew_casks:
       owner: fire17
       name: homebrew-tap
       branch: main
+      # ACTIVATE for the first STABLE tag (in release.yml too): the Actions
+      # GITHUB_TOKEN cannot write to this OTHER repo (403 on the first live run) —
+      # needs a fine-grained PAT (contents:write on fire17/homebrew-tap) saved as
+      # the TAP_GITHUB_TOKEN repo secret. Local `goreleaser release` with a broad
+      # gh token works without this.
+      # token: "{{ .Env.TAP_GITHUB_TOKEN }}"
     directory: Casks
     homepage: "https://github.com/fire17/Tokenomics"
     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
@@ -204,6 +210,9 @@ scoops:
       owner: fire17
       name: scoop-bucket
       branch: main
+      # Same as the cask above: stable-tag publish from Actions needs the
+      # TAP_GITHUB_TOKEN PAT secret (contents:write on fire17/scoop-bucket).
+      # token: "{{ .Env.TAP_GITHUB_TOKEN }}"
     homepage: "https://github.com/fire17/Tokenomics"
     description: "Diagnose & maximize AI-harness token economics — CLI + TUI"
     license: "Apache-2.0"

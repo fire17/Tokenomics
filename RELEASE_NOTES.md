@@ -6,6 +6,11 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.22 — 2026-07-07 · first-live-run fixes: CI builds the embedded SPA, release scoped to v1+ tags
+
+- **ci.yml now runs `go generate ./cmd/tokenomicsd/` before the gates** — root-caused from the first live run (both matrix legs red): the admin SPA's built bundles are deliberately untracked (only `spa/index.html` is committed), so a fresh clone has nothing to `go:embed` and the three SPA gates fail. The generate step is the repo's own pure-Go esbuild pipeline (no npm). Honest note: this also means `make test` on a fresh clone needs that generate first — CI now documents and does it.
+- **release.yml trigger narrowed `v*` → `v[1-9]*`** — the v0.1.21 cadence tag (plain semver = "stable" to `skip_upload: auto`) made GoReleaser's first live run try to publish the cask + scoop manifest to the tap/bucket repos, which 403'd (Actions' GITHUB_TOKEN is this-repo-scoped). Internal v0.x cadence tags are now inert on GitHub; v1+ rc/beta tags release without touching the tap; the first STABLE v1+ publish needs the `TAP_GITHUB_TOKEN` PAT secret (ACTIVATE checklists updated in `.goreleaser.yaml` + `release.yml`). The failed run's half-born 0.1.21 draft release was deleted (tag kept).
+
 ## v0.1.21 — 2026-07-07 · drive-home wave: rc1 published, channel matrix complete, GitHub CI, public README, semble recalibrated
 
 - **v1.0.0-rc1 is PUBLICLY RELEASED** — https://github.com/fire17/Tokenomics/releases/tag/v1.0.0-rc1 (13 assets); install-gate proven from the published channel: darwin_arm64 + linux .deb sha256 MATCH, downloaded binary runs `tokenomics 1.0.0-rc1` (tag-injected).
