@@ -52,6 +52,12 @@ export const en: Catalog = {
   // loading
   'loading.tiles': 'Loading fleet…',
 
+  // common (shared components: LoadError, ConfirmDialog)
+  'common.load_error': 'Could not load this data.',
+  'common.retry': 'Retry',
+  'common.confirm': 'Confirm',
+  'common.cancel': 'Cancel',
+
   // ---- app-wide view copy (VAL-UI-007 full-app i18n sweep) --------------------
   // audit
   'audit.chain_broken': 'chain BROKEN at #{at}',
@@ -94,7 +100,12 @@ export const en: Catalog = {
   'configs.per-device-impact': 'Per-device impact',
   'configs.save': 'Save config',
   'configs.schema-unavailable': 'Schema unavailable — use the Raw JSON tab.',
+  'configs.self-approval': 'A distinct approver is required — you cannot co-sign your own request (server-enforced).',
   'configs.set-default': 'Set as org default',
+  'configs.set-default-confirm-body': 'This promotes the selected config revision to the fleet-wide org default. It requires a distinct approver to co-sign (four-eyes).',
+  'configs.set-default-confirm-title': 'Set org default?',
+  'configs.clear-default-confirm-body': 'This clears the fleet-wide org default. It requires a distinct approver to co-sign (four-eyes).',
+  'configs.clear-default-confirm-title': 'Clear org default?',
   'configs.tab-form': 'Form',
   'configs.tab-raw': 'Raw JSON',
   'configs.title': 'Configs',
@@ -131,6 +142,7 @@ export const en: Catalog = {
   'deploy.assign.windowLegend': 'Deploy window (quiet hours — WHEN a run may fire)',
   'deploy.forbidden': 'Your role does not include deploy access.',
   'deploy.heading': 'Deploy',
+  'deploy.loading': 'Loading deploy surface…',
   'deploy.history.colBy': 'By',
   'deploy.history.colConfigRev': 'Config rev',
   'deploy.history.colMode': 'Mode',
@@ -220,6 +232,8 @@ export const en: Catalog = {
   'detail.yes': 'yes',
   // enroll
   'enroll.col_created': 'Created',
+  'enroll.copied': 'Copied ✓',
+  'enroll.copy': 'Copy',
   'enroll.col_created_by': 'Created by',
   'enroll.col_expires': 'Expires',
   'enroll.col_note': 'Note',
@@ -231,6 +245,8 @@ export const en: Catalog = {
   'enroll.none_pending': 'No pending enrollment tokens.',
   'enroll.pending_title': 'Pending tokens',
   'enroll.revoke': 'Revoke',
+  'enroll.revoke_confirm_body': 'This token can no longer be used to enroll a device. This cannot be undone.',
+  'enroll.revoke_confirm_title': 'Revoke enrollment token?',
   'enroll.revoke_failed': 'revoke failed: {status}',
   'enroll.revoking': 'revoking…',
   'enroll.shown_once': 'Shown once — copy it now. It is not stored anywhere.',
@@ -362,7 +378,10 @@ export const en: Catalog = {
   'skills.toggle_rendered': 'rendered',
   // suggestions
   'suggestions.accept': 'Accept',
+  'suggestions.accept_confirm_body': 'Accepting writes a config draft from this suggestion (audited).',
+  'suggestions.accept_confirm_title': 'Accept this suggestion?',
   'suggestions.accepted': 'Accepted — draft written (audited).',
+  'suggestions.loading': 'Loading suggestions…',
   'suggestions.action_failed': '{action} failed: {status}',
   'suggestions.action_failed_offline': '{action} failed (offline?).',
   'suggestions.forbidden': 'Your role does not include config-write access.',

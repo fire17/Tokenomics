@@ -15,8 +15,9 @@
 //    a co-sign queue.
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { t } from '../i18n.js';
-import { can } from '../session.jsx';
+import { can, sessionState } from '../session.jsx';
 import { offline } from '../store.jsx';
+import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import {
   affectedCount,
   aggregateArc,
@@ -506,7 +507,44 @@ function AssignWizard({
 }) {
   const revs = configRevs.value;
   const [sel, setSel] = useState('');
+  const [confirm, setConfirm] = useState<null | 'set' | 'clear'>(null);
   const canApprove = can('approve');
+  const mySub = sessionState.value?.sub || '';
+
+  async function doSetDefault() {
+    const [cid, rev] = sel.split('|');
+    try {
+      const op = await setOrgDefault(cid, rev);
+      configNotice.value = `set-default queued for four-eyes (approval ${op.approval_id})`;
+      onChange();
+    } catch (e) {
+      configNotice.value = 'set-default failed: ' + e;
+    }
+  }
+
+  async function doClearDefault() {
+    try {
+      const op = await clearOrgDefault();
+      configNotice.value = `clear-default queued for four-eyes (approval ${op.approval_id})`;
+      onChange();
+    } catch (e) {
+      configNotice.value = 'clear-default failed: ' + e;
+    }
+  }
+
+  // Co-sign a pending four-eyes op. A distinct approver is required, so the
+  // initiator's own control is disabled (A3 QW1) and a server 403 is surfaced —
+  // matching deploy.tsx's FourEyesApproval pattern.
+  async function coSign(id: string) {
+    try {
+      const resp = await approveApproval(id);
+      if (resp.status === 403) configNotice.value = t('configs.self-approval');
+      else if (!resp.ok) configNotice.value = 'co-sign failed: ' + resp.status;
+      onChange();
+    } catch (e) {
+      configNotice.value = 'co-sign failed: ' + e;
+    }
+  }
 
   return (
     <div class="assign-wizard" data-testid="assign-wizard">
@@ -524,16 +562,7 @@ function AssignWizard({
           class="btn btn-primary"
           data-action="set-org-default"
           disabled={!canWrite || !sel}
-          onClick={async () => {
-            const [cid, rev] = sel.split('|');
-            try {
-              const op = await setOrgDefault(cid, rev);
-              configNotice.value = `set-default queued for four-eyes (approval ${op.approval_id})`;
-              onChange();
-            } catch (e) {
-              configNotice.value = 'set-default failed: ' + e;
-            }
-          }}
+          onClick={() => setConfirm('set')}
         >
           {t('configs.set-default')}
         </button>
@@ -541,15 +570,7 @@ function AssignWizard({
           class="btn btn-danger"
           data-action="clear-org-default"
           disabled={!canWrite}
-          onClick={async () => {
-            try {
-              const op = await clearOrgDefault();
-              configNotice.value = `clear-default queued for four-eyes (approval ${op.approval_id})`;
-              onChange();
-            } catch (e) {
-              configNotice.value = 'clear-default failed: ' + e;
-            }
-          }}
+          onClick={() => setConfirm('clear')}
         >
           {t('configs.clear-default')}
         </button>
@@ -559,23 +580,51 @@ function AssignWizard({
         <div class="approvals" data-testid="approvals">
           <h4>{t('configs.pending-approvals')}</h4>
           <ul>
-            {approvals.map((a) => (
-              <li key={a.id} data-approval={a.id} data-approval-op={a.kind}>
-                <span>{a.kind}</span> {t('configs.initiated-by')} <code>{a.approved_by}</code>
-                <button
-                  class="btn btn-quiet"
-                  data-action="approve"
-                  onClick={async () => {
-                    await approveApproval(a.id);
-                    onChange();
-                  }}
-                >
-                  {t('configs.co-sign')}
-                </button>
-              </li>
-            ))}
+            {approvals.map((a) => {
+              const mine = a.approved_by === mySub;
+              return (
+                <li key={a.id} data-approval={a.id} data-approval-op={a.kind} data-requester={a.approved_by}>
+                  <span>{a.kind}</span> {t('configs.initiated-by')} <code>{a.approved_by}</code>
+                  <button
+                    class="btn btn-quiet"
+                    data-action="approve"
+                    disabled={mine}
+                    title={mine ? t('configs.self-approval') : t('configs.co-sign')}
+                    onClick={() => void coSign(a.id)}
+                  >
+                    {t('configs.co-sign')}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </div>
+      )}
+
+      {confirm === 'set' && (
+        <ConfirmDialog
+          title={t('configs.set-default-confirm-title')}
+          message={t('configs.set-default-confirm-body')}
+          confirmLabel={t('configs.set-default')}
+          onConfirm={() => {
+            setConfirm(null);
+            void doSetDefault();
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+      {confirm === 'clear' && (
+        <ConfirmDialog
+          title={t('configs.clear-default-confirm-title')}
+          message={t('configs.clear-default-confirm-body')}
+          confirmLabel={t('configs.clear-default')}
+          danger
+          onConfirm={() => {
+            setConfirm(null);
+            void doClearDefault();
+          }}
+          onCancel={() => setConfirm(null)}
+        />
       )}
     </div>
   );

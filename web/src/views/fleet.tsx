@@ -32,6 +32,7 @@ import {
   lastSyncedAt,
 } from '../store.jsx';
 import { getFleet, mintEnrollToken } from '../api.js';
+import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 import { acquire, release } from '../sse.js';
 import { RouteLink } from '../router.jsx';
@@ -51,19 +52,32 @@ const renderCounts = new Map<string, number>();
 
 export function FleetView() {
   const [loaded, setLoaded] = useState(false);
+  const [loadErr, setLoadErr] = useState(false);
   const [drawerDev, setDrawerDev] = useState<string | null>(null);
+
+  function refresh() {
+    void loadFleet().then((ok) => {
+      setLoadErr(!ok);
+      setLoaded(true);
+    });
+  }
 
   useEffect(() => {
     // This view is a live-data consumer: it owns a reference on the app's
     // single SSE stream; releasing on unmount closes it when it is the last
     // consumer (SPA-021/022).
     acquire();
-    void loadFleet().finally(() => setLoaded(true));
+    refresh();
     return () => release();
   }, []);
 
   const ids = devIds.value;
-  const empty = loaded && ids.length === 0;
+  // A fetch failure with NO cached devices is an ERROR, not a genuinely-empty
+  // fleet (A4 R0-2): show the retry surface, never the "enroll your first
+  // device" onboarding empty-state. Cached devices keep rendering read-only
+  // (the shell's staleness banner explains offline).
+  const errored = loaded && loadErr && ids.length === 0;
+  const empty = loaded && !loadErr && ids.length === 0;
 
   return (
     <div class="view-fleet" data-offline={offline.value ? '1' : '0'}>
@@ -71,6 +85,8 @@ export function FleetView() {
       <KpiStrip />
       {!loaded && ids.length === 0 ? (
         <HeatboardSkeleton />
+      ) : errored ? (
+        <LoadError onRetry={refresh} />
       ) : empty ? (
         <EmptyFleet />
       ) : (
@@ -86,22 +102,25 @@ export function FleetView() {
   );
 }
 
-async function loadFleet(): Promise<void> {
+async function loadFleet(): Promise<boolean> {
   try {
     const res = await getFleet(fleetEtag.value);
     if (res.notModified) {
       // Content unchanged — still a successful sync; NOTHING re-renders
       // (VAL-FLEET-002: the 304 path never touches the dev signals).
       lastSyncedAt.value = Date.now();
-      return;
+      return true;
     }
     if (res.page) {
       fleetEtag.value = res.etag;
       applyFleetSnapshot(res.page);
     }
+    return true;
   } catch {
     // Unreachable server: the cached fleet stays rendered read-only and the
-    // shell shows the amber staleness banner (SPA-018). Nothing throws to UI.
+    // shell shows the amber staleness banner (SPA-018). Nothing throws to UI;
+    // the caller distinguishes error-vs-empty for the no-cache first load.
+    return false;
   }
 }
 

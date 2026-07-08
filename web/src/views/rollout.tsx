@@ -20,23 +20,31 @@ import { getFleetVersions, postFreeze, type FleetVersions } from '../api.js';
 import { fleetSummary, offline, progression, rollouts } from '../store.jsx';
 import { acquire, release } from '../sse.js';
 import { can } from '../session.jsx';
+import { LoadError } from '../components/loaderror.jsx';
 import { t, fmtNumber } from '../i18n.js';
 import { histogramRows, maxCount, type HistogramRow } from '../rolloutmodel.js';
 
 export function RolloutView() {
   const [versions, setVersions] = useState<FleetVersions | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadErr, setLoadErr] = useState(false);
+
+  function loadVersions() {
+    setLoadErr(false);
+    void getFleetVersions()
+      .then((v) => setVersions(v))
+      .catch(() => {
+        // A fetch failure is a DISTINCT state from an empty histogram (A4 R0-2):
+        // surface a retry rather than a silently-empty version panel.
+        setLoadErr(true);
+      })
+      .finally(() => setLoaded(true));
+  }
 
   useEffect(() => {
     // Live consumer: the rails fill from the single SSE stream (SPA-021).
     acquire();
-    void getFleetVersions()
-      .then((v) => setVersions(v))
-      .catch(() => {
-        // Offline: the shell shows the staleness banner; the histogram stays
-        // empty rather than throwing.
-      })
-      .finally(() => setLoaded(true));
+    loadVersions();
     return () => release();
   }, []);
 
@@ -47,7 +55,13 @@ export function RolloutView() {
       <ProgressionView />
       <section class="rollout-versions" aria-label={t('rollout.versions')}>
         <h2>{t('rollout.versions')}</h2>
-        {!loaded ? <HistogramSkeleton /> : <VersionHistogram versions={versions} />}
+        {!loaded ? (
+          <HistogramSkeleton />
+        ) : loadErr && versions === null ? (
+          <LoadError onRetry={loadVersions} />
+        ) : (
+          <VersionHistogram versions={versions} />
+        )}
       </section>
     </div>
   );

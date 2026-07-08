@@ -5,23 +5,29 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getFleetUsage, getFleetVersions, type FleetVersions, type UsageReport } from '../api.js';
 import { formatMoney, formatTokens } from '../detail.types.js';
+import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 
 export function UsageView() {
   const [report, setReport] = useState<UsageReport | null>(null);
   const [err, setErr] = useState('');
 
-  useEffect(() => {
+  function loadReport() {
+    setErr('');
     // A SINGLE request backs the dashboard (VAL-FLEET-030).
     getFleetUsage()
       .then(setReport)
       .catch((e) => setErr(String(e)));
+  }
+
+  useEffect(() => {
+    loadReport();
   }, []);
 
   return (
     <div class="view-usage" data-view="fleet-usage">
       <h2>{t('usage.title')}</h2>
-      {err && <p class="warn" data-usage-error>{err}</p>}
+      {err && report === null && <LoadError message={err} onRetry={loadReport} />}
       {report === null && !err && <p class="muted">{t('usage.loading')}</p>}
       {report !== null && (
         <>
@@ -125,16 +131,20 @@ export function UsageView() {
 function VersionsPanel() {
   const [vers, setVers] = useState<FleetVersions | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => {
+  function loadVersions() {
+    setErr('');
     getFleetVersions()
       .then(setVers)
       .catch((e) => setErr(String(e)));
+  }
+  useEffect(() => {
+    loadVersions();
   }, []);
   const max = vers ? Math.max(1, ...vers.buckets.map((b) => b.count)) : 1;
   return (
     <section class="panel" data-panel="versions">
       <h3>{t('usage.version-drift')}</h3>
-      {err && <p class="warn">{err}</p>}
+      {err && vers === null && <LoadError message={err} onRetry={loadVersions} />}
       {vers === null && !err && <p class="muted">{t('usage.loading-short')}</p>}
       {vers !== null && (
         <table class="usage-table" data-versions-total={vers.total}>

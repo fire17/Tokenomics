@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getPendingTokens, mintEnrollToken, revokeEnrollToken } from '../api.js';
 import { can } from '../session.jsx';
+import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { t } from '../i18n.js';
 import type { EnrollTokenMint } from '../api.gen.js';
 import type { PendingToken } from '../detail.types.js';
@@ -16,6 +17,19 @@ export function EnrollView() {
   const [err, setErr] = useState('');
   const [mint, setMint] = useState<EnrollTokenMint | null>(null);
   const [busy, setBusy] = useState('');
+  const [copied, setCopied] = useState('');
+  const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+
+  // Copy the one-time secret to the clipboard with per-field "copied" feedback
+  // (A4 R0-4). A blocked clipboard is non-fatal — the value stays selectable.
+  async function copy(text: string, which: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(which);
+    } catch {
+      /* clipboard unavailable; the code block is still selectable manually */
+    }
+  }
 
   const manage = can('manage_admins');
 
@@ -51,6 +65,7 @@ export function EnrollView() {
 
   async function onMint() {
     setErr('');
+    setCopied('');
     try {
       setMint(await mintEnrollToken('onboarding'));
       await refresh();
@@ -74,15 +89,33 @@ export function EnrollView() {
           {err && <p class="warn" data-enroll-error>{err}</p>}
           {mint && (
             <div class="enroll-once" data-enroll-once="1">
-              <p class="warn">{t('enroll.shown_once')}</p>
+              {/* Persistent "shown once — save it now" callout (A4 R0-4): it
+                  stays visible the whole time the secret is on screen. */}
+              <p class="warn enroll-callout" data-enroll-callout="1" role="alert">
+                <strong>{t('enroll.shown_once')}</strong>
+              </p>
               <dl>
                 <dt>{t('enroll.token')}</dt>
                 <dd>
-                  <code data-enroll-token>{mint.token}</code>
+                  <code data-enroll-token>{mint.token}</code>{' '}
+                  <button
+                    class="btn btn-quiet"
+                    data-action="copy-token"
+                    onClick={() => void copy(mint.token, 'token')}
+                  >
+                    {copied === 'token' ? t('enroll.copied') : t('enroll.copy')}
+                  </button>
                 </dd>
                 <dt>{t('enroll.install_cmd')}</dt>
                 <dd>
-                  <code data-enroll-cmd>{mint.install_cmd}</code>
+                  <code data-enroll-cmd>{mint.install_cmd}</code>{' '}
+                  <button
+                    class="btn btn-quiet"
+                    data-action="copy-cmd"
+                    onClick={() => void copy(mint.install_cmd, 'cmd')}
+                  >
+                    {copied === 'cmd' ? t('enroll.copied') : t('enroll.copy')}
+                  </button>
                 </dd>
                 <dt>{t('enroll.expires')}</dt>
                 <dd>{mint.expires_at}</dd>
@@ -107,26 +140,40 @@ export function EnrollView() {
                 </tr>
               </thead>
               <tbody>
-                {pending.map((t) => (
-                  <tr key={t.id} data-pending-token={t.id}>
-                    <td data-pending-note>{t.note || '—'}</td>
-                    <td data-pending-created-by>{t.created_by || '—'}</td>
-                    <td data-pending-created-at>{t.created_at}</td>
-                    <td data-pending-expires-at>{t.expires_at}</td>
+                {pending.map((tok) => (
+                  <tr key={tok.id} data-pending-token={tok.id}>
+                    <td data-pending-note>{tok.note || '—'}</td>
+                    <td data-pending-created-by>{tok.created_by || '—'}</td>
+                    <td data-pending-created-at>{tok.created_at}</td>
+                    <td data-pending-expires-at>{tok.expires_at}</td>
                     <td>
                       <button
                         class="btn btn-quiet btn-danger"
                         data-action="revoke-token"
-                        disabled={busy === t.id}
-                        onClick={() => void onRevoke(t.id)}
+                        disabled={busy === tok.id}
+                        onClick={() => setConfirmRevoke(tok.id)}
                       >
-                        {busy === t.id ? t('enroll.revoking') : t('enroll.revoke')}
+                        {busy === tok.id ? t('enroll.revoking') : t('enroll.revoke')}
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          )}
+          {confirmRevoke && (
+            <ConfirmDialog
+              title={t('enroll.revoke_confirm_title')}
+              message={t('enroll.revoke_confirm_body')}
+              confirmLabel={t('enroll.revoke')}
+              danger
+              onConfirm={() => {
+                const id = confirmRevoke;
+                setConfirmRevoke(null);
+                void onRevoke(id);
+              }}
+              onCancel={() => setConfirmRevoke(null)}
+            />
           )}
         </>
       )}

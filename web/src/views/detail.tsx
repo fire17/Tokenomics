@@ -12,6 +12,7 @@ import { getInventory, getDevSkills, getThread, postThreadMessage } from '../api
 import type { ThreadMessage } from '../api.js';
 import { can } from '../session.jsx';
 import { RouteLink } from '../router.jsx';
+import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 import type { SkillRosterEntry } from '../api.gen.js';
 import {
@@ -28,17 +29,29 @@ export function DevDetailView({ devId }: { devId: string }) {
   const [inv, setInv] = useState<InventoryResponse | null>(null);
   const [skills, setSkills] = useState<SkillRosterEntry[] | null>(null);
   const [err, setErr] = useState('');
+  const [skillsErr, setSkillsErr] = useState(false);
 
-  useEffect(() => {
-    setInv(null);
-    setSkills(null);
+  function loadInv() {
     setErr('');
+    setInv(null);
     getInventory(devId)
       .then(setInv)
       .catch((e) => setErr(String(e)));
+  }
+  // Skills roster: a fetch FAILURE is distinct from a consent-empty roster
+  // (A4 R0-2 / A3) — surface a retry instead of a misleading "No skills
+  // reported". The no-consent case is still handled by listGranted upstream.
+  function loadSkills() {
+    setSkillsErr(false);
+    setSkills(null);
     getDevSkills(devId)
       .then(setSkills)
-      .catch(() => setSkills([])); // roster is empty without skills.list consent
+      .catch(() => setSkillsErr(true));
+  }
+
+  useEffect(() => {
+    loadInv();
+    loadSkills();
   }, [devId]);
 
   const scopes = inv?.scopes ?? [];
@@ -53,7 +66,7 @@ export function DevDetailView({ devId }: { devId: string }) {
         </h2>
         <RouteLink href="/">{t('detail.back-fleet')}</RouteLink>
       </header>
-      {err && <p class="warn" data-detail-error>{err}</p>}
+      {err && <LoadError message={err} onRetry={loadInv} />}
       {inv === null && !err && <p class="muted">{t('detail.loading-device')}</p>}
       {inv !== null && (
         <>
@@ -64,6 +77,8 @@ export function DevDetailView({ devId }: { devId: string }) {
           <SkillRoster
             devId={devId}
             skills={skills}
+            skillsErr={skillsErr}
+            onRetrySkills={loadSkills}
             listGranted={listGranted}
             contentGranted={contentGranted}
           />
@@ -404,11 +419,15 @@ function CompliancePanel({ inv }: { inv: InventoryResponse }) {
 function SkillRoster({
   devId,
   skills,
+  skillsErr,
+  onRetrySkills,
   listGranted,
   contentGranted,
 }: {
   devId: string;
   skills: SkillRosterEntry[] | null;
+  skillsErr: boolean;
+  onRetrySkills: () => void;
   listGranted: boolean;
   contentGranted: boolean;
 }) {
@@ -425,6 +444,8 @@ function SkillRoster({
       </h3>
       {!listGranted ? (
         <p class="muted" data-skills-list-gated="1">{t('detail.skills-list-gated')}</p>
+      ) : skillsErr ? (
+        <LoadError onRetry={onRetrySkills} />
       ) : skills === null ? (
         <p class="muted">{t('detail.loading-skills')}</p>
       ) : skills.length === 0 ? (

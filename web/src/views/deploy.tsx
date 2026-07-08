@@ -88,6 +88,7 @@ export function DeployView() {
   return (
     <div class="view-deploy" data-view="deploy">
       <h2>{t('deploy.heading')}</h2>
+      {state === 'loading' && <p class="muted" data-deploy-loading="1">{t('deploy.loading')}</p>}
       {state === 'error' && <p class="warn">{t('deploy.surfaceUnavailable')}</p>}
       <AssignWizard configs={configs} devs={devs} onDone={reload} />
       <FourEyesApproval approvals={approvals} mySub={mySub} onDone={reload} />

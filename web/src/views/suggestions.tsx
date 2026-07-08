@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { acceptSuggestion, listSuggestions, rejectSuggestion } from '../api.js';
 import { recFields } from '../deploy/model.js';
+import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { t } from '../i18n.js';
 import type { SuggestionView } from '../api.gen.js';
 
@@ -12,6 +13,7 @@ export function SuggestionsView() {
   const [items, setItems] = useState<SuggestionView[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'forbidden' | 'error'>('loading');
   const [note, setNote] = useState('');
+  const [confirmAccept, setConfirmAccept] = useState<string | null>(null);
 
   async function reload() {
     try {
@@ -55,6 +57,7 @@ export function SuggestionsView() {
       <h2>
         {t('suggestions.review')} <span class="muted">{t('suggestions.pending_count', { count: items.length })}</span>
       </h2>
+      {state === 'loading' && <p class="muted" data-suggestions-loading="1">{t('suggestions.loading')}</p>}
       {state === 'error' && <p class="warn">{t('suggestions.unavailable')}</p>}
       {state === 'ok' && items.length === 0 && <p class="muted">{t('suggestions.none_pending')}</p>}
       <ul class="suggestion-list">
@@ -81,7 +84,7 @@ export function SuggestionsView() {
                 {r.description}
               </p>
               <div class="suggestion-actions">
-                <button class="btn btn-primary" data-accept-btn={s.id} onClick={() => void act(s.id, 'accept')}>
+                <button class="btn btn-primary" data-accept-btn={s.id} onClick={() => setConfirmAccept(s.id)}>
                   {t('suggestions.accept')}
                 </button>{' '}
                 <button class="btn btn-quiet" data-reject-btn={s.id} onClick={() => void act(s.id, 'reject')}>
@@ -96,6 +99,19 @@ export function SuggestionsView() {
         <p class="muted" data-suggestion-note="1">
           {note}
         </p>
+      )}
+      {confirmAccept && (
+        <ConfirmDialog
+          title={t('suggestions.accept_confirm_title')}
+          message={t('suggestions.accept_confirm_body')}
+          confirmLabel={t('suggestions.accept')}
+          onConfirm={() => {
+            const id = confirmAccept;
+            setConfirmAccept(null);
+            void act(id, 'accept');
+          }}
+          onCancel={() => setConfirmAccept(null)}
+        />
       )}
     </div>
   );
