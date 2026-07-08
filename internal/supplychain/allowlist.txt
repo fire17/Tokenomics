@@ -52,7 +52,7 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
 github.com/rivo/uniseg v0.4.7
 github.com/sahilm/fuzzy v0.1.1
 github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e
-github.com/yuin/goldmark v1.7.8
+github.com/yuin/goldmark v1.7.17
 github.com/yuin/goldmark-emoji v1.0.5
 golang.org/x/crypto v0.53.0
 golang.org/x/exp v0.0.0-20231006140011-7918f672742d

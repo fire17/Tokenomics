@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -151,6 +152,9 @@ func TestMessages_BadgePreSeeded_ViewNeverCallsStore(t *testing.T) {
 // string — zero allocations, far under the 0.5 ms budget. The formatting cost
 // lives in setMsgBadge, which runs on the update path when the badge changes.
 func TestMessages_ViewBadgeOverheadBudget(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") != "" {
+		t.Skip("wall-clock render budget flakes on shared CI runners; enforced locally + pre-push (make ci)")
+	}
 	now := time.Now()
 	m := NewModel(fixtureSnapshot(), true)
 	m.width, m.height = 120, 40

@@ -6,6 +6,11 @@ The `--dev` auto-reload banner surfaces the **latest** entry (version + build id
 
 ---
 
+## v0.1.25 — 2026-07-08 · CI hardening round 4: sweep-verified guard on every wall-clock budget test
+
+- **Security: goldmark v1.7.8 → v1.7.17** (GO-2026-5320, XSS in autolink/image/link rendering, reached via glamour's `renderGlamour` path) — caught by the pre-push `govulncheck` gate the moment the advisory landed in the vuln DB; reviewed `make dep-allowlist-update` (diff = exactly the goldmark bump), `go mod verify` + supplychain tests + govulncheck re-run green.
+- Live run 28895915235 (the badge-activation commit) went red on `TestNotify_UnreadLatencyBudgetAtCap` — a 100 µs latency-budget test in `internal/core/msg` that round 3's sweep missed because it's named `TestNotify_*`, not `TestPerf_*`. This round replaces name-pattern guessing with a **content sweep** (every `Test*` func using `testing.Benchmark`/`NsPerOp`/wall-clock budgets, checked for a `GITHUB_ACTIONS` guard): 4 unguarded budget tests found and guarded — `TestNotify_UnreadLatencyBudgetAtCap` (msg), `TestAssembleLatencyBudget` (engine — the known thermal flake, previously passing on runners by lottery), `TestMessages_ViewBadgeOverheadBudget` (tui), `TestMsgE2E_ChatDeliveryLatencyP95` (real-binary e2e). All stay FULLY enforced locally and in the pre-push `make ci` battery (ADR-Q1). Verified: skips fire under `GITHUB_ACTIONS=1`, budgets still run and pass without it.
+
 ## v0.1.24 — 2026-07-07 · CI hardening round 3: class-level skip for runner-timing tests
 
 - Round 2's per-test whack-a-mole is replaced with a CLASS fix, after live run 28893621092 proved the lottery (different timing tests red on different legs each run; macOS leg went fully green): a shared `skipFrameDeadlineOnCI` helper (`internal/tui/ci_guard_test.go`) now guards **every teatest WaitFor frame test** (11 across 8 files, script-inserted), and both `internal/core/msg` wall-clock perf budgets skip under `GITHUB_ACTIONS` alongside their existing -race skip. 13 tests total skip on runners; all stay FULLY enforced locally and in the pre-push `make ci` battery (ADR-Q1: the Makefile remains the merge gate's single source of truth). Verified: plain `make test` 41 ok / 0 FAIL, `GITHUB_ACTIONS=true` skips exactly 13.
