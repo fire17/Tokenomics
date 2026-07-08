@@ -28,6 +28,7 @@ type Admin struct {
 	Sub       string    `json:"sub"`   // stable OIDC subject (four-eyes distinctness key)
 	Email     string    `json:"email"` // may be empty
 	Role      Role      `json:"role"`
+	Teams     []string  `json:"teams,omitempty"` // delegated team scope (GAP-005); "*" ⇒ fleet
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -70,6 +71,10 @@ type AdminStore interface {
 	Admin(ctx context.Context, sub string) (Admin, error)
 	// SetAdminRole elevates/demotes an admin (explicit privilege grant).
 	SetAdminRole(ctx context.Context, sub string, role Role) error
+	// SetAdminTeams sets the delegated team scope an admin is bound to (GAP-005).
+	// A team-scoped role (TeamAdmin/Approver) may act only on targets within these
+	// teams; the wildcard "*" grants fleet scope. Owner/Admin ignore it (fleet).
+	SetAdminTeams(ctx context.Context, sub string, teams []string) error
 	// Admins lists all admin rows (sorted by sub) for the audit/admin surfaces.
 	Admins(ctx context.Context) ([]Admin, error)
 	// CountAdmins reports how many admin rows exist (bootstrap window gate).
@@ -213,6 +218,18 @@ func (s *memAdminStore) SetAdminRole(_ context.Context, sub string, role Role) e
 	return nil
 }
 
+func (s *memAdminStore) SetAdminTeams(_ context.Context, sub string, teams []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.data.Admins[sub]
+	if !ok {
+		return ErrNotFound
+	}
+	a.Teams = teams
+	s.data.Admins[sub] = a
+	return nil
+}
+
 func (s *memAdminStore) Admins(_ context.Context) ([]Admin, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -349,6 +366,13 @@ func (s *fileAdminStore) UpsertAdmin(ctx context.Context, sub, email string) (Ad
 
 func (s *fileAdminStore) SetAdminRole(ctx context.Context, sub string, role Role) error {
 	if err := s.memAdminStore.SetAdminRole(ctx, sub, role); err != nil {
+		return err
+	}
+	return s.persist()
+}
+
+func (s *fileAdminStore) SetAdminTeams(ctx context.Context, sub string, teams []string) error {
+	if err := s.memAdminStore.SetAdminTeams(ctx, sub, teams); err != nil {
 		return err
 	}
 	return s.persist()

@@ -86,12 +86,59 @@ type Principal struct {
 }
 
 // Can reports whether the principal's role grants cap. An unauthenticated
-// principal has no capabilities.
+// principal has no capabilities. Can is role-only by design — it governs the
+// non-scoped routes; target-scoped decisions layer team membership on top via
+// CanTarget.
 func (p Principal) Can(cap Capability) bool {
 	if !p.Authenticated {
 		return false
 	}
 	return roleCaps[p.Role][cap]
+}
+
+// CanTarget reports whether the principal may exercise cap against a specific
+// deploy target — the team-scoping check (GAP-005, VAL-RBAC-005). The principal
+// must hold cap AND, unless it has fleet scope, the target must name a team it
+// administers ("team:<id>", id ∈ Teams). This is how Teams participates in
+// authorization: the delegated tiers (TeamAdmin/Approver) are bound to their
+// Teams, while the org-level roles retain fleet reach.
+//
+// The fleet-wide "*" target is never authorized here — it is the blast-radius op
+// gated by the distinct-approver four-eyes path (VAL-RBAC-003/004), not by team
+// membership. A bare/dev target for a team-scoped principal fails closed.
+func (p Principal) CanTarget(cap Capability, target string) bool {
+	if !p.Can(cap) {
+		return false
+	}
+	if p.hasFleetScope() {
+		return true
+	}
+	id, ok := strings.CutPrefix(target, "team:")
+	if !ok || id == "" {
+		return false
+	}
+	for _, t := range p.Teams {
+		if t == id {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFleetScope reports whether the principal acts org-wide rather than within a
+// bounded set of teams: the org-level roles (Owner/Admin) always do, as does any
+// principal granted the explicit "*" wildcard team. Team-scoped roles
+// (TeamAdmin/Approver) are otherwise confined to their Teams (CanTarget).
+func (p Principal) hasFleetScope() bool {
+	if p.Role == RoleOwner || p.Role == RoleAdmin {
+		return true
+	}
+	for _, t := range p.Teams {
+		if t == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 // Authenticator resolves a Principal from a request. It is the SEAM-AUTH

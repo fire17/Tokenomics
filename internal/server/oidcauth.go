@@ -73,6 +73,7 @@ func (s *Server) sessionAuthenticate(r *http.Request) (Principal, bool) {
 		Sub:           admin.Sub,
 		Email:         admin.Email,
 		Role:          admin.Role,
+		Teams:         admin.Teams,
 		OrgID:         "org",
 		Authenticated: true,
 	}, true

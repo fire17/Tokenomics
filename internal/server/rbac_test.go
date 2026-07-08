@@ -418,6 +418,81 @@ func TestRBAC005_SixRoleSeamPresent(t *testing.T) {
 	}
 }
 
+// VAL-RBAC-005 (team-scoping, GAP-005): CanTarget layers team membership on top
+// of the role capability. Owner/Admin keep fleet reach; a TeamAdmin is confined
+// to the teams it administers; the "*" wildcard team restores fleet reach; the
+// fleet-wide "*" target is never authorized by team membership.
+func TestRBAC005_CanTargetTeamScoping(t *testing.T) {
+	admin := Principal{Role: RoleAdmin, Authenticated: true}
+	if !admin.CanTarget(CapDeploy, "team:team-a") || !admin.CanTarget(CapDeploy, "dev:d1") {
+		t.Fatal("org-level Admin must keep fleet reach over any scoped target")
+	}
+
+	ta := Principal{Role: RoleTeamAdmin, Teams: []string{"team-a"}, Authenticated: true}
+	if !ta.CanTarget(CapDeploy, "team:team-a") {
+		t.Fatal("TeamAdmin must be allowed on its own team target")
+	}
+	if ta.CanTarget(CapDeploy, "team:team-b") {
+		t.Fatal("TeamAdmin must be denied on a foreign team target")
+	}
+	if ta.CanTarget(CapDeploy, "*") {
+		t.Fatal("team membership must never authorize the fleet-wide \"*\" target")
+	}
+	if ta.CanTarget(CapDeploy, "dev:d1") {
+		t.Fatal("a team-scoped principal must fail closed on a non-team target")
+	}
+
+	wild := Principal{Role: RoleTeamAdmin, Teams: []string{"*"}, Authenticated: true}
+	if !wild.CanTarget(CapDeploy, "team:anything") {
+		t.Fatal("the \"*\" wildcard team must restore fleet reach")
+	}
+
+	// A principal lacking the capability is denied regardless of team scope.
+	viewer := Principal{Role: RoleViewer, Teams: []string{"team-a"}, Authenticated: true}
+	if viewer.CanTarget(CapDeploy, "team:team-a") {
+		t.Fatal("CanTarget must first require the capability")
+	}
+	// Unauthenticated is denied.
+	if (Principal{Role: RoleAdmin}).CanTarget(CapDeploy, "team:team-a") {
+		t.Fatal("an unauthenticated principal must never be authorized")
+	}
+}
+
+// VAL-RBAC-005 (team-scoping, GAP-005), HTTP surface: a delegated TeamAdmin may
+// deploy only to a team it administers. A foreign-team target is refused 403; the
+// fleet-wide "*" target still routes through the four-eyes gate regardless of the
+// principal's teams; an anonymous caller is 401.
+func TestRBAC005_TeamScopedDeployEnforced(t *testing.T) {
+	e := newRBACEnv(t)
+	ctx := context.Background()
+	cookie, csrf := e.loginAs(t, "sub-ta", "ta@corp.test")
+	if err := e.admins.SetAdminRole(ctx, "sub-ta", RoleTeamAdmin); err != nil {
+		t.Fatalf("set role: %v", err)
+	}
+	if err := e.admins.SetAdminTeams(ctx, "sub-ta", []string{"team-a"}); err != nil {
+		t.Fatalf("set teams: %v", err)
+	}
+
+	// Own team → allowed (200).
+	if rr := e.do("POST", "/v1/deploy", cookie, csrf, `{"target":"team:team-a"}`); rr.Code != http.StatusOK {
+		t.Fatalf("own-team deploy: status=%d want 200 body=%s", rr.Code, rr.Body.String())
+	}
+	// Foreign team → refused past the capability gate (403), NOT a data error.
+	if rr := e.do("POST", "/v1/deploy", cookie, csrf, `{"target":"team:team-b"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("foreign-team deploy: status=%d want 403 body=%s", rr.Code, rr.Body.String())
+	}
+	// Fleet-wide "*" → still the four-eyes pending op (202), never immediate,
+	// regardless of team membership.
+	rr := e.do("POST", "/v1/deploy", cookie, csrf, `{"target":"*","version":"9.9.9"}`)
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("fleet deploy by team-admin: status=%d want 202 (four-eyes) body=%s", rr.Code, rr.Body.String())
+	}
+	// Anonymous → 401 before any handler logic.
+	if rr := e.do("POST", "/v1/deploy", "", "", `{"target":"team:team-a"}`); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("anon deploy: status=%d want 401", rr.Code)
+	}
+}
+
 // ---- SSE test helpers -------------------------------------------------------
 
 type sseReader struct {

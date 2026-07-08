@@ -76,9 +76,16 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// Scoped deploy — single capable principal proceeds. (The concrete rollout
-	// state transition is owned by the deploy slice; the authorization gate is the
-	// behavior proven here.)
+	// Scoped deploy — a single capable principal proceeds, but only WITHIN its team
+	// scope (GAP-005): an org-level Owner/Admin (or a "*"-team principal) may target
+	// anything, while a delegated TeamAdmin/Approver may deploy only to a team it
+	// administers ("team:<id>"). CanTarget re-checks CapDeploy and the team binding.
+	if !p.CanTarget(CapDeploy, body.Target) {
+		writeError(w, r, http.StatusForbidden, "deploy target outside your team scope")
+		return
+	}
+	// (The concrete rollout state transition is owned by the deploy slice; the
+	// authorization gate is the behavior proven here.)
 	writeJSON(w, r, http.StatusOK, map[string]any{"deployed": true, "target": body.Target})
 }
 
