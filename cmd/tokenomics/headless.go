@@ -351,6 +351,7 @@ func runApply(args []string, stdout, stderr *os.File) int {
 		dryRun           bool
 		pendingRestartOK bool
 		failFast         bool
+		execute          bool
 		provider         string
 	)
 	fs.BoolVar(&asJSON, "json", false, "emit the plan and report as JSON (default: human-readable diff)")
@@ -359,6 +360,7 @@ func runApply(args []string, stdout, stderr *os.File) int {
 	fs.BoolVar(&dryRun, "dry-run", false, "compute and emit the plan without executing")
 	fs.BoolVar(&pendingRestartOK, "pending-restart-ok", false, "treat a pending_restart outcome as compliant (exit 0 if the only issue)")
 	fs.BoolVar(&failFast, "fail-fast", false, "abort the batch on the first failing step (default: continue-on-error)")
+	fs.BoolVar(&execute, "execute", false, "run hash-pinned per-tool setup scripts (real mutation; default: report-only NoopExecutor); incompatible with --dry-run")
 	fs.StringVar(&provider, "provider", "native", "usage data provider: native (default) or ccusage")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, `tokenomics apply — reconcile the machine to a desired tool policy (headless)
@@ -366,9 +368,12 @@ func runApply(args []string, stdout, stderr *os.File) int {
 Usage:
   tokenomics apply [--policy PATH] [--dry-run] [--json] [--pending-restart-ok]
   tokenomics apply --from-cache [--dry-run] [--json] [--pending-restart-ok]
+  tokenomics apply --policy PATH --execute [--fail-fast] [--json]
 
-Computes the desired-vs-detected diff, optionally executes per-tool setup (Phase-2
-is a seam; Phase-1 defers all mutation), and reports the result with exit code
+Computes the desired-vs-detected diff. Setup scripts run only under --execute
+(real mutation, hash-pinned to each tool's policy pin); the default is report-only
+(nothing is mutated). --dry-run and --execute are mutually exclusive. Reports the
+result with an exit code
 reflecting the outcome: 0 converged, 1 internal error, 2 usage error, 3 policy
 failure, 4 drift, 5 converged-from-cache (advisory), 6 sensitivity violation.
 Safe in a pipe / non-TTY; never prompts.
@@ -381,6 +386,14 @@ Safe in a pipe / non-TTY; never prompts.
 	// VAL-APPLY-007: --policy and --from-cache are mutually exclusive.
 	if policyPath != "" && fromCache {
 		fmt.Fprintf(stderr, "tokenomics: --policy and --from-cache are mutually exclusive\n")
+		return 2
+	}
+
+	// GAP-001: --dry-run computes without executing; --execute mutates. Asking for
+	// both is contradictory — fail usage-closed (exit 2) rather than silently letting
+	// dry-run win, mirroring the --policy/--from-cache mutual-exclusion convention.
+	if dryRun && execute {
+		fmt.Fprintf(stderr, "tokenomics: --dry-run and --execute are mutually exclusive\n")
 		return 2
 	}
 
@@ -586,11 +599,21 @@ Safe in a pipe / non-TTY; never prompts.
 		return exitCode
 	}
 
-	// Execute the plan using the executor factory (NoopExecutor in Phase-1). The
-	// factory receives --fail-fast so a real Phase-2 executor can abort the batch
-	// on the first failing step; the Phase-1 NoopExecutor never fails, so today it
-	// is a no-op (VAL-APPLY-013 is proven with an injected test executor).
-	exec := applyExecutor(failFast)
+	// Execute the plan. Default (report-only) goes through the applyExecutor factory
+	// seam — the honest NoopExecutor in production, an injected fake in tests. The
+	// factory receives --fail-fast so a real Phase-2 executor can abort the batch on
+	// the first failing step; the NoopExecutor never fails, so today it is a no-op
+	// (VAL-APPLY-013 is proven with an injected test executor).
+	//
+	// GAP-001: `--execute` is the explicit operator opt-in to REAL mutation — it
+	// selects the hash-pinned scriptExecutor built from the resolved policy, bypassing
+	// the (test-only) factory seam. Without it, behavior is byte-identical to before.
+	var exec applyplan.Executor
+	if execute {
+		exec = newScriptExecutor(pol, failFast)
+	} else {
+		exec = applyExecutor(failFast)
+	}
 	res := exec.Apply(context.Background(), plan)
 
 	// Compute the effective multipliers for the report.
