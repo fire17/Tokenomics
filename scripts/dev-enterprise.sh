@@ -18,7 +18,9 @@ cd "$REPO" || exit 1
 
 ADDR="${TOK_ADDR:-127.0.0.1:8443}"
 URL="https://${ADDR}"
-BINDIR="$(mktemp -d)"; BIN="$BINDIR/tokenomicsd"
+# Sandboxed sessions can't write /tmp or the default mktemp dir — honor $TMPDIR.
+LOGDIR="${TMPDIR:-/tmp}"
+BINDIR="$(mktemp -d "${LOGDIR%/}/tok-dev.XXXXXX")"; BIN="$BINDIR/tokenomicsd"
 MARKER="$BINDIR/.built"
 # Persistent stores so your Owner identity + messages survive hot-reloads/restarts.
 ADMIN_DB="${TMPDIR:-/tmp}/tokenomics-dev-admin.json"
@@ -37,11 +39,11 @@ newest_mtime() { # epoch mtime of the most-recently-touched watched source file
 
 build() {
   echo "▶ $(date +%H:%M:%S) building SPA (esbuild) + server…"
-  if ! go generate ./cmd/tokenomicsd/ >/tmp/tok-gen.log 2>&1; then
-    echo "✗ SPA generate failed (likely a mid-write race) — keeping last good server:"; tail -6 /tmp/tok-gen.log; return 1
+  if ! go generate ./cmd/tokenomicsd/ >"$LOGDIR/tok-gen.log" 2>&1; then
+    echo "✗ SPA generate failed (likely a mid-write race) — keeping last good server:"; tail -6 "$LOGDIR/tok-gen.log"; return 1
   fi
-  if ! go build -o "$BIN" ./cmd/tokenomicsd >/tmp/tok-build.log 2>&1; then
-    echo "✗ server build failed — keeping last good server:"; tail -6 /tmp/tok-build.log; return 1
+  if ! go build -o "$BIN" ./cmd/tokenomicsd >"$LOGDIR/tok-build.log" 2>&1; then
+    echo "✗ server build failed — keeping last good server:"; tail -6 "$LOGDIR/tok-build.log"; return 1
   fi
   touch "$MARKER"; return 0
 }
@@ -54,11 +56,11 @@ start() {
   # NO --dev-auth: it forces the X-Dev header seam so the server IGNORES the SSO
   # session cookie → /v1/me 401 → the login page just refreshes. --dev-sso alone
   # makes the cookie-session OIDC login authoritative.
-  "$BIN" --addr "$ADDR" --dev-sso --dev-events --seed-devs 30 --admin-db "$ADMIN_DB" --messages-db "$MSG_DB" >/tmp/tok-server.log 2>&1 &
+  "$BIN" --addr "$ADDR" --dev-sso --dev-events --seed-devs 30 --admin-db "$ADMIN_DB" --messages-db "$MSG_DB" >"$LOGDIR/tok-server.log" 2>&1 &
   SRV_PID=$!
   sleep 2
   if ! kill -0 "$SRV_PID" 2>/dev/null; then
-    echo "✗ server exited on start — see /tmp/tok-server.log:"; tail -8 /tmp/tok-server.log; return 1
+    echo "✗ server exited on start — see "$LOGDIR/tok-server.log":"; tail -8 "$LOGDIR/tok-server.log"; return 1
   fi
   # "What's new" signal: the SPA bundle is content-hashed (main-<HASH>.js/css in the
   # public index), so its name changes exactly when the SPA is rebuilt with new code —
