@@ -175,7 +175,15 @@ func New(cfg Config) *Server {
 		s.maxBody = DefaultMaxBodyBytes
 	}
 	if s.ready == nil {
-		s.ready = func(context.Context) bool { return true }
+		// Genuine readiness: the store must answer a cheap, side-effect-free read.
+		// A reachable store (even with zero pending approvals) is ready; a transport
+		// error means "up but not serving" (VAL-SRV-002: boolean only, leaks nothing).
+		// ponytail: store-reachability only; add a messages-DB ping if that backend
+		// later develops an independent liveness failure mode.
+		s.ready = func(ctx context.Context) bool {
+			_, err := s.store.PendingApprovals(ctx)
+			return err == nil
+		}
 	}
 	if s.now == nil {
 		s.now = time.Now

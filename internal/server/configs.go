@@ -275,6 +275,9 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrAlreadyResolved):
 		writeError(w, r, http.StatusConflict, "approval already resolved")
 		return
+	case errors.Is(err, store.ErrApprovalExpired):
+		writeError(w, r, http.StatusConflict, "approval expired; re-initiate the operation")
+		return
 	case err != nil:
 		writeError(w, r, http.StatusInternalServerError, "approval failed")
 		return

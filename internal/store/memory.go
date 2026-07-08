@@ -545,6 +545,9 @@ func (m *Memory) CreateApproval(ctx context.Context, a Approval) (Approval, erro
 	a.State = "pending"
 	a.Approved2By = ""
 	a.CreatedAt = m.now()
+	if a.ExpiresAt.IsZero() {
+		a.ExpiresAt = a.CreatedAt.Add(ApprovalTTL)
+	}
 	cp := a
 	m.approvals[a.ID] = &cp
 	return cp, nil
@@ -597,6 +600,10 @@ func (m *Memory) ResolveApproval(ctx context.Context, id, approver, action strin
 	case "approve":
 		if approver == a.ApprovedBy {
 			return *a, ErrSelfApproval
+		}
+		// A stale approval may not take effect (zero ExpiresAt = no expiry).
+		if !a.ExpiresAt.IsZero() && m.now().After(a.ExpiresAt) {
+			return *a, ErrApprovalExpired
 		}
 		if err := m.applyOpLocked(a); err != nil {
 			return *a, err

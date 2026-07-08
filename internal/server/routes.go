@@ -34,9 +34,10 @@ func (s *Server) routes() http.Handler {
 	// Hash-chained, tamper-evident audit log of privileged actions (VAL-AUDIT-001/002).
 	// The audit MIDDLEWARE (buildChain) appends one entry per successful admin
 	// mutation; this route reads the chain (Auditor-capability gated) and, with
-	// ?verify=1, runs the tamper-detection pass. It supersedes the earlier
-	// AdminStore-backed handleAuditLog — the DESIGN §17 log IS hash-chained; the
-	// RBAC-grant audit remains directly available via the AdminStore.
+	// ?verify=1, runs the tamper-detection pass. This is the sole audit-read route:
+	// the DESIGN §17 log IS the hash-chain; the earlier AdminStore-backed reader was
+	// never routed and has been removed. The RBAC-grant audit remains directly
+	// available via the AdminStore.
 	mux.HandleFunc("GET /v1/audit", s.handleAudit)
 	// Fleet-wide deploy (four-eyes for target="*", VAL-RBAC-003) and the emergency
 	// freeze kill-switch (four-eyes, VAL-RBAC-004). Cookie-session mutations are
@@ -97,9 +98,12 @@ func (s *Server) routes() http.Handler {
 	// Consent lifecycle (RES-8 §9, ADR-S10, P18): admin plane may ONLY revoke
 	// (forced opt-out, never grant-on-behalf); the dev-agent plane self-services its
 	// own grant/revoke. A revoke runs the two-phase purge + records the proof
-	// (CONSENT-004..007). NOT CSRF-wrapped — the agent plane authenticates by mTLS,
-	// not a browser session.
-	mux.HandleFunc("POST /v1/consent", s.handleConsent)
+	// (CONSENT-004..007). withCSRF is SESSION-GATED (oidcauth.go): it enforces the
+	// token only when a browser session cookie is present, so the admin revoke path
+	// is CSRF-guarded (fixes the cross-site forced-offboard gap) while the mTLS
+	// agent plane — which carries no cookie and no Idempotency-Key — passes through
+	// both wrappers untouched (VAL-RBAC-008).
+	mux.HandleFunc("POST /v1/consent", s.withCSRF(s.withIdempotency(ic, s.handleConsent)))
 
 	// Skills roster + content (VAL-SRV-004/005/006) + streamed CAS blob upload
 	// (VAL-REPORT-006; exempt from the 256KB envelope cap, own ≤5MB cap).
@@ -168,9 +172,9 @@ func (s *Server) routes() http.Handler {
 
 	// Device offboarding (RES-FRIEND item 5, VAL-FRIEND-015/016): denylist every
 	// cert serial issued to the dev + centrally purge its friend edges and
-	// blocks rows. Enrollment-lifecycle admin slice pattern: capability-gated
-	// in-handler (see offboard.go).
-	mux.HandleFunc("POST /v1/devs/{id}/revoke", s.handleRevokeDev)
+	// blocks rows. Admin-only (CapManageAdmins) cookie-session mutation — CSRF- +
+	// Idempotency-guarded like every other browser mutation (VAL-RBAC-008).
+	mux.HandleFunc("POST /v1/devs/{id}/revoke", s.withCSRF(s.withIdempotency(ic, s.handleRevokeDev)))
 
 	return mux
 }

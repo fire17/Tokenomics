@@ -22,6 +22,16 @@ var ErrSelfApproval = errors.New("store: self-approval refused (four-eyes requir
 // resolved again.
 var ErrAlreadyResolved = errors.New("store: approval already resolved")
 
+// ErrApprovalExpired is returned when a co-sign lands after the approval's
+// ExpiresAt — a stale four-eyes request may not take effect. Handlers map it to
+// 409 (the pending op is no longer actionable; re-initiate).
+var ErrApprovalExpired = errors.New("store: approval expired")
+
+// ApprovalTTL bounds how long a pending four-eyes approval stays co-signable,
+// mirroring the enrollment-token ≤24h ceiling. A zero ExpiresAt (approvals
+// constructed without one, e.g. in tests) means "no expiry" — migration-safe.
+const ApprovalTTL = 24 * time.Hour
+
 // Enrollment-token failure modes (VAL-ENROLL-002). Handlers map all of them to a
 // 4xx so a caller cannot distinguish "wrong" from "expired/used" — the token is
 // simply not honored.
@@ -179,6 +189,7 @@ type Approval struct {
 	State       string            `json:"state"`                  // pending|approved|rejected
 	Payload     map[string]string `json:"payload,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
+	ExpiresAt   time.Time         `json:"expires_at,omitempty"` // co-sign deadline; zero = no expiry (ApprovalTTL)
 }
 
 // Release is a published release pointer. Sig is a ROOT-ed25519 signature over
@@ -436,6 +447,13 @@ type Store interface {
 	// SetDevStatus updates a device's lifecycle status (offboarding marks
 	// "revoked"). ErrNotFound for an unknown dev.
 	SetDevStatus(ctx context.Context, devID, status string) error
+
+	// TouchDev bumps a device's LastSeen to now — the fleet heartbeat (B6). The
+	// agent-plane auth chokepoint (requireAgent) calls it on every mTLS device
+	// request so last_seen reflects real activity instead of freezing at enroll.
+	// An activity timestamp is not consent-gated PII. An unknown dev is a no-op
+	// (nil), never an error on the request path.
+	TouchDev(ctx context.Context, devID string) error
 
 	// DesiredVersion returns the server-authoritative DesiredState Version for a
 	// device (the anti-replay version_floor handed out at enroll/renew). Unknown

@@ -7,7 +7,9 @@ package server
 // friend edge and blocks row incident to the dev, so no peer's authoritative
 // edge read still shows it and no stale block keeps silently dropping
 // messages after either party has left. It follows the enrollment-token admin
-// slice pattern (routes.go): capability-gated in-handler, not CSRF-wrapped.
+// slice pattern (routes.go): capability-gated in-handler; the browser mutation is
+// CSRF- + Idempotency-wrapped at the route (a cookie-session offboard needs a
+// matching CSRF token, closing the cross-site forced-offboard vector).
 
 import (
 	"errors"

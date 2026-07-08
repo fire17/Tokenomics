@@ -346,24 +346,3 @@ func capsOf(role Role) []string {
 	sort.Strings(out)
 	return out
 }
-
-// handleAuditLog answers GET /v1/audit with the append-only audit log. Requires
-// CapReadAudit (the auditor carve-out capability). It proves every privileged
-// action recorded the acting role (VAL-RBAC-001 evidence).
-//
-//nolint:unused // reserved: GET /v1/audit handler (VAL-RBAC-001), pending route wiring in routes.go.
-func (s *Server) handleAuditLog(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.require(w, r, CapReadAudit); !ok {
-		return
-	}
-	if s.admins == nil {
-		writeJSON(w, r, http.StatusOK, map[string]any{"audit": []AuditRecord{}})
-		return
-	}
-	log, err := s.admins.AuditLog(r.Context())
-	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "audit read failed")
-		return
-	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"audit": log})
-}
