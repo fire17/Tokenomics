@@ -61,6 +61,8 @@ func dispatchHeadless(args []string, stdout, stderr *os.File) (int, bool) {
 		return dispatchDesired(args[1:], stdout, stderr), true
 	case "msg":
 		return runMsg(args[1:], stdout, stderr), true
+	case "update":
+		return runUpdate(args[1:], stdout, stderr), true
 	case "agent":
 		// Handled by dispatchAgent (the device-side client) after this pass.
 		return 0, false
