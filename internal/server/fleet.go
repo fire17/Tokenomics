@@ -17,6 +17,13 @@ import (
 // aggregated version-drift histogram (VAL-SRV-011). The aggregation is computed
 // off the denormalized dev columns, off the per-request hot path; the SPA renders
 // it without re-deriving. Served with an ETag for conditional GETs (304).
+//
+// Pagination is ADDITIVE (VAL-PAGINATION-001): the default (no ?limit=) response is
+// the full histogram with its 304/ETag fast path unchanged. A ?limit= caller opts
+// into a bounded bucket page plus a next_cursor; `total` and `etag` still describe
+// the FULL bucket set (the ETag is content-addressed over every bucket, so it stays
+// a stable conditional-GET validator regardless of the page window), so the
+// histogram's aggregate totals never skew across pages.
 func (s *Server) handleFleetVersions(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.require(w, r, CapReadFleet); !ok {
 		return
@@ -33,7 +40,20 @@ func (s *Server) handleFleetVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("ETag", hist.ETag)
 	w.Header().Set("Cache-Control", "no-cache")
-	writeJSON(w, r, http.StatusOK, hist)
+	// Default: full histogram (back-compat). A ?limit= caller pages the bucket list;
+	// total/etag remain full-set descriptors.
+	if !r.URL.Query().Has("limit") {
+		writeJSON(w, r, http.StatusOK, hist)
+		return
+	}
+	off, lim := pageParams(r)
+	page, next := pageSlice(hist.Buckets, off, lim)
+	writeJSON(w, r, http.StatusOK, map[string]any{
+		"buckets":     page,
+		"total":       hist.Total,
+		"etag":        hist.ETag,
+		"next_cursor": next,
+	})
 }
 
 // handleInventory answers GET /v1/inventory/{dev} with the device's snapshot

@@ -29,8 +29,19 @@ type revokeDevResponse struct {
 }
 
 // handleRevokeDev implements POST /v1/devs/{id}/revoke.
+//
+// Offboarding is a scoped fleet-management op, so it is gated by CapDeploy rather
+// than the Owner-only CapManageAdmins (VAL-CANTARGET-EVERYWHERE-001). CapDeploy is
+// held by exactly {Owner, Admin, TeamAdmin} — the intended offboarders — and is the
+// capability CanTarget's team-target ("team:<id>") scoping is built around, so the
+// team-confinement below is reachable: an org-level Owner/Admin has fleet scope and
+// passes, a delegated TeamAdmin may offboard only its own team's devs. (Under the
+// prior CapManageAdmins gate the CanTarget branch was dead — CapManageAdmins is
+// Owner-only and an Owner always has fleet scope — and even a full Admin could not
+// offboard at all, contradicting the "Owner/Admin pass through" intent.) The
+// read-only Auditor/Viewer and the Approver lack CapDeploy and stay refused.
 func (s *Server) handleRevokeDev(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.require(w, r, CapManageAdmins)
+	p, ok := s.require(w, r, CapDeploy)
 	if !ok {
 		return
 	}
@@ -47,7 +58,7 @@ func (s *Server) handleRevokeDev(w http.ResponseWriter, r *http.Request) {
 	// Team-scoping (GAP-005): confine a delegated principal to devs in a team it
 	// administers. Owner/Admin (fleet scope) pass through; a team-scoped principal
 	// may offboard only its own team's devs.
-	if !p.CanTarget(CapManageAdmins, devTeamTarget(dev)) {
+	if !p.CanTarget(CapDeploy, devTeamTarget(dev)) {
 		writeError(w, r, http.StatusForbidden, "dev outside your team scope")
 		return
 	}

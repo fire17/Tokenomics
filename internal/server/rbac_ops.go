@@ -163,6 +163,10 @@ func (s *Server) issueFreeze(ctx context.Context, appr store.Approval) (wire.Fre
 		blob.Sig = ed25519.Sign(s.freezeSigner, freezeSigningBytes(blob))
 	}
 	s.setFreeze(blob.TTLExpiresAt) // summary KPI source (VAL-FLEET-009)
+	// Attach the signed freeze into every device's desired unit (re-signed) so a
+	// polling/reconnecting `agent run` reads it and goes read-only — the durable
+	// carrier behind the transient SSE broadcast (VAL-AGENT-RUN-001 freeze half).
+	s.applyFreezeRef(ctx, blob)
 	pl := freezePayload{ID: blob.ID, Active: true, TTLS: ttl, Reason: reason}
 	// One bus publish fans the freeze to BOTH the admin fleet stream and every agent
 	// nudge stream. No Audit flag: the four-eyes co-sign (POST approve) that reaches

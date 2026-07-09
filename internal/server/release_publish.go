@@ -227,6 +227,41 @@ func (s *Server) applyReleasePointer(ctx context.Context, actor, target string, 
 	return reissued, nil
 }
 
+// applyFreezeRef attaches ref to EVERY device's DesiredState.Freeze with a
+// monotonically-bumped Version, re-signed by the online sub-key, and re-caches it
+// so the next GET /v1/desired carries the freeze. This is the durable agent-facing
+// half of the kill-switch: the freeze SSE broadcast wakes connected agents, but
+// the signed desired unit is what a reconnecting or polling `agent run` reads to go
+// read-only. The FreezeRef TTL bounds the honor window (fail-safe resume), so no
+// explicit unfreeze/clear is required — the field lingers harmlessly once expired.
+//
+// Additive + best-effort: a per-device re-sign/cache failure is skipped (the freeze
+// still broadcasts and the four-eyes audit row is already written), and OLD agents
+// simply ignore the new field. Returns the number of devices re-issued.
+func (s *Server) applyFreezeRef(ctx context.Context, ref wire.FreezeRef) int {
+	members := s.resolveMembers(ctx, "*")
+	reissued := 0
+	for _, devID := range members {
+		cur, _, err := s.store.Desired(ctx, devID)
+		if err != nil {
+			continue // no unit deployed to this device → nothing to attach to
+		}
+		next := cur
+		f := ref
+		next.Freeze = &f
+		next.Version = cur.Version + 1 // monotonic forward → agents re-pull
+		if err := s.signer.SignDesired(&next); err != nil {
+			continue
+		}
+		if err := s.store.SetDesired(devID, next); err != nil {
+			continue
+		}
+		_ = s.store.SetDesiredVersion(ctx, devID, next.Version)
+		reissued++
+	}
+	return reissued
+}
+
 // rootTrustStore builds a sign.TrustStore holding the pinned ROOT verify keys the
 // server was configured with (Config.RootPub). VerifyRelease treats a zero
 // NotAfter as non-expiring — the pinned anchor, matching the enroll-time handout.

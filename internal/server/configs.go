@@ -78,9 +78,16 @@ func (s *Server) handleListConfigs(w http.ResponseWriter, r *http.Request) {
 		def["config_id"] = defCID
 		def["rev"] = defRev
 	}
+	// Page the flattened rev list (VAL-PAGINATION-001) — the unbounded surface here is
+	// the per-config rev chain, not the handful of named configs. orgDefaultID is
+	// computed over the FULL set above so the ★ badge marker stays correct even when
+	// the flagged rev falls outside the requested page.
+	off, lim := pageParams(r)
+	page, next := pageSlice(views, off, lim)
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"configs":        cfgs,
-		"config_revs":    views,
+		"config_revs":    page,
+		"next_cursor":    next,
 		"org_default":    def,
 		"org_default_id": orgDefaultID,
 	})

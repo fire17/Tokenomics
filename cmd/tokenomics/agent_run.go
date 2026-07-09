@@ -40,6 +40,7 @@ type loopState struct {
 	lastApplied     uint64
 	updatedTo       string
 	releaseReported string
+	frozen          bool // last-known fleet-freeze state, so the read-only edge logs once (not per tick)
 }
 
 // runAgentRun implements `tokenomics agent run` — the resident device control
@@ -117,8 +118,11 @@ it converges to the last signature-verified DesiredState even between ticks.`)
 	}
 }
 
-// runTick performs one control-loop iteration: sync, apply-if-desired-advanced,
-// report-after-converged, renew-if-due. It logs one JSON status line per action
+// runTick performs one control-loop iteration: sync, freeze-gate, then (unless
+// frozen) apply-if-desired-advanced + release-converge, and always renew-if-due.
+// A fleet freeze carried in the verified desired unit puts this tick READ-ONLY —
+// both mutation sites are skipped while sync/report/renew continue. It logs one
+// JSON status line per action
 // (the same shape the one-shot verbs emit). lastApplied is carried across ticks
 // so an unchanged desired version is a no-op — the unified nudge/desired-change
 // dispatch is exactly this version-advance test.
@@ -134,31 +138,43 @@ func runTick(server, stateDir, devID string, insecure, dryRun, allowDowngrade bo
 
 	cached, haveCached := loadCachedDesired(stateDir)
 
-	// Desired-change dispatch: apply only when the cached (verified) version
-	// advanced past what we last converged to. This is the single reaction site.
-	if desiredAdvanced(cached, haveCached, st.lastApplied) {
-		applyArgs := []string{"--from-cache", "--json"}
-		if dryRun {
-			applyArgs = append(applyArgs, "--dry-run")
-		}
-		code := runApply(applyArgs, stdout, stderr)
-		// Converged: 0 (live) or 5 (converged-from-cache advisory). Record the
-		// version and push a fresh report so the fleet console sees reality.
-		if code == 0 || code == 5 {
-			st.lastApplied = cached.Version
-			if !dryRun {
-				pushReport(server, stateDir, devID, insecure, stdout, stderr)
+	// Fleet-freeze gate (kill-switch agent half): an in-window FreezeRef carried in
+	// the signature-verified DesiredState puts this device READ-ONLY — the tick
+	// skips BOTH mutation sites (policy apply AND release convergence) so nothing
+	// on disk changes, but sync (above) + report (on the freeze edge) + renew
+	// (below) keep running so visibility and cert health continue. The edge is
+	// logged exactly once. A stale FreezeRef past its TTL is inactive — fail-safe
+	// resume without any explicit unfreeze.
+	isFrozen := freezeActive(cached, haveCached, agentNow())
+	noteFreezeTransition(st, isFrozen, cached, dryRun, server, stateDir, devID, insecure, stdout, stderr)
+
+	if !isFrozen {
+		// Desired-change dispatch: apply only when the cached (verified) version
+		// advanced past what we last converged to. This is the single reaction site.
+		if desiredAdvanced(cached, haveCached, st.lastApplied) {
+			applyArgs := []string{"--from-cache", "--json"}
+			if dryRun {
+				applyArgs = append(applyArgs, "--dry-run")
+			}
+			code := runApply(applyArgs, stdout, stderr)
+			// Converged: 0 (live) or 5 (converged-from-cache advisory). Record the
+			// version and push a fresh report so the fleet console sees reality.
+			if code == 0 || code == 5 {
+				st.lastApplied = cached.Version
+				if !dryRun {
+					pushReport(server, stateDir, devID, insecure, stdout, stderr)
+				}
 			}
 		}
-	}
 
-	// Release-drift dispatch: converge the running BINARY to the fleet-pinned
-	// version (DesiredState.Release). Independent of the policy trigger — a
-	// release can advance while policy holds. A nil pointer is a no-op
-	// (forward-tolerant). Never crashes the loop; a failed update just retries
-	// on the next tick.
-	if haveCached {
-		reconcileRelease(cached.Release, server, stateDir, devID, insecure, dryRun, allowDowngrade, st, stdout, stderr)
+		// Release-drift dispatch: converge the running BINARY to the fleet-pinned
+		// version (DesiredState.Release). Independent of the policy trigger — a
+		// release can advance while policy holds. A nil pointer is a no-op
+		// (forward-tolerant). Never crashes the loop; a failed update just retries
+		// on the next tick.
+		if haveCached {
+			reconcileRelease(cached.Release, server, stateDir, devID, insecure, dryRun, allowDowngrade, st, stdout, stderr)
+		}
 	}
 
 	// Renew when the cert is within the renewal window (reuses doRenew via
@@ -297,6 +313,40 @@ var pushReport = func(server, stateDir, devID string, insecure bool, stdout, std
 		reportArgs = append(reportArgs, "--insecure")
 	}
 	_ = runAgentPush(reportArgs, stdout, stderr)
+}
+
+// freezeActive reports whether the signature-verified cached desired unit carries
+// an in-window fleet freeze (DesiredState.Freeze). A nil Freeze, no cache, or a
+// FreezeRef past its TTLExpiresAt is inactive — the fail-safe resume the TTL
+// encodes (a bounded honor window, then normal ticks even if the field lingers).
+// The enclosing DesiredState.Sig already authenticates the Freeze field, so no
+// separate FreezeRef.Sig check is needed here.
+func freezeActive(cached wire.DesiredState, haveCached bool, now time.Time) bool {
+	return haveCached && cached.Freeze != nil && now.Before(cached.Freeze.TTLExpiresAt)
+}
+
+// noteFreezeTransition logs the freeze/resume EDGE exactly once (never per tick),
+// carrying st.frozen across ticks. On entering freeze it also pushes one report so
+// the fleet console sees the device go read-only immediately (skipped under
+// --dry-run, which makes no network mutations). Resume just logs the lift.
+func noteFreezeTransition(st *loopState, isFrozen bool, cached wire.DesiredState, dryRun bool, server, stateDir, devID string, insecure bool, stdout, stderr *os.File) {
+	if isFrozen == st.frozen {
+		return
+	}
+	st.frozen = isFrozen
+	if !isFrozen {
+		printSyncStatus(stdout, map[string]any{"code": "freeze-lifted", "frozen": false})
+		return
+	}
+	fields := map[string]any{"code": "frozen-read-only", "frozen": true}
+	if cached.Freeze != nil {
+		fields["freeze_id"] = cached.Freeze.ID
+		fields["ttl_expires_at"] = cached.Freeze.TTLExpiresAt.UTC().Format(time.RFC3339)
+	}
+	printSyncStatus(stdout, fields)
+	if !dryRun {
+		pushReport(server, stateDir, devID, insecure, stdout, stderr)
+	}
 }
 
 // desiredAdvanced reports whether a freshly-cached desired unit is newer than the

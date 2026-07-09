@@ -60,10 +60,22 @@ func (s *Server) handleCreateAssignment(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, http.StatusNotFound, "config rev not found")
 		return
 	}
-	// A single dev target must name a known device.
-	if dev, ok := strings.CutPrefix(body.Target, "dev:"); ok {
-		if _, err := s.store.Dev(r.Context(), dev); err != nil {
+	// A single dev target must name a known device AND fall within the caller's team
+	// scope (GAP-005, VAL-CANTARGET-EVERYWHERE-001): binding a config to a device is a
+	// target-naming config-write, so it routes through CanTarget rather than the plain
+	// Can the require() gate applied. Owner/Admin (fleet scope) pass through; a
+	// delegated TeamAdmin may assign only within a team it administers. The dev's team
+	// is resolved from its inventory row; a dev with no team fails closed for a
+	// team-scoped principal. (The fleet-wide "*" path is the four-eyes op below and is
+	// evaluated BEFORE this, preserving VAL-RBAC-003.)
+	if devID, ok := strings.CutPrefix(body.Target, "dev:"); ok {
+		dev, err := s.store.Dev(r.Context(), devID)
+		if err != nil {
 			writeError(w, r, http.StatusNotFound, "device not found")
+			return
+		}
+		if !p.CanTarget(CapDeploy, devTeamTarget(dev)) {
+			writeError(w, r, http.StatusForbidden, "assignment target outside your team scope")
 			return
 		}
 	}
