@@ -17,6 +17,7 @@ const (
 	EventFreeze            = wire.EventFreeze // "freeze" — shared with the agent stream
 	EventAssignmentChanged = "assignment-changed"
 	EventInbox             = wire.EventInbox // "inbox" — shared name, admin+agent (RES-16)
+	EventRelease           = "release"       // a ROOT-signed release pointer was published to desired state
 )
 
 // sseBufferSize bounds the replay ring buffer: reconnects within this many recent

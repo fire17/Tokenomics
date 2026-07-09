@@ -301,6 +301,24 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, http.StatusOK, map[string]any{"approval": appr, "freeze": blob, "event": pl})
 		return
 	}
+	// A fleet-wide release publish is APPLIED here, on the distinct second co-sign:
+	// the (already-verified) ROOT-signed pointer is attached to every device's
+	// DesiredState (revamp B3, VAL-RBAC-003). A single-approver attempt never
+	// reaches this branch.
+	if appr.State == "approved" && appr.Kind == store.OpRelease {
+		ptr, perr := releasePtrFromPayload(appr.Payload)
+		if perr != nil {
+			writeError(w, r, http.StatusInternalServerError, "release approval payload corrupt")
+			return
+		}
+		reissued, aerr := s.applyReleasePointer(r.Context(), p.Sub, appr.Target, ptr)
+		if aerr != nil {
+			writeError(w, r, http.StatusInternalServerError, "release publish failed")
+			return
+		}
+		writeJSON(w, r, http.StatusOK, map[string]any{"approval": appr, "published": true, "reissued": reissued})
+		return
+	}
 	writeJSON(w, r, http.StatusOK, appr)
 }
 
