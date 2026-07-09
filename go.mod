@@ -6,7 +6,7 @@ go 1.26.1
 // net, and net/textproto advisories (GO-2026-*) fixed through go1.26.4. The
 // govulncheck supply-chain gate (VAL-SEC-011) forces this bump so the reachable
 // stdlib call paths are clean.
-toolchain go1.26.4
+toolchain go1.26.5
 
 require (
 	charm.land/bubbles/v2 v2.1.0
