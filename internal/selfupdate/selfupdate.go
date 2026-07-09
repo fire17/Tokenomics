@@ -273,8 +273,9 @@ var executablePath = os.Executable
 
 // swapExecutable atomically replaces the running executable with bin. It writes a
 // temp file in the executable's directory (same filesystem → rename is atomic),
-// chmods 0755, then renames over the target. The temp file is removed on any
-// failure so a partial download never lingers.
+// carries over the old binary's file mode (falling back to owner-only 0700), then
+// renames over the target. The temp file is removed on any failure so a partial
+// download never lingers.
 func swapExecutable(bin []byte) error {
 	exe, err := executablePath()
 	if err != nil {
@@ -284,6 +285,10 @@ func swapExecutable(bin []byte) error {
 		exe = resolved // replace the real file, not a symlink into it
 	}
 	dir := filepath.Dir(exe)
+	mode := os.FileMode(0o700)
+	if st, err := os.Stat(exe); err == nil {
+		mode = st.Mode().Perm() // preserve however the user installed it
+	}
 
 	tmp, err := os.CreateTemp(dir, ".tokenomics-update-*")
 	if err != nil {
@@ -301,7 +306,7 @@ func swapExecutable(bin []byte) error {
 		cleanup()
 		return err
 	}
-	if err := os.Chmod(tmpPath, 0o755); err != nil {
+	if err := os.Chmod(tmpPath, mode); err != nil {
 		cleanup()
 		return err
 	}

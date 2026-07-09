@@ -18,10 +18,14 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
 PATTERN='\b(os\.(WriteFile|Create|OpenFile|Mkdir|MkdirAll|Rename|Remove|RemoveAll)|ioutil\.WriteFile)\b'
 
 # Allowlisted files (exact repo-relative paths). Keep sorted; annotate the WHY.
-ALLOW_RE='^(cmd/sbom/main\.go|cmd/tokenomics/agent_sync\.go|cmd/tokenomicsd/apigen\.go|cmd/tokenomicsd/web\.go|internal/consent/consent\.go|internal/core/cache/cache\.go|internal/core/msg/store\.go|internal/enroll/enroll\.go|internal/enroll/keystore\.go|internal/server/adminstore\.go)$'
+ALLOW_RE='^(cmd/sbom/main\.go|cmd/tokenomics/agent_sync\.go|cmd/tokenomics/apply_exec\.go|cmd/tokenomicsd/apigen\.go|cmd/tokenomicsd/web\.go|internal/consent/consent\.go|internal/core/cache/cache\.go|internal/core/msg/store\.go|internal/enroll/enroll\.go|internal/enroll/keystore\.go|internal/selfupdate/selfupdate\.go|internal/server/adminstore\.go)$'
 #   cmd/sbom, cmd/tokenomicsd/{apigen,web}      : build/dev tooling + generated-artifact + SPA static writes (by design)
 #   cmd/tokenomics/agent_sync                   : agent-mode local sync (safeio-migrate candidate)
+#   cmd/tokenomics/apply_exec                   : flock lock-file handle at safeio.ConfigPath("apply.lock") — needs an
+#                                                 open FD for syscall.Flock, which safeio's atomic-write API can't give
 #   internal/consent, internal/enroll/*         : enterprise enrollment keystore/consent persistence (by design)
+#   internal/selfupdate                         : self-update atomic binary swap (tmp cleanup + rename onto the exe
+#                                                 path) — target is the executable, not config; safeio out of scope
 #   internal/server/adminstore                  : server admin store persistence (by design, not harness data)
 #   internal/core/cache, internal/core/msg/store: pre-safeio-migrate core persistence (§8 backlog)
 
