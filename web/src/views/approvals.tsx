@@ -100,7 +100,12 @@ export function ApprovalsView() {
       </h2>
       {state === 'loading' && <p class="muted" data-approvals-loading="1">{t('approvals.loading')}</p>}
       {state === 'error' && <LoadError onRetry={reload} />}
-      {state === 'ok' && pending.length === 0 && <p class="muted">{t('approvals.empty')}</p>}
+      {state === 'ok' && pending.length === 0 && (
+        <div class="empty-state" data-approvals-empty="1">
+          <p class="empty-state-title">{t('approvals.empty')}</p>
+          <p class="empty-state-hint">{t('approvals.empty_hint')}</p>
+        </div>
+      )}
       <ul class="approval-list">
         {pending.map((a) => {
           const mine = a.approved_by === mySub;
@@ -148,7 +153,7 @@ export function ApprovalsView() {
           );
         })}
       </ul>
-      {note && <p class="warn" data-approvals-note="1">{note}</p>}
+      {note && <p class="warn" data-approvals-note="1" role="status" aria-live="polite">{note}</p>}
     </div>
   );
 }

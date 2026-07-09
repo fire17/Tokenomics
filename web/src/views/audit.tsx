@@ -3,6 +3,7 @@
 // GET /v1/audit?cursor. Every governed action is audit-visible (vision §E).
 import { useEffect, useState } from 'preact/hooks';
 import { getAuditPage, verifyAuditChain } from '../api.js';
+import { LoadError } from '../components/loaderror.jsx';
 import { t, fmtDate } from '../i18n.js';
 import type { AuditEntry } from '../api.gen.js';
 
@@ -112,6 +113,7 @@ export function AuditView() {
               data-audit-filter="actor"
               type="text"
               placeholder={t('audit.filter_actor')}
+              aria-label={t('audit.filter_actor')}
               value={fActor}
               onInput={(e) => setFActor((e.target as HTMLInputElement).value)}
             />
@@ -120,6 +122,7 @@ export function AuditView() {
               data-audit-filter="action"
               type="text"
               placeholder={t('audit.filter_action')}
+              aria-label={t('audit.filter_action')}
               value={fAction}
               onInput={(e) => setFAction((e.target as HTMLInputElement).value)}
             />
@@ -150,11 +153,7 @@ export function AuditView() {
           {t('audit.loading')}
         </p>
       )}
-      {state === 'error' && (
-        <p class="warn" role="alert">
-          {t('audit.unavailable')}
-        </p>
-      )}
+      {state === 'error' && <LoadError onRetry={() => void loadPage()} />}
       {/* Genuinely-empty log (never any entries) teaches the surface instead of
           leaving a lone header row over dead space. Distinct from a filtered-to-
           empty result, which keeps the table + a "clear filters" hint. */}

@@ -60,6 +60,14 @@ import {
 } from '../config/store.js';
 import { useState } from 'preact/hooks';
 
+// failNotice surfaces a human, i18n'd failure on the shared config notice while
+// keeping the raw exception/status in the console for operators — a caught error
+// object must never render into the DOM (P0: raw-exception leak).
+function failNotice(key: string, detail?: unknown): void {
+  configNotice.value = t(key);
+  if (detail !== undefined) console.error(key, detail);
+}
+
 export function ConfigsView() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   // Loading state (VAL-SPA-LOADERR-001): true until the initial schema+configs
@@ -133,8 +141,11 @@ export function ConfigsView() {
   async function refreshApprovals() {
     try {
       setApprovals(await getApprovals());
-    } catch {
-      /* approver-only; ignore */
+    } catch (e) {
+      // 403 = caller isn't an approver (expected — the queue simply stays empty);
+      // anything else is a real fetch failure worth a console breadcrumb, not a
+      // silent swallow that hides an outage behind "no approvals" (P2-24).
+      if (!String(e).includes('403')) console.error('refreshApprovals', e);
     }
   }
 
@@ -207,10 +218,10 @@ function ConfigList({
         configNotice.value = `rolled back to ${rev.slice(0, 8)} · ${(body.reissued as number) ?? 0} device(s) re-issued`;
         onRefresh();
       } else {
-        configNotice.value = 'rollback failed: ' + ((body.error as string) || resp.status);
+        failNotice('configs.rollback-failed', (body.error as string) || resp.status);
       }
     } catch (e) {
-      configNotice.value = 'rollback failed: ' + e;
+      failNotice('configs.rollback-failed', e);
     }
   }
 
@@ -254,7 +265,7 @@ function ConfigList({
                       await deleteConfig(r.id);
                       onRefresh();
                     } catch (e) {
-                      configNotice.value = 'delete failed: ' + e;
+                      failNotice('configs.delete-failed', e);
                     }
                   }}
                 >
@@ -330,6 +341,7 @@ function Editor({
           <textarea
             class="raw-json"
             data-raw-json
+            aria-label={t('configs.raw-json-label')}
             value={rawText}
             spellcheck={false}
             onInput={(e) => {
@@ -383,7 +395,7 @@ function Editor({
               editorDirty.value = false;
               onSave();
             } catch (e) {
-              configNotice.value = 'save failed: ' + e;
+              failNotice('configs.save-failed', e);
             }
           }}
         >
@@ -604,7 +616,7 @@ function AssignWizard({
       configNotice.value = `set-default queued for four-eyes (approval ${op.approval_id})`;
       onChange();
     } catch (e) {
-      configNotice.value = 'set-default failed: ' + e;
+      failNotice('configs.setdefault-failed', e);
     }
   }
 
@@ -614,7 +626,7 @@ function AssignWizard({
       configNotice.value = `clear-default queued for four-eyes (approval ${op.approval_id})`;
       onChange();
     } catch (e) {
-      configNotice.value = 'clear-default failed: ' + e;
+      failNotice('configs.cleardefault-failed', e);
     }
   }
 
@@ -625,10 +637,10 @@ function AssignWizard({
     try {
       const resp = await approveApproval(id);
       if (resp.status === 403) configNotice.value = t('configs.self-approval');
-      else if (!resp.ok) configNotice.value = 'co-sign failed: ' + resp.status;
+      else if (!resp.ok) failNotice('configs.cosign-failed', resp.status);
       onChange();
     } catch (e) {
-      configNotice.value = 'co-sign failed: ' + e;
+      failNotice('configs.cosign-failed', e);
     }
   }
 

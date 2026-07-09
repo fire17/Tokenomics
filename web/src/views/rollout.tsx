@@ -21,6 +21,7 @@ import { fleetSummary, offline, progression, rollouts } from '../store.jsx';
 import { acquire, release } from '../sse.js';
 import { can } from '../session.jsx';
 import { LoadError } from '../components/loaderror.jsx';
+import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { t, fmtNumber } from '../i18n.js';
 import { histogramRows, maxCount, type HistogramRow } from '../rolloutmodel.js';
 
@@ -90,6 +91,7 @@ function RolloutRails() {
 
 function RolloutRail({ assignmentId }: { assignmentId: string }) {
   const st = rollouts.value[assignmentId];
+  const [confirmFreeze, setConfirmFreeze] = useState(false);
   if (!st) return null;
   const halted = st.halted;
   return (
@@ -138,13 +140,28 @@ function RolloutRail({ assignmentId }: { assignmentId: string }) {
               <button
                 class="btn btn-danger"
                 data-action="rollout-freeze"
-                onClick={() => void postFreeze('rollout-halt:' + assignmentId, 3600)}
+                onClick={() => setConfirmFreeze(true)}
               >
-                {t('nav.rollout')} — freeze
+                {t('rollout.freeze_action')}
               </button>
             )}
           </div>
         </div>
+      )}
+      {/* A fleet-wide freeze halts every device — too consequential for a bare
+          one-click (P1-4 SAFETY). Route it through the danger confirm. */}
+      {confirmFreeze && (
+        <ConfirmDialog
+          title={t('rollout.freeze_confirm_title')}
+          message={t('rollout.freeze_confirm_body')}
+          confirmLabel={t('rollout.freeze_action')}
+          danger
+          onConfirm={() => {
+            setConfirmFreeze(false);
+            void postFreeze('rollout-halt:' + assignmentId, 3600);
+          }}
+          onCancel={() => setConfirmFreeze(false)}
+        />
       )}
     </div>
   );
@@ -154,7 +171,15 @@ function RolloutRail({ assignmentId }: { assignmentId: string }) {
 
 function ProgressionView() {
   const prog = progression.value;
-  if (!prog) return null;
+  if (!prog) {
+    // Absent progression is a legible state, not a blank gap — say so rather than
+    // rendering nothing (P2-25).
+    return (
+      <p class="muted" data-progression-empty="1">
+        {t('rollout.no_progression')}
+      </p>
+    );
+  }
   return (
     <section class="rollout-progression" aria-label={t('rollout.progression')} data-progression-kind={prog.kind}>
       <h2>

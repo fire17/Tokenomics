@@ -151,7 +151,9 @@ function AssignWizard({
       }
       await onDone();
     } catch {
-      setNote(t('deploy.assign.failedOffline'));
+      // Only claim "offline" when we actually are; a request that fails while
+      // online is a different failure the operator shouldn't misread (P2-23).
+      setNote(offline.value ? t('deploy.assign.failedOffline') : t('deploy.assign.failedNetwork'));
     } finally {
       setBusy(false);
     }
@@ -308,7 +310,7 @@ function AssignWizard({
       </button>
       {errs.length > 0 && <span class="muted"> {errs.join('; ')}</span>}
       {note && (
-        <p class="muted" data-assign-result="1">
+        <p class="muted" data-assign-result="1" role="status" aria-live="polite">
           {note}
         </p>
       )}
@@ -383,7 +385,7 @@ function FourEyesApproval({
           );
         })}
       </ul>
-      {note && <p class="warn" data-four-eyes-note="1">{note}</p>}
+      {note && <p class="warn" data-four-eyes-note="1" role="status" aria-live="polite">{note}</p>}
     </section>
   );
 }
@@ -413,11 +415,14 @@ function AssignmentList({
     }
   }
   async function remove(id: string) {
+    setNote('');
     try {
       await deleteAssignment(id);
       await onDone();
     } catch {
-      /* ignore */
+      // A failed delete must not vanish silently — the row stays and the operator
+      // needs to know it's still assigned (P1-12).
+      setNote(t('deploy.list.deleteFailed'));
     }
   }
 
@@ -476,7 +481,7 @@ function AssignmentList({
         </tbody>
       </table>
       </div>
-      {note && <p class="muted" data-deploy-note="1">{note}</p>}
+      {note && <p class="muted" data-deploy-note="1" role="status" aria-live="polite">{note}</p>}
     </section>
   );
 }

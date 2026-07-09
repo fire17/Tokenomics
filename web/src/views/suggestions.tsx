@@ -6,6 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { acceptSuggestion, listSuggestions, rejectSuggestion } from '../api.js';
 import { recFields } from '../deploy/model.js';
 import { ConfirmDialog } from '../components/confirmdialog.jsx';
+import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 import type { SuggestionView } from '../api.gen.js';
 
@@ -58,8 +59,13 @@ export function SuggestionsView() {
         {t('suggestions.review')} <span class="muted">{t('suggestions.pending_count', { count: items.length })}</span>
       </h2>
       {state === 'loading' && <p class="muted" data-suggestions-loading="1">{t('suggestions.loading')}</p>}
-      {state === 'error' && <p class="warn">{t('suggestions.unavailable')}</p>}
-      {state === 'ok' && items.length === 0 && <p class="muted">{t('suggestions.none_pending')}</p>}
+      {state === 'error' && <LoadError onRetry={reload} />}
+      {state === 'ok' && items.length === 0 && (
+        <div class="empty-state" data-suggestions-empty="1">
+          <p class="empty-state-title">{t('suggestions.none_pending')}</p>
+          <p class="empty-state-hint">{t('suggestions.empty_hint')}</p>
+        </div>
+      )}
       <ul class="suggestion-list">
         {items.map((s) => {
           const r = recFields(s.rec);
@@ -96,7 +102,7 @@ export function SuggestionsView() {
         })}
       </ul>
       {note && (
-        <p class="muted" data-suggestion-note="1">
+        <p class="muted" data-suggestion-note="1" role="status" aria-live="polite">
           {note}
         </p>
       )}
