@@ -43,6 +43,7 @@ import {
   setOrgDefault,
   type Approval,
 } from '../config/api.js';
+import { rollbackConfig } from '../api.js';
 import {
   cacheRevs,
   configNotice,
@@ -165,6 +166,26 @@ function ConfigList({
 }) {
   const revs = configRevs.value;
   const defId = orgDefaultId.value;
+  const canDeploy = can('deploy');
+  // Rollback (free-win): re-assign a prior immutable rev as the org default and
+  // re-issue every device's re-signed DesiredState. High-impact → confirm first.
+  const [confirmRollback, setConfirmRollback] = useState<{ configId: string; rev: string; name: string } | null>(null);
+
+  async function doRollback(configId: string, rev: string) {
+    try {
+      const resp = await rollbackConfig(configId, rev);
+      const body = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+      if (resp.ok) {
+        configNotice.value = `rolled back to ${rev.slice(0, 8)} · ${(body.reissued as number) ?? 0} device(s) re-issued`;
+        onRefresh();
+      } else {
+        configNotice.value = 'rollback failed: ' + ((body.error as string) || resp.status);
+      }
+    } catch (e) {
+      configNotice.value = 'rollback failed: ' + e;
+    }
+  }
+
   return (
     <div class="config-list" data-testid="config-list">
       <h3>{t('configs.named-configs')}</h3>
@@ -185,6 +206,17 @@ function ConfigList({
               <button class="btn btn-quiet" data-action="edit-config" onClick={() => onEdit(r.id, r.policy)}>
                 {t('configs.edit')}
               </button>
+              {/* Rollback to this prior rev (CapDeploy; spine re-signs + audits). */}
+              {canDeploy && !isDefault && (
+                <button
+                  class="btn btn-quiet"
+                  data-action="rollback-config"
+                  title={t('configs.rollback-title')}
+                  onClick={() => setConfirmRollback({ configId: r.config_id, rev: r.rev, name: r.name })}
+                >
+                  {t('configs.rollback')}
+                </button>
+              )}
               {canWrite && (
                 <button
                   class="btn btn-quiet"
@@ -205,6 +237,20 @@ function ConfigList({
           );
         })}
       </ul>
+      {confirmRollback && (
+        <ConfirmDialog
+          title={t('configs.rollback-confirm-title')}
+          message={t('configs.rollback-confirm-body', { rev: confirmRollback.rev.slice(0, 8), name: confirmRollback.name })}
+          confirmLabel={t('configs.rollback')}
+          danger
+          onConfirm={() => {
+            const { configId, rev } = confirmRollback;
+            setConfirmRollback(null);
+            void doRollback(configId, rev);
+          }}
+          onCancel={() => setConfirmRollback(null)}
+        />
+      )}
     </div>
   );
 }

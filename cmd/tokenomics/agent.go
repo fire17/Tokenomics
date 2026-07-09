@@ -23,7 +23,7 @@ func dispatchAgent(args []string, stdout, stderr *os.File) (code int, handled bo
 		return 0, false
 	}
 	if len(args) < 2 {
-		fmt.Fprintln(stderr, "tokenomics agent: expected a verb (enroll, renew, sync, consent, report, push, verify-release)")
+		fmt.Fprintln(stderr, "tokenomics agent: expected a verb (enroll, renew, sync, consent, report, push, run, verify-release)")
 		return 2, true
 	}
 	switch args[1] {
@@ -31,6 +31,8 @@ func dispatchAgent(args []string, stdout, stderr *os.File) (code int, handled bo
 		return runAgentEnroll(args[2:], stdout, stderr), true
 	case "renew":
 		return runAgentRenew(args[2:], stdout, stderr), true
+	case "run":
+		return runAgentRun(args[2:], stdout, stderr), true
 	case "sync":
 		return runAgentSync(args[2:], stdout, stderr), true
 	case "consent":

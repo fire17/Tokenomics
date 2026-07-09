@@ -14,6 +14,7 @@ import { UsageView } from './views/usage.jsx';
 import { EnrollView } from './views/enroll.jsx';
 import { SuggestionsView } from './views/suggestions.jsx';
 import { RolloutView } from './views/rollout.jsx';
+import { ApprovalsView } from './views/approvals.jsx';
 // Heavy, non-initial-route views are code-split (VAL-SPA-004): loaded on first
 // navigation via dynamic import(). Same names + prop shapes as the real views,
 // so the routing below is unchanged. See lazyviews.tsx.
@@ -78,6 +79,9 @@ export function Router() {
   }
   if (path === '/suggestions') {
     return <SuggestionsView />;
+  }
+  if (path === '/approvals') {
+    return <ApprovalsView />;
   }
   if (path === '/audit') {
     return <AuditView />;

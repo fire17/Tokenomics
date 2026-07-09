@@ -287,24 +287,34 @@ func printSyncStatus(stdout *os.File, m map[string]any) {
 // not_after + 7d the agent goes read-only-local.
 const offlineGrace = 7 * 24 * time.Hour
 
+// deviceCertNotAfter returns the NotAfter of the device leaf in stateDir/dev.crt.
+// ok is false when no parseable cert is present (an un-enrolled/state-only dir).
+func deviceCertNotAfter(stateDir string) (time.Time, bool) {
+	pemBytes, err := os.ReadFile(filepath.Join(stateDir, "dev.crt"))
+	if err != nil {
+		return time.Time{}, false
+	}
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		return time.Time{}, false
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return cert.NotAfter, true
+}
+
 // graceExceeded reports whether the device cert in stateDir/dev.crt has been
 // expired for longer than the 7-day offline grace as of now. It returns the
 // instant grace ended (not_after + 7d). When no cert is present it returns false
 // (an un-enrolled/state-only dir syncs normally, backward compatible).
 func graceExceeded(stateDir string, now time.Time) (bool, time.Time) {
-	pemBytes, err := os.ReadFile(filepath.Join(stateDir, "dev.crt"))
-	if err != nil {
+	na, ok := deviceCertNotAfter(stateDir)
+	if !ok {
 		return false, time.Time{}
 	}
-	block, _ := pem.Decode(pemBytes)
-	if block == nil {
-		return false, time.Time{}
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return false, time.Time{}
-	}
-	graceEnd := cert.NotAfter.Add(offlineGrace)
+	graceEnd := na.Add(offlineGrace)
 	return now.After(graceEnd), graceEnd
 }
 

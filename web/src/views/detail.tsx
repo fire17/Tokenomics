@@ -8,11 +8,12 @@
 //  - SkillRoster — name+hash rows, content-open gated on skills.content (022/027).
 // The full skill CONTENT viewer is the separate SkillView (/skills/{sha}, 023/024).
 import { useEffect, useState } from 'preact/hooks';
-import { getInventory, getDevSkills, getThread, postThreadMessage } from '../api.js';
+import { getInventory, getDevSkills, getThread, postThreadMessage, revokeDev, revokeConsent } from '../api.js';
 import type { ThreadMessage } from '../api.js';
 import { can } from '../session.jsx';
 import { RouteLink } from '../router.jsx';
 import { LoadError } from '../components/loaderror.jsx';
+import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { t } from '../i18n.js';
 import type { SkillRosterEntry } from '../api.gen.js';
 import {
@@ -49,6 +50,32 @@ export function DevDetailView({ devId }: { devId: string }) {
       .catch(() => setSkillsErr(true));
   }
 
+  // Free-win admin actions (revamp B2): offboard the device (revoke certs +
+  // purge relations) and force-revoke a consent scope. Both confirm first.
+  const [confirm, setConfirm] = useState<{ kind: 'offboard' } | { kind: 'consent'; scope: string } | null>(null);
+  const [actionNote, setActionNote] = useState('');
+
+  async function doOffboard() {
+    setActionNote('');
+    try {
+      const resp = await revokeDev(devId);
+      setActionNote(resp.ok ? t('detail.offboard-done') : t('detail.action-failed', { status: resp.status }));
+      loadInv();
+    } catch {
+      setActionNote(t('detail.action-failed-offline'));
+    }
+  }
+  async function doRevokeConsent(scope: string) {
+    setActionNote('');
+    try {
+      const resp = await revokeConsent(devId, scope);
+      setActionNote(resp.ok ? t('detail.consent-revoked', { scope }) : t('detail.action-failed', { status: resp.status }));
+      loadInv();
+    } catch {
+      setActionNote(t('detail.action-failed-offline'));
+    }
+  }
+
   useEffect(() => {
     loadInv();
     loadSkills();
@@ -64,13 +91,30 @@ export function DevDetailView({ devId }: { devId: string }) {
         <h2>
           {t('detail.device')} <span class="mono">{devId}</span>
         </h2>
-        <RouteLink href="/">{t('detail.back-fleet')}</RouteLink>
+        <div class="detail-head-actions">
+          {can('manage_admins') && (
+            <button
+              class="btn btn-quiet btn-danger"
+              data-action="offboard-dev"
+              title={t('detail.offboard-title')}
+              onClick={() => setConfirm({ kind: 'offboard' })}
+            >
+              {t('detail.offboard')}
+            </button>
+          )}
+          <RouteLink href="/">{t('detail.back-fleet')}</RouteLink>
+        </div>
       </header>
+      {actionNote && <p class="muted" data-detail-action-note="1">{actionNote}</p>}
       {err && <LoadError message={err} onRetry={loadInv} />}
       {inv === null && !err && <p class="muted">{t('detail.loading-device')}</p>}
       {inv !== null && (
         <>
-          <ScopeChips scopes={scopes} />
+          <ScopeChips
+            scopes={scopes}
+            canRevoke={can('manage_consent')}
+            onRevoke={(scope) => setConfirm({ kind: 'consent', scope })}
+          />
           <SystemHarnessPanel inv={inv} />
           <UsageCostView inv={inv} usageGranted={scopes.includes('usage')} />
           <CompliancePanel inv={inv} />
@@ -85,6 +129,33 @@ export function DevDetailView({ devId }: { devId: string }) {
         </>
       )}
       {can('message_dev') && <AdminChatPanel devId={devId} />}
+      {confirm?.kind === 'offboard' && (
+        <ConfirmDialog
+          title={t('detail.offboard-confirm-title')}
+          message={t('detail.offboard-confirm-body', { dev: devId })}
+          confirmLabel={t('detail.offboard')}
+          danger
+          onConfirm={() => {
+            setConfirm(null);
+            void doOffboard();
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+      {confirm?.kind === 'consent' && (
+        <ConfirmDialog
+          title={t('detail.consent-confirm-title')}
+          message={t('detail.consent-confirm-body', { scope: confirm.scope, dev: devId })}
+          confirmLabel={t('detail.consent-revoke')}
+          danger
+          onConfirm={() => {
+            const scope = confirm.scope;
+            setConfirm(null);
+            void doRevokeConsent(scope);
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </div>
   );
 }
@@ -198,7 +269,15 @@ function AdminChatPanel({ devId }: { devId: string }) {
   );
 }
 
-function ScopeChips({ scopes }: { scopes: string[] }) {
+function ScopeChips({
+  scopes,
+  canRevoke,
+  onRevoke,
+}: {
+  scopes: string[];
+  canRevoke: boolean;
+  onRevoke: (scope: string) => void;
+}) {
   return (
     <div class="scope-chips" data-panel="scopes" aria-label="Granted consent scopes">
       <span class="muted">{t('detail.consent')}</span>
@@ -206,6 +285,19 @@ function ScopeChips({ scopes }: { scopes: string[] }) {
       {scopes.map((s) => (
         <span key={s} class="chip chip-scope" data-scope={s}>
           {s}
+          {/* Admin forced opt-out (free-win): revoke this scope for the device. */}
+          {canRevoke && (
+            <button
+              class="chip-revoke"
+              data-action="revoke-consent"
+              data-revoke-scope={s}
+              title={t('detail.consent-revoke-title', { scope: s })}
+              aria-label={t('detail.consent-revoke-title', { scope: s })}
+              onClick={() => onRevoke(s)}
+            >
+              ✕
+            </button>
+          )}
         </span>
       ))}
     </div>

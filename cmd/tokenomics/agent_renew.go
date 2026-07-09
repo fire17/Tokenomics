@@ -59,7 +59,14 @@ offline grace is read-only-local and must re-enroll.`)
 		}
 		stateDir = d
 	}
+	return renewOnce(server, stateDir, devID, insecure, stdout, stderr)
+}
 
+// renewOnce performs one cert-renewal exchange against server for the identity in
+// stateDir and persists the reissued cert/key. It is the body shared by the
+// `agent renew` verb and the resident `agent run` loop's renewal step. Exit: 0
+// renewed (or read-only-local past grace), 1 transport/persist error.
+func renewOnce(server, stateDir, devID string, insecure bool, stdout, stderr *os.File) int {
 	// Offline-grace gate (VAL-SEC-005): a cert expired past the 7-day grace is
 	// read-only-local — renewal needs the current cert for mTLS, which is dead, so
 	// re-enrollment is the only path. Make ZERO network calls in that state.

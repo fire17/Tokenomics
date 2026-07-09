@@ -269,6 +269,49 @@ export async function postFreeze(reason: string, ttlSeconds?: number): Promise<R
   });
 }
 
+// ---- free-win admin actions (revamp B2: wire the zero-UI endpoints) ------------
+
+/** rollbackConfig re-assigns a prior IMMUTABLE config rev as the org default and
+ * re-issues every deployed device's DesiredState with a bumped, re-signed version
+ * (POST /v1/configs/{id}/rollback). CapDeploy; audited server-side. `id` is the
+ * owning named config; `rev` is the target content hash. */
+export async function rollbackConfig(configId: string, rev: string): Promise<Response> {
+  return apiFetch('/configs/' + encodeURIComponent(configId) + '/rollback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rev }),
+  });
+}
+
+/** revokeDev offboards a device (POST /v1/devs/{id}/revoke): denylists its cert
+ * serials, purges friend edges/blocks, and flips its tile to revoked. CapManageAdmins;
+ * the mutation is CSRF+Idempotency-wrapped by apiFetch. Idempotent server-side. */
+export async function revokeDev(devId: string): Promise<Response> {
+  return apiFetch('/devs/' + encodeURIComponent(devId) + '/revoke', { method: 'POST' });
+}
+
+/** revokeConsent forces a scope opt-out for a device (admin plane is revoke-only,
+ * never grant): POST /v1/consent {dev_id, scope, action:"revoke"}. CapManageConsent;
+ * runs the two-phase purge server-side. */
+export async function revokeConsent(devId: string, scope: string): Promise<Response> {
+  return apiFetch('/consent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dev_id: devId, scope, action: 'revoke' }),
+  });
+}
+
+/** breakGlass consumes a single-use emergency credential (POST /v1/auth/break-glass)
+ * to mint an emergency admin session when SSO is unavailable. On 200 the server sets
+ * the session cookie; the caller re-reads /v1/me (initSession) to load it. */
+export async function breakGlass(credential: string): Promise<Response> {
+  return apiFetch('/auth/break-glass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credential }),
+  });
+}
+
 // ---- admin↔dev threads (§D bi-directional secured chat) ------------------------
 
 /** One thread message row — GET /v1/threads/{id}. `from` is "admin" for a message

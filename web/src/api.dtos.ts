@@ -195,6 +195,9 @@ export interface Approval {
   state: 'pending' | 'approved' | 'rejected' | string;
   payload?: Record<string, string>;
   created_at: string;
+  // Co-sign deadline (revamp B1 server: ApprovalTTL, default 24h). ABSENT/zero
+  // ⇒ no expiry (migration-safe). A co-sign after this returns 409 (expired).
+  expires_at?: string;
 }
 
 export interface AuthoredRec {

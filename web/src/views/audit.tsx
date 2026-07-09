@@ -12,6 +12,12 @@ export function AuditView() {
   const [total, setTotal] = useState(0);
   const [state, setState] = useState<'loading' | 'ok' | 'forbidden' | 'error'>('loading');
   const [verify, setVerify] = useState<string>('');
+  // Client-side filter over the LOADED pages (actor/action substring + date
+  // range). Load more to bring more rows into the filterable window.
+  const [fActor, setFActor] = useState('');
+  const [fAction, setFAction] = useState('');
+  const [fFrom, setFFrom] = useState('');
+  const [fTo, setFTo] = useState('');
 
   async function loadPage(cursor?: number) {
     try {
@@ -31,6 +37,29 @@ export function AuditView() {
   useEffect(() => {
     void loadPage();
   }, []);
+
+  const filtered = entries.filter((e) => {
+    if (fActor && !e.actor.toLowerCase().includes(fActor.toLowerCase())) return false;
+    if (fAction && !e.action.toLowerCase().includes(fAction.toLowerCase())) return false;
+    if (fFrom || fTo) {
+      const ts = new Date(e.at).getTime();
+      if (fFrom && ts < new Date(fFrom).getTime()) return false;
+      if (fTo && ts > new Date(fTo).getTime() + 86400000) return false; // inclusive end-of-day
+    }
+    return true;
+  });
+
+  // Export the CURRENT filtered view as a JSON download (no network round-trip,
+  // no dependency — Blob + object URL).
+  function exportJSON() {
+    const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'audit-export.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   if (state === 'forbidden') {
     return (
@@ -63,8 +92,48 @@ export function AuditView() {
         {t('audit.verify_chain')}
       </button>
       {verify && <span class="muted"> {verify}</span>}
+      <div class="audit-filters" data-audit-filters="1">
+        <input
+          class="audit-filter"
+          data-audit-filter="actor"
+          type="text"
+          placeholder={t('audit.filter_actor')}
+          value={fActor}
+          onInput={(e) => setFActor((e.target as HTMLInputElement).value)}
+        />
+        <input
+          class="audit-filter"
+          data-audit-filter="action"
+          type="text"
+          placeholder={t('audit.filter_action')}
+          value={fAction}
+          onInput={(e) => setFAction((e.target as HTMLInputElement).value)}
+        />
+        <input
+          class="audit-filter"
+          data-audit-filter="from"
+          type="date"
+          aria-label={t('audit.filter_from')}
+          value={fFrom}
+          onInput={(e) => setFFrom((e.target as HTMLInputElement).value)}
+        />
+        <input
+          class="audit-filter"
+          data-audit-filter="to"
+          type="date"
+          aria-label={t('audit.filter_to')}
+          value={fTo}
+          onInput={(e) => setFTo((e.target as HTMLInputElement).value)}
+        />
+        <button class="btn btn-quiet" data-audit-export="" disabled={filtered.length === 0} onClick={exportJSON}>
+          {t('audit.export', { count: filtered.length })}
+        </button>
+      </div>
       {state === 'loading' && <p class="muted">{t('audit.loading')}</p>}
       {state === 'error' && <p class="warn">{t('audit.unavailable')}</p>}
+      {state === 'ok' && filtered.length === 0 && entries.length > 0 && (
+        <p class="muted" data-audit-nomatch="1">{t('audit.no_match')}</p>
+      )}
       <table class="audit-table">
         <thead>
           <tr>
@@ -77,7 +146,7 @@ export function AuditView() {
           </tr>
         </thead>
         <tbody>
-          {entries.map((e) => (
+          {filtered.map((e) => (
             <tr key={e.seq} data-audit-seq={e.seq}>
               <td>{e.seq}</td>
               <td>{new Date(e.at).toLocaleString()}</td>
