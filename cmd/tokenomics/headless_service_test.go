@@ -208,12 +208,13 @@ func TestHeadless_ApplyAndPolicy_OneSchema(t *testing.T) {
 	}
 }
 
-// VAL-HEADLESS-009: the report-back transport is a declared SEAM, not built this
-// phase — the Upload block stays {enabled:false, status:"deferred"} on both
-// paths, and an apply run performs NO outbound network I/O. Network-freedom is
-// proven structurally: apply resolves policy from a local file, assembles the
-// snapshot, and executes the Phase-1 NoopExecutor — no transport is wired, so
-// the Upload stub is the only report-back surface and it is inert.
+// VAL-HEADLESS-009: policy/apply runs never auto-upload — the Upload block stays
+// {enabled:false, status:"reporting-only"} on both paths (honest status since
+// revamp B1: the mTLS transport EXISTS behind `tokenomics agent push`, it is just
+// never invoked here), and an apply run performs NO outbound network I/O. Network-
+// freedom is proven structurally: apply resolves policy from a local file,
+// assembles the snapshot, and executes the default NoopExecutor — no transport is
+// wired into this path, so the Upload block is inert.
 func TestHeadless_Upload_DeferredSeam(t *testing.T) {
 	hermeticHome(t)
 	t.Setenv("TOKENOMICS_NOW", "2026-07-02T12:00:00Z")
@@ -236,10 +237,10 @@ func TestHeadless_Upload_DeferredSeam(t *testing.T) {
 				t.Fatalf("%v: not a CentralReport: %v", tc.args, err)
 			}
 			if rep.Upload.Enabled {
-				t.Errorf("%v: Upload.Enabled must be false (deferred seam); got true", tc.args)
+				t.Errorf("%v: Upload.Enabled must be false (no auto-upload); got true", tc.args)
 			}
-			if rep.Upload.Status != "deferred" {
-				t.Errorf("%v: Upload.Status = %q, want \"deferred\"", tc.args, rep.Upload.Status)
+			if rep.Upload.Status != "reporting-only" {
+				t.Errorf("%v: Upload.Status = %q, want \"reporting-only\"", tc.args, rep.Upload.Status)
 			}
 		})
 	}

@@ -148,10 +148,11 @@ func TestPolicy_CentralReport(t *testing.T) {
 	if caveman["desired"] != false || caveman["compliant"] != true {
 		t.Errorf("caveman (opted out) should be compliant: %+v", caveman)
 	}
-	// Upload is the deferred stub — no real upload happens this phase.
+	// Upload never auto-fires from policy runs — honest status points at the
+	// `tokenomics agent push` verb instead of the old "deferred" stub (revamp B1).
 	up := r["upload"].(map[string]any)
-	if up["enabled"] != false || up["status"] != "deferred" {
-		t.Errorf("upload stub wrong: %+v", up)
+	if up["enabled"] != false || up["status"] != "reporting-only" {
+		t.Errorf("upload block wrong: %+v", up)
 	}
 	// Summary present with the missing list.
 	sum := r["summary"].(map[string]any)
