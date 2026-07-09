@@ -11,7 +11,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { approveApproval, listApprovals, rejectApproval } from '../api.js';
 import { sessionState } from '../session.jsx';
 import { LoadError } from '../components/loaderror.jsx';
-import { t, fmtDate } from '../i18n.js';
+import { t } from '../i18n.js';
 import type { Approval } from '../api.gen.js';
 
 // isExpired reports whether an approval's co-sign deadline has passed. A zero/
@@ -22,10 +22,28 @@ function isExpired(a: Approval): boolean {
   return !isNaN(ms) && ms <= Date.now();
 }
 
+// remaining computes the live countdown to a co-sign deadline. Urgency steps
+// warm as the window closes so a four-eyes request about to lapse is legible at
+// a glance (the color pairs with the label, never carries the meaning alone).
+type Urgency = 'normal' | 'soon' | 'imminent' | 'expired';
+function remaining(expiresAt: string, now: number): { label: string; urgency: Urgency } {
+  const ms = new Date(expiresAt).getTime() - now;
+  if (isNaN(ms) || ms <= 0) return { label: t('approvals.expired'), urgency: 'expired' };
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const s = Math.floor((ms % 60_000) / 1000);
+  if (ms >= 3_600_000) return { label: t('approvals.expires_in', { when: `${h}h ${m}m` }), urgency: 'normal' };
+  if (ms >= 300_000) return { label: t('approvals.expires_in', { when: `${m}m` }), urgency: 'soon' };
+  return { label: t('approvals.expires_in', { when: m > 0 ? `${m}m ${s}s` : `${s}s` }), urgency: 'imminent' };
+}
+
 export function ApprovalsView() {
   const [items, setItems] = useState<Approval[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'forbidden' | 'error'>('loading');
   const [note, setNote] = useState('');
+  // Live clock for the expiry countdowns — ticks once a second only while there
+  // is at least one unexpired deadline on screen (no idle churn).
+  const [now, setNow] = useState(() => Date.now());
 
   async function reload() {
     setState((s) => (s === 'ok' ? s : 'loading'));
@@ -41,6 +59,13 @@ export function ApprovalsView() {
   useEffect(() => {
     void reload();
   }, []);
+
+  const hasLiveExpiry = items.some((a) => a.state === 'pending' && a.expires_at && !isExpired(a));
+  useEffect(() => {
+    if (!hasLiveExpiry) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [hasLiveExpiry]);
 
   const mySub = sessionState.value?.sub || '';
 
@@ -81,35 +106,44 @@ export function ApprovalsView() {
           const mine = a.approved_by === mySub;
           const expired = isExpired(a);
           const disabled = mine || expired;
+          const exp = a.expires_at ? remaining(a.expires_at, now) : null;
           return (
             <li key={a.id} class="approval-row" data-approval-id={a.id} data-requester={a.approved_by} data-expired={expired ? '1' : '0'}>
-              <span class="approval-kind">{a.kind}</span>{' '}
-              <span class="muted">
-                {t('approvals.target', { target: a.target || '—' })} <b>{a.approved_by}</b>
-                {mine ? t('approvals.you') : ''}
-              </span>{' '}
-              {a.expires_at && (
-                <span class={'badge ' + (expired ? 'badge-pending' : '')} data-approval-expires={a.expires_at}>
-                  {expired ? t('approvals.expired') : t('approvals.expires', { when: fmtDate(a.expires_at) })}
-                </span>
-              )}{' '}
-              <button
-                class="btn btn-primary"
-                data-approve-btn={a.id}
-                disabled={disabled}
-                title={mine ? t('approvals.self') : expired ? t('approvals.expired_note') : t('approvals.approve')}
-                onClick={() => void act(a.id, 'approve')}
-              >
-                {t('approvals.approve')}
-              </button>{' '}
-              <button
-                class="btn btn-quiet"
-                data-reject-btn={a.id}
-                disabled={expired}
-                onClick={() => void act(a.id, 'reject')}
-              >
-                {t('approvals.reject')}
-              </button>
+              <div class="approval-main">
+                <div class="approval-head">
+                  <span class="approval-kind">{a.kind}</span>
+                  <span class="four-pill-b">{t('approvals.four_eyes')}</span>
+                  {exp && (
+                    <span class="approval-expiry" data-urgency={exp.urgency} data-approval-expires={a.expires_at}>
+                      {exp.label}
+                    </span>
+                  )}
+                </div>
+                <div class="approval-meta">
+                  {t('approvals.target', { target: a.target || '—' })} <b class="approval-who">{a.approved_by}</b>
+                  {mine ? t('approvals.you') : ''}
+                </div>
+                {mine && <span class="approval-selfnote">{t('approvals.needs_other')}</span>}
+              </div>
+              <div class="approval-acts">
+                <button
+                  class="btn btn-primary"
+                  data-approve-btn={a.id}
+                  disabled={disabled}
+                  title={mine ? t('approvals.self') : expired ? t('approvals.expired_note') : t('approvals.approve')}
+                  onClick={() => void act(a.id, 'approve')}
+                >
+                  {t('approvals.approve')}
+                </button>
+                <button
+                  class="btn btn-quiet"
+                  data-reject-btn={a.id}
+                  disabled={expired}
+                  onClick={() => void act(a.id, 'reject')}
+                >
+                  {t('approvals.reject')}
+                </button>
+              </div>
             </li>
           );
         })}

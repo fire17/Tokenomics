@@ -62,6 +62,9 @@ import { useState } from 'preact/hooks';
 
 export function ConfigsView() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  // Loading state (VAL-SPA-LOADERR-001): true until the initial schema+configs
+  // fetch settles, so the first paint is an explicit loader, not a false-empty.
+  const [loading, setLoading] = useState(true);
 
   const controller = useRef<PreviewController | null>(null);
   if (!controller.current) {
@@ -96,6 +99,7 @@ export function ConfigsView() {
       }
       await refreshConfigs();
       if (can('approve')) await refreshApprovals();
+      setLoading(false);
     })();
     // Unsaved-edit guard (VAL-CONFIG-LINTGUARD-001): warn before discarding a
     // dirty editor — beforeunload for reload/close, navGuard for in-app nav.
@@ -145,6 +149,11 @@ export function ConfigsView() {
   return (
     <div class="view-configs" data-offline={offline.value ? '1' : '0'}>
       <h2>{t('configs.title')}</h2>
+      {loading && (
+        <p class="muted" data-configs-loading="1" role="status">
+          {t('configs.loading')}
+        </p>
+      )}
       <div class="config-layout">
         <ConfigList
           onEdit={(id, policy) => {
@@ -331,13 +340,16 @@ function Editor({
                 setRawErr('');
                 onChange(obj as Record<string, unknown>); // whole object → unknown fields preserved
               } catch (err) {
-                setRawErr(String(err));
+                // JSON.parse only throws SyntaxError; its message ("… at
+                // position N") is a genuine editing aid and carries no internal
+                // detail — surface it under human framing, never a raw String(err).
+                setRawErr(err instanceof Error ? err.message : '');
               }
             }}
           />
           {rawErr && (
             <p class="warn" data-raw-error>
-              {rawErr}
+              {t('configs.raw-invalid', { detail: rawErr })}
             </p>
           )}
         </div>

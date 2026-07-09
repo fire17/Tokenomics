@@ -24,7 +24,7 @@ import {
 import { freeze, offline } from '../store.jsx';
 import { sessionState } from '../session.jsx';
 import { acquire, release } from '../sse.js';
-import { t } from '../i18n.js';
+import { t, fmtDate } from '../i18n.js';
 import {
   approvalTitle,
   buildAssignPayload,
@@ -354,23 +354,31 @@ function FourEyesApproval({
           const allow = canApprove(a, mySub);
           return (
             <li key={a.id} class="approval-row" data-approval-id={a.id} data-requester={a.approved_by}>
-              <span class="approval-kind">{approvalTitle(a)}</span>{' '}
-              <span class="muted">
-                {t('deploy.approvals.target', { target: a.target || '—' })} <b>{a.approved_by}</b>
-                {mine ? t('deploy.approvals.you') : ''}
-              </span>{' '}
-              <button
-                class="btn btn-primary"
-                data-approve-btn={a.id}
-                disabled={!allow}
-                title={allow ? t('deploy.approvals.cosignTitle') : selfApprovalReason(a, mySub)}
-                onClick={() => void act(a.id, 'approve')}
-              >
-                {t('deploy.approvals.approve')}
-              </button>{' '}
-              <button class="btn btn-quiet" data-reject-btn={a.id} onClick={() => void act(a.id, 'reject')}>
-                {t('deploy.approvals.reject')}
-              </button>
+              <div class="approval-main">
+                <div class="approval-head">
+                  <span class="approval-kind">{approvalTitle(a)}</span>
+                  <span class="four-pill-b">{t('approvals.four_eyes')}</span>
+                </div>
+                <div class="approval-meta">
+                  {t('deploy.approvals.target', { target: a.target || '—' })} <b class="approval-who">{a.approved_by}</b>
+                  {mine ? t('deploy.approvals.you') : ''}
+                </div>
+                {mine && <span class="approval-selfnote">{t('approvals.needs_other')}</span>}
+              </div>
+              <div class="approval-acts">
+                <button
+                  class="btn btn-primary"
+                  data-approve-btn={a.id}
+                  disabled={!allow}
+                  title={allow ? t('deploy.approvals.cosignTitle') : selfApprovalReason(a, mySub)}
+                  onClick={() => void act(a.id, 'approve')}
+                >
+                  {t('deploy.approvals.approve')}
+                </button>
+                <button class="btn btn-quiet" data-reject-btn={a.id} onClick={() => void act(a.id, 'reject')}>
+                  {t('deploy.approvals.reject')}
+                </button>
+              </div>
             </li>
           );
         })}
@@ -496,7 +504,7 @@ function DeployHistory({ deploys }: { deploys: DeployRecord[] }) {
         <tbody>
           {deploys.map((d) => (
             <tr key={d.id} data-deploy-row={d.id} data-deploy-mode={d.mode}>
-              <td>{new Date(d.at).toLocaleString()}</td>
+              <td>{fmtDate(d.at)}</td>
               <td>{d.target}</td>
               <td class="mono">{d.rev.slice(0, 10)}</td>
               <td>{d.mode}</td>

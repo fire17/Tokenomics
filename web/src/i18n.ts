@@ -148,6 +148,7 @@ export const en: Catalog = {
   'configs.object-summary': 'object — edit in Raw JSON',
   'configs.pending-approvals': 'Pending four-eyes approvals',
   'configs.per-device-impact': 'Per-device impact',
+  'configs.raw-invalid': 'Invalid JSON — {detail}',
   'configs.rollback': 'Rollback',
   'configs.rollback-confirm-body': 'Re-assign rev {rev} ({name}) as the org default and re-issue every device with a re-signed desired state. The rev chain is not altered.',
   'configs.rollback-confirm-title': 'Roll back to this revision?',
@@ -441,6 +442,7 @@ export const en: Catalog = {
   'home.usage-consent-required': 'usage consent required',
   'home.viridis-token-weighted': 'viridis · token-weighted ×',
   // shell
+  'shell.menu': 'Menu',
   'shell.toggle_dir': 'Toggle text direction (LTR/RTL)',
   // skills
   'skills.col_harness': 'Harness',
