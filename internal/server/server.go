@@ -121,6 +121,14 @@ type Server struct {
 	// kill-switch KPI reads it (VAL-FLEET-009).
 	freezeMu    sync.Mutex
 	freezeUntil time.Time
+
+	// Staged-rollout engine state (revamp B3): live ring/wave progressions keyed
+	// by rollout id, guarded by rolloutMu. rolloutOrder preserves creation order
+	// for stable listings. The progression is driven off the deploy scheduler tick
+	// (evaluateRollouts) and recorded to durable history as DeployRecord rows.
+	rolloutMu    sync.Mutex
+	rolloutsByID map[string]*RolloutStatus
+	rolloutOrder []string
 }
 
 // New builds a Server from cfg and wires the middleware chain and routes.
@@ -151,7 +159,8 @@ func New(cfg Config) *Server {
 		alerter:       cfg.Alerter,
 		loginRedirect: cfg.LoginRedirect,
 
-		stopSSE: make(chan struct{}),
+		stopSSE:      make(chan struct{}),
+		rolloutsByID: map[string]*RolloutStatus{},
 	}
 	if s.loginRedirect == "" {
 		s.loginRedirect = "/"

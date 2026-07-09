@@ -188,7 +188,12 @@ func (s *Server) StartDeployScheduler(ctx context.Context, interval time.Duratio
 			case <-s.stopSSE:
 				return
 			case <-t.C:
-				s.runDuePeriodicDeploys(ctx, s.now())
+				now := s.now()
+				s.runDuePeriodicDeploys(ctx, now)
+				// The staged-rollout engine advances on the same tick + clock
+				// (revamp B3): promote approved pending rollouts and advance/roll-back
+				// running ones. No separate goroutine — one loop, one clock seam.
+				s.evaluateRollouts(ctx, now)
 			}
 		}
 	}()

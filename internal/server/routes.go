@@ -64,6 +64,18 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/assignments/{id}", s.withCSRF(s.withIdempotency(ic, s.handleDeleteAssignment)))
 	mux.HandleFunc("GET /v1/deploys", s.handleDeployHistory)
 
+	// Staged rollout ring/wave engine (revamp B3): create a ring-by-ring
+	// progression over a config rev (pending→ring0→…→complete) with per-ring
+	// dwell + success/failure thresholds and auto-rollback. A fleet-wide ("*")
+	// rollout is queued behind a distinct-approver four-eyes approval and does not
+	// enter ring0 until co-signed (VAL-RBAC-003); a scoped rollout is CanTarget-
+	// gated. GET surfaces ring-by-ring progress for the SPA; abort halts + rolls
+	// back. Mutations are CSRF- + Idempotency-guarded like every admin write.
+	mux.HandleFunc("POST /v1/rollouts", s.withCSRF(s.withIdempotency(ic, s.handleCreateRollout)))
+	mux.HandleFunc("GET /v1/rollouts", s.handleListRollouts)
+	mux.HandleFunc("GET /v1/rollouts/{id}", s.handleRolloutStatus)
+	mux.HandleFunc("POST /v1/rollouts/{id}/abort", s.withCSRF(s.withIdempotency(ic, s.handleAbortRollout)))
+
 	// OpenAPI document over all /v1 admin routes, embedding the policy.Policy
 	// JSON-schema (RES-22, VAL-OPENAPI-001).
 	mux.HandleFunc("GET /v1/openapi.json", s.handleOpenAPI)

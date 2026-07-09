@@ -286,9 +286,14 @@ type DeployRecord struct {
 	Target       string    `json:"target"`
 	ConfigID     string    `json:"config_id"`
 	Rev          string    `json:"rev"`
-	Mode         string    `json:"mode"` // "manual" | "periodic"
+	Mode         string    `json:"mode"` // "manual" | "periodic" | "rollout" | "rollback"
 	Actor        string    `json:"actor"`
 	At           time.Time `json:"at"`
+	// Ring tags a per-ring row emitted by the staged-rollout engine
+	// (pending→ring0→…→complete). Empty for a plain manual/periodic deploy; set
+	// to the ring name for a Mode="rollout"/"rollback" progression row so the
+	// deploy-history log reads ring-by-ring (revamp B3).
+	Ring string `json:"ring,omitempty"`
 }
 
 // VersionBucket is one row of the pre-aggregated fleet version-drift histogram
