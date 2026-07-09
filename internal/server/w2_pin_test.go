@@ -95,14 +95,18 @@ func TestW2_ReadinessNotReadyWhenProbeFails(t *testing.T) {
 	}
 
 	// Injected failing probe → ready:false.
-	downSrv := New(Config{Store: fx.Store, Auth: HeaderAuth, AgentID: HeaderAgentID, Logger: quiet,
-		Ready: func(context.Context) bool { return false }})
+	downSrv := New(Config{
+		Store: fx.Store, Auth: HeaderAuth, AgentID: HeaderAgentID, Logger: quiet,
+		Ready: func(context.Context) bool { return false },
+	})
 	if code, ready := readReady(downSrv); ready {
 		t.Fatalf("failing probe healthz = code %d ready=%v, want ready=false", code, ready)
 	}
 	// Injected passing probe → ready:true (the endpoint honors the probe both ways).
-	upSrv := New(Config{Store: fx.Store, Auth: HeaderAuth, AgentID: HeaderAgentID, Logger: quiet,
-		Ready: func(context.Context) bool { return true }})
+	upSrv := New(Config{
+		Store: fx.Store, Auth: HeaderAuth, AgentID: HeaderAgentID, Logger: quiet,
+		Ready: func(context.Context) bool { return true },
+	})
 	if _, ready := readReady(upSrv); !ready {
 		t.Fatalf("passing probe healthz ready=false, want true")
 	}
@@ -254,8 +258,10 @@ func TestW2_RateLimitFailClosed_APISurface(t *testing.T) {
 
 	// A sanity probe on a healthy limiter first would perturb the forced state;
 	// instead prove the route itself works on a second, unsaturated server.
-	healthy := New(Config{Store: fx.Store, Auth: HeaderAuth, AgentID: HeaderAgentID, Logger: quiet,
-		RateLimit: RateConfig{PerMinute: 60, Burst: 20}, Now: func() time.Time { return base }})
+	healthy := New(Config{
+		Store: fx.Store, Auth: HeaderAuth, AgentID: HeaderAgentID, Logger: quiet,
+		RateLimit: RateConfig{PerMinute: 60, Burst: 20}, Now: func() time.Time { return base },
+	})
 	if w := doB1(healthy, "GET", "/v1/desired", map[string]string{"X-Dev-ID": "fresh-dev"}, "", ""); w.Code == http.StatusTooManyRequests {
 		t.Fatalf("healthy limiter denied the control request (%d) — test premise broken", w.Code)
 	}

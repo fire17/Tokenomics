@@ -113,7 +113,8 @@ func renewCapture(t *testing.T, f *os.File) string {
 // key path so the fixture is host-independent.
 func renewEnrolledFixture(t *testing.T) (serverURL string, m interface {
 	DenylistCert(ctx context.Context, serial string) error
-}, stateDir string) {
+}, stateDir string,
+) {
 	t.Helper()
 	t.Setenv("TOKENOMICS_NO_KEYCHAIN", "1")
 	mem, err := store.New()

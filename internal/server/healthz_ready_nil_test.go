@@ -51,8 +51,10 @@ func TestHealthz_NilReadyDefaultsToRealStoreProbe(t *testing.T) {
 
 	// Ready nil + failing store: the default probe must surface the failure.
 	// Before 7ba701a this returned a fake ready:true.
-	down := New(Config{Store: brokenApprovalsStore{fx.Store}, Auth: HeaderAuth,
-		AgentID: HeaderAgentID, Logger: quiet})
+	down := New(Config{
+		Store: brokenApprovalsStore{fx.Store}, Auth: HeaderAuth,
+		AgentID: HeaderAgentID, Logger: quiet,
+	})
 	if code, ready := readReady(down); code != http.StatusOK || ready {
 		t.Fatalf("nil Ready + failing store: healthz = code %d ready=%v, want 200 ready=false", code, ready)
 	}
