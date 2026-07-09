@@ -17,6 +17,10 @@ import (
 // report-driven. The store seam alone is pinned by TestTouchDev_*; this drives the
 // real HTTP path so the wiring in requireAgent can never silently vanish again
 // (it was missing between 089d9aa and this test's introduction).
+//
+// Dossier: revamp-A2-agent-loop.md B6 — LastSeen was frozen at the enroll-time
+// default (store/enroll.go:62-63, CreateDev's LastSeen=now), so stale devices
+// were undetectable; the assertion below proves the heartbeat moves it past that.
 func TestRequireAgent_TouchesLastSeen(t *testing.T) {
 	ctx := context.Background()
 	base := time.Date(2026, 7, 9, 12, 0, 0, 0, time.UTC)

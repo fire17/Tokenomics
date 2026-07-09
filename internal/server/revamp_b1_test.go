@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,31 @@ func TestB1_ConsentCSRF(t *testing.T) {
 	agent := map[string]string{"X-Dev-ID": "dev-alice"}
 	if w := doB1(srv, "POST", "/v1/consent", agent, "", `{"scope":"usage","action":"grant"}`); w.Code != http.StatusOK {
 		t.Fatalf("agent self-grant = %d, want 200 (body %s)", w.Code, w.Body.String())
+	}
+}
+
+// TestB1_ConsentRouteRegistration pins the wiring itself: the "POST /v1/consent"
+// registration in routes.go must sit inside the withCSRF(withIdempotency(...))
+// chain like its sibling admin mutations (VAL-CSRF-CONSENT-001; dossier
+// revamp-A1-server-plane.md gap 1, landed 7ba701a). A future re-route that drops
+// the CSRF wrapper fails here even if no behavioral test exercises the new path.
+func TestB1_ConsentRouteRegistration(t *testing.T) {
+	src, err := os.ReadFile("routes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reg string
+	for _, ln := range strings.Split(string(src), "\n") {
+		if strings.Contains(ln, `"POST /v1/consent"`) {
+			reg = strings.TrimSpace(ln)
+			break
+		}
+	}
+	if reg == "" {
+		t.Fatal("routes.go: POST /v1/consent registration not found")
+	}
+	if !strings.Contains(reg, "s.withCSRF(s.withIdempotency(") {
+		t.Fatalf("POST /v1/consent registration lost the withCSRF(withIdempotency(...)) chain: %s", reg)
 	}
 }
 
