@@ -1841,7 +1841,7 @@ th {
   bottom: 0;
   width: 3px;
   border-radius: var(--r-pill);
-  background: var(--accent);
+  background: var(--rail-color, var(--accent));
 }
 
 /* ============================================================================
@@ -2057,22 +2057,12 @@ input.audit-filter[type='date'] {
   padding: var(--sp-3) var(--sp-3) var(--sp-3) calc(var(--sp-3) + 4px);
   overflow: hidden;
 }
-/* Accent rail — indigo while pending; the expired row drops to muted so a lapsed
-   request reads as inert at a glance (color is redundant, never alone: the
-   "expired" badge + disabled control carry it too). */
-.approval-row::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--accent);
-}
-.approval-row[data-expired='1']::before {
-  background: var(--muted);
-}
+/* Accent rail via the shared .accent-rail util (VAL-DESIGN-TOKENS-001, A4 R2-5)
+   — indigo while pending; the expired row drops to muted so a lapsed request
+   reads as inert at a glance (color is redundant, never alone: the "expired"
+   badge + disabled control carry it too). */
 .approval-row[data-expired='1'] {
+  --rail-color: var(--muted);
   opacity: 0.72;
 }
 .approval-main {
@@ -2094,7 +2084,7 @@ input.audit-filter[type='date'] {
 }
 /* 4-EYES marker — every request in this queue needs a distinct co-signer. */
 .four-pill-b {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   font-weight: 700;
   text-transform: uppercase;
@@ -2302,7 +2292,7 @@ input.audit-filter[type='date'] {
 .assign-table th,
 .deploy-table th {
   text-align: start;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-weight: 650;
@@ -2509,7 +2499,7 @@ input.audit-filter[type='date'] {
   background: var(--crit-weak);
 }
 .chip-draft {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2664,14 +2654,14 @@ input.audit-filter[type='date'] {
 }
 .view-fleet .tile-name {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9.5px;
+  font-size: 11px;
   opacity: 0.82;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .view-fleet .tile-off-copy {
-  font-size: 8.5px;
+  font-size: 11px;
   line-height: 1.15;
   color: var(--muted);
 }
@@ -2681,15 +2671,15 @@ input.audit-filter[type='date'] {
   position: absolute;
   inset-block-start: 4px;
   inset-inline-end: 4px;
-  min-inline-size: 15px;
-  block-size: 15px;
+  min-inline-size: 16px;
+  block-size: 16px;
   padding: 0 3px;
   display: grid;
   place-items: center;
   border-radius: var(--r-pill);
   background: var(--crit);
   color: #fff;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

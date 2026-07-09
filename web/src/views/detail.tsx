@@ -294,6 +294,7 @@ function AdminChatPanel({ devId }: { devId: string }) {
           class="chat-input"
           data-chat-input
           rows={2}
+          aria-label={t('detail.chat-title')}
           placeholder={t('detail.chat-placeholder')}
           value={draft}
           disabled={sending}

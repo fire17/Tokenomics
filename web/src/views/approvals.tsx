@@ -113,7 +113,7 @@ export function ApprovalsView() {
           const disabled = mine || expired;
           const exp = a.expires_at ? remaining(a.expires_at, now) : null;
           return (
-            <li key={a.id} class="approval-row" data-approval-id={a.id} data-requester={a.approved_by} data-expired={expired ? '1' : '0'}>
+            <li key={a.id} class="approval-row accent-rail" data-approval-id={a.id} data-requester={a.approved_by} data-expired={expired ? '1' : '0'}>
               <div class="approval-main">
                 <div class="approval-head">
                   <span class="approval-kind">{a.kind}</span>
