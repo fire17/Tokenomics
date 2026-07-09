@@ -129,6 +129,7 @@ export function EnrollView() {
           ) : pending.length === 0 ? (
             <p class="muted" data-pending-empty="1">{t('enroll.none_pending')}</p>
           ) : (
+            <div class="table-scroll">
             <table class="pending-table" data-pending-table>
               <thead>
                 <tr>
@@ -160,6 +161,7 @@ export function EnrollView() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
           {confirmRevoke && (
             <ConfirmDialog

@@ -63,7 +63,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .eyebrow {
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
@@ -434,7 +434,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .kpi-label {
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -1816,4 +1816,21 @@ th {
 .table-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/* accent-rail: the one token'd left side-stripe (A4 R1). Non-home surfaces use
+   this instead of ad-hoc ::before bars; the aurora/flux home stripes are their
+   own DNA (rule 9) and are intentionally left as-is. */
+.accent-rail {
+  position: relative;
+}
+.accent-rail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
 }

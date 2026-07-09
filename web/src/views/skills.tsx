@@ -33,6 +33,7 @@ export function DevSkillsView({ devId }: { devId: string }) {
         <p class="muted">{t('skills.none_visible')}</p>
       )}
       {skills !== null && skills.length > 0 && (
+        <div class="table-scroll">
         <table class="skills-table">
           <thead>
             <tr>
@@ -57,6 +58,7 @@ export function DevSkillsView({ devId }: { devId: string }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

@@ -272,6 +272,7 @@ function AssignWizard({
             <input
               data-window-start="1"
               type="text"
+              aria-label={t('deploy.window-start')}
               placeholder="09:00"
               value={f.window?.start || ''}
               onInput={(e) => setWindow({ start: (e.target as HTMLInputElement).value })}
@@ -279,6 +280,7 @@ function AssignWizard({
             <input
               data-window-end="1"
               type="text"
+              aria-label={t('deploy.window-end')}
               placeholder="17:00"
               value={f.window?.end || ''}
               onInput={(e) => setWindow({ end: (e.target as HTMLInputElement).value })}
@@ -286,6 +288,7 @@ function AssignWizard({
             <input
               data-window-tz="1"
               type="text"
+              aria-label={t('deploy.window-tz')}
               placeholder="America/New_York"
               value={f.window?.tz || ''}
               onInput={(e) => setWindow({ tz: (e.target as HTMLInputElement).value })}
@@ -414,6 +417,7 @@ function AssignmentList({
     <section class="assignment-list card" data-assignment-list="1">
       <h3>{t('deploy.list.title')}</h3>
       {assignments.length === 0 && <p class="muted">{t('deploy.list.empty')}</p>}
+      <div class="table-scroll">
       <table class="assign-table">
         <thead>
           <tr>
@@ -463,6 +467,7 @@ function AssignmentList({
           ))}
         </tbody>
       </table>
+      </div>
       {note && <p class="muted" data-deploy-note="1">{note}</p>}
     </section>
   );
@@ -477,6 +482,7 @@ function DeployHistory({ deploys }: { deploys: DeployRecord[] }) {
         {t('deploy.history.title')} <span class="muted">({deploys.length})</span>
       </h3>
       {deploys.length === 0 && <p class="muted">{t('deploy.history.empty')}</p>}
+      <div class="table-scroll">
       <table class="deploy-table">
         <thead>
           <tr>
@@ -499,6 +505,7 @@ function DeployHistory({ deploys }: { deploys: DeployRecord[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

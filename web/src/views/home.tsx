@@ -32,7 +32,8 @@ import {
 } from '../store.jsx';
 import { acquire, release } from '../sse.js';
 import { getFleet, getFleetUsage, type UsageReport } from '../api.js';
-import { getApprovals, approveApproval, rejectApproval, type Approval } from '../config/api.js';
+import { listApprovals as getApprovals, approveApproval, rejectApproval } from '../api.js';
+import type { Approval } from '../config/api.js';
 import { navigate } from '../router.jsx';
 import { can, sessionState } from '../session.jsx';
 import { formatKPI, formatMultiplier, heroDelta, tileColors, tileState } from '../fleetmodel.js';

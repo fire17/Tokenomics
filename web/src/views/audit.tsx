@@ -134,6 +134,7 @@ export function AuditView() {
       {state === 'ok' && filtered.length === 0 && entries.length > 0 && (
         <p class="muted" data-audit-nomatch="1">{t('audit.no_match')}</p>
       )}
+      <div class="table-scroll">
       <table class="audit-table">
         <thead>
           <tr>
@@ -158,6 +159,7 @@ export function AuditView() {
           ))}
         </tbody>
       </table>
+      </div>
       {nextCursor !== undefined && nextCursor > 0 && (
         <button class="btn" data-audit-more="" onClick={() => void loadPage(nextCursor)}>
           {t('audit.load_more')}

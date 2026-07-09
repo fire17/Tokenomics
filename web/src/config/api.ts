@@ -98,25 +98,10 @@ export interface Approval {
   payload?: Record<string, string>;
 }
 
-/** getApprovals lists the pending four-eyes queue (approver capability). */
-export async function getApprovals(): Promise<Approval[]> {
-  const resp = await apiFetch('/approvals');
-  if (!resp.ok) throw new Error('approvals: ' + resp.status);
-  const body = await resp.json();
-  return (body.approvals || []) as Approval[];
-}
-
-/** approveApproval co-signs a pending op; a distinct approver (≠ initiator)
- * applies it (VAL-CONFIG-004). */
-export async function approveApproval(id: string): Promise<Response> {
-  return apiFetch('/approvals/' + encodeURIComponent(id) + '/approve', { method: 'POST' });
-}
-
-/** rejectApproval declines a pending four-eyes op — the initiator's request
- * does not take effect (POST /v1/approvals/{id}/reject). */
-export async function rejectApproval(id: string): Promise<Response> {
-  return apiFetch('/approvals/' + encodeURIComponent(id) + '/reject', { method: 'POST' });
-}
+// The approvals CLIENT (getApprovals/approveApproval/rejectApproval) is unified
+// in api.ts (listApprovals/approveApproval/rejectApproval) per W-SPA-APPROVALS-INBOX;
+// the duplicate pair that lived here was removed. The Approval TYPE stays here as
+// the shared shape its config/home consumers import.
 
 /** getPolicySchema fetches the openapi `Policy` JSON-schema that drives the
  * SchemaForm and the client lint (VAL-CONFIG-006/008, RES-22). */

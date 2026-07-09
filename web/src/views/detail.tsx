@@ -349,6 +349,7 @@ function SystemHarnessPanel({ inv }: { inv: InventoryResponse }) {
       {harnesses.length === 0 ? (
         <p class="muted" data-harness-empty>{t('detail.harness-empty')}</p>
       ) : (
+        <div class="table-scroll">
         <table class="harness-table">
           <thead>
             <tr>
@@ -371,6 +372,7 @@ function SystemHarnessPanel({ inv }: { inv: InventoryResponse }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );
@@ -405,6 +407,7 @@ function UsageCostView({ inv, usageGranted }: { inv: InventoryResponse; usageGra
             <dd data-usage-asof>{usage.as_of || '—'}</dd>
           </dl>
           {usage.by_model.length > 0 && (
+            <div class="table-scroll">
             <table class="usage-table">
               <thead>
                 <tr>
@@ -429,6 +432,7 @@ function UsageCostView({ inv, usageGranted }: { inv: InventoryResponse; usageGra
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </>
       )}
@@ -457,6 +461,7 @@ function CompliancePanel({ inv }: { inv: InventoryResponse }) {
         </p>
       )}
       {perRec.length > 0 ? (
+        <div class="table-scroll">
         <table class="compliance-table">
           <thead>
             <tr>
@@ -487,6 +492,7 @@ function CompliancePanel({ inv }: { inv: InventoryResponse }) {
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
         <p class="muted" data-compliance-empty>{t('detail.compliance-empty')}</p>
       )}
@@ -543,6 +549,7 @@ function SkillRoster({
       ) : skills.length === 0 ? (
         <p class="muted">{t('detail.no-skills')}</p>
       ) : (
+        <div class="table-scroll">
         <table class="skills-table">
           <thead>
             <tr>
@@ -578,6 +585,7 @@ function SkillRoster({
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );

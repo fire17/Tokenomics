@@ -7,6 +7,7 @@
 import { useState } from 'preact/hooks';
 import { breakGlass } from '../api.js';
 import { initSession } from '../session.jsx';
+import { ConfirmDialog } from './confirmdialog.jsx';
 import { t } from '../i18n.js';
 
 export function BreakGlassPanel() {
@@ -14,6 +15,7 @@ export function BreakGlassPanel() {
   const [cred, setCred] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [confirm, setConfirm] = useState(false);
 
   async function submit() {
     if (cred.trim() === '' || busy) return;
@@ -76,12 +78,25 @@ export function BreakGlassPanel() {
           class="btn btn-danger"
           data-action="break-glass-submit"
           disabled={busy || cred.trim() === ''}
-          onClick={() => void submit()}
+          onClick={() => setConfirm(true)}
         >
           {busy ? t('breakglass.submitting') : t('breakglass.submit')}
         </button>
       </div>
       {err && <p class="warn" data-break-glass-error="1">{err}</p>}
+      {confirm && (
+        <ConfirmDialog
+          title={t('breakglass.confirm-title')}
+          message={t('breakglass.confirm-body')}
+          confirmLabel={t('breakglass.submit')}
+          danger
+          onConfirm={() => {
+            setConfirm(false);
+            void submit();
+          }}
+          onCancel={() => setConfirm(false)}
+        />
+      )}
     </div>
   );
 }

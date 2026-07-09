@@ -66,6 +66,7 @@ export function UsageView() {
           <section class="panel" data-panel="top-consumers">
             <h3>{t('usage.top-consumers')}</h3>
             {report.top_consumers && report.top_consumers.length > 0 ? (
+              <div class="table-scroll">
               <table class="usage-table">
                 <thead>
                   <tr>
@@ -86,6 +87,7 @@ export function UsageView() {
                   ))}
                 </tbody>
               </table>
+              </div>
             ) : (
               <p class="muted" data-consumers-empty>{t('usage.consumers-empty')}</p>
             )}
@@ -96,6 +98,7 @@ export function UsageView() {
           <section class="panel" data-panel="by-model">
             <h3>{t('usage.by-model')}</h3>
             {report.by_model.length > 0 ? (
+              <div class="table-scroll">
               <table class="usage-table">
                 <thead>
                   <tr>
@@ -120,6 +123,7 @@ export function UsageView() {
                   ))}
                 </tbody>
               </table>
+              </div>
             ) : (
               <p class="muted">{t('usage.by-model-empty')}</p>
             )}
@@ -152,6 +156,7 @@ function VersionsPanel() {
       {err && vers === null && <LoadError message={err} onRetry={loadVersions} />}
       {vers === null && !err && <p class="muted">{t('usage.loading-short')}</p>}
       {vers !== null && (
+        <div class="table-scroll">
         <table class="usage-table" data-versions-total={vers.total}>
           <thead>
             <tr>
@@ -174,6 +179,7 @@ function VersionsPanel() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );

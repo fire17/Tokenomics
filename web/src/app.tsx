@@ -3,6 +3,7 @@
 // polling timer anywhere in the SPA: SSE is the single live channel (P23).
 import { Shell } from './shell.jsx';
 import { Router } from './router.jsx';
+import { ErrorBoundary } from './components/errorboundary.jsx';
 import { initSession } from './session.jsx';
 import { fleetEtag, loadCachedFleet } from './store.jsx';
 import { checkHealthz } from './api.js';
@@ -32,7 +33,9 @@ boot();
 export function App() {
   return (
     <Shell>
-      <Router />
+      <ErrorBoundary>
+        <Router />
+      </ErrorBoundary>
     </Shell>
   );
 }

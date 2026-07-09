@@ -77,6 +77,8 @@ export const en: Catalog = {
   'approvals.you': ' (you)',
 
   // break-glass emergency access
+  'breakglass.confirm-body': 'This mints an emergency admin session and is audited. Continue only if SSO is unavailable.',
+  'breakglass.confirm-title': 'Use emergency break-glass access?',
   'breakglass.error': 'break-glass failed: {status}',
   'breakglass.failed': 'Break-glass authentication failed.',
   'breakglass.help': 'Emergency access when SSO is unavailable. Single-use; every attempt is audited.',
@@ -87,6 +89,10 @@ export const en: Catalog = {
   'breakglass.submitting': 'Authenticating…',
   'breakglass.unconfigured': 'Break-glass is not configured on this server.',
   'breakglass.used': 'This break-glass credential was already used.',
+
+  'error.boundary-body': 'This view hit an unexpected error. Reload to recover — your session is unaffected.',
+  'error.boundary-title': 'Something went wrong',
+  'error.reload': 'Reload',
 
   // ---- app-wide view copy (VAL-UI-007 full-app i18n sweep) --------------------
   // audit
@@ -129,6 +135,7 @@ export const en: Catalog = {
   'configs.empty': 'No configs yet — author one in the editor.',
   'configs.initiated-by': '· initiated by',
   'configs.lint-invalid': 'Policy invalid — fix to preview:',
+  'configs.name-label': 'Config name',
   'configs.named-configs': 'Named configs',
   'configs.no-changes': 'No policy changes.',
   'configs.object-summary': 'object — edit in Raw JSON',
@@ -210,6 +217,9 @@ export const en: Catalog = {
   'deploy.list.pendingBlocked': 'Assignment is pending approval — deploy blocked until approved.',
   'deploy.list.title': 'Assignments',
   'deploy.surfaceUnavailable': 'Deploy surface unavailable.',
+  'deploy.window-end': 'Deploy window end (HH:MM)',
+  'deploy.window-start': 'Deploy window start (HH:MM)',
+  'deploy.window-tz': 'Deploy window timezone',
   // detail
   'detail.agent-version': 'Agent version',
   'detail.arch': 'Arch',

@@ -32,10 +32,8 @@ import {
 } from '../config/model.js';
 import { PreviewController } from '../config/preview.js';
 import {
-  approveApproval,
   clearOrgDefault,
   deleteConfig,
-  getApprovals,
   getConfigs,
   getPolicySchema,
   previewConfig,
@@ -43,7 +41,9 @@ import {
   setOrgDefault,
   type Approval,
 } from '../config/api.js';
-import { rollbackConfig } from '../api.js';
+// Approvals client is unified in api.ts (W-SPA-APPROVALS-INBOX); config/api.ts's
+// duplicate pair was removed. getApprovals is api.ts's listApprovals.
+import { rollbackConfig, listApprovals as getApprovals, approveApproval } from '../api.js';
 import { navGuard } from '../router.jsx';
 import {
   cacheRevs,
@@ -347,6 +347,7 @@ function Editor({
         <input
           class="config-name-input"
           data-config-name
+          aria-label={t('configs.name-label')}
           placeholder="config name"
           value={name}
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
