@@ -97,13 +97,24 @@ type mockChannel struct {
 
 func (m *mockChannel) client() *http.Client {
 	mux := http.NewServeMux()
+	relPayload := func(w http.ResponseWriter) {
+		fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":%q,"browser_download_url":%q},{"name":"checksums.txt","browser_download_url":%q}]}`,
+			m.tag, m.assetName, testBase+"/dl/"+m.assetName, testBase+"/dl/checksums.txt")
+	}
 	mux.HandleFunc("/repos/fire17/Tokenomics/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		if m.notFound {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":%q,"browser_download_url":%q},{"name":"checksums.txt","browser_download_url":%q}]}`,
-			m.tag, m.assetName, testBase+"/dl/"+m.assetName, testBase+"/dl/checksums.txt")
+		relPayload(w)
+	})
+	// releases/tags/v{version} — the version-pinned enterprise resolve path.
+	mux.HandleFunc("/repos/fire17/Tokenomics/releases/tags/", func(w http.ResponseWriter, r *http.Request) {
+		if m.notFound {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		relPayload(w)
 	})
 	mux.HandleFunc("/dl/", func(w http.ResponseWriter, r *http.Request) {
 		switch filepath.Base(r.URL.Path) {
@@ -256,5 +267,101 @@ func TestApply_ChecksumMismatch_Refuses(t *testing.T) {
 		if strings.HasPrefix(e.Name(), ".tokenomics-update-") {
 			t.Errorf("leftover temp file: %s", e.Name())
 		}
+	}
+}
+
+// ReleaseFor resolves the EXACT pinned version (enterprise server-driven path),
+// with no newer/older comparison — the caller already chose the version.
+func TestReleaseFor_ResolvesPinnedVersion(t *testing.T) {
+	m := &mockChannel{tag: "v0.9.0", assetName: "tokenomics_0.9.0_linux_amd64.tar.gz", archive: []byte("x"), sum: "d"}
+	// current is NEWER than the pinned target — ReleaseFor must still resolve it
+	// (downgrade is the caller's guarded decision, not ReleaseFor's).
+	rel, err := testUpdater("1.5.0", m).ReleaseFor(context.Background(), "0.9.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel.Version != "0.9.0" {
+		t.Errorf("Version = %q, want 0.9.0", rel.Version)
+	}
+	if rel.AssetURL == "" || rel.ChecksumURL == "" {
+		t.Errorf("asset/checksum URL unset: %+v", rel)
+	}
+}
+
+// A pinned version that is not published (404) is a real error, not "nothing to do".
+func TestReleaseFor_UnpublishedVersion_Errors(t *testing.T) {
+	m := &mockChannel{notFound: true}
+	if _, err := testUpdater("1.0.0", m).ReleaseFor(context.Background(), "9.9.9"); err == nil {
+		t.Fatal("expected an error for an unpublished pinned version")
+	}
+}
+
+// WantSHA256 binds Apply to a ROOT-signed digest: even when checksums.txt AGREES
+// with the archive, a mismatch against the authorized digest refuses the swap.
+func TestApply_WantSHA256Mismatch_Refuses(t *testing.T) {
+	archive := makeTarGz(t, []byte("real bytes"))
+	sum := sha256.Sum256(archive)
+	m := &mockChannel{
+		tag:       "v1.0.0",
+		assetName: "tokenomics_1.0.0_linux_amd64.tar.gz",
+		archive:   archive,
+		sum:       hex.EncodeToString(sum[:]), // checksums.txt is CORRECT
+	}
+
+	fake := filepath.Join(t.TempDir(), "tokenomics")
+	if err := os.WriteFile(fake, []byte("OLD BINARY"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orig := executablePath
+	executablePath = func() (string, error) { return fake, nil }
+	t.Cleanup(func() { executablePath = orig })
+
+	u := testUpdater("0.1.25", m)
+	rel, err := u.Check(context.Background())
+	if err != nil || rel == nil {
+		t.Fatalf("Check: rel=%v err=%v", rel, err)
+	}
+	// Authorize a DIFFERENT digest than the (valid) archive.
+	rel.WantSHA256 = "1111111111111111111111111111111111111111111111111111111111111111"
+	err = u.Apply(context.Background(), rel)
+	if err == nil || !strings.Contains(err.Error(), "authorized release digest") {
+		t.Fatalf("expected authorized-digest refusal, got %v", err)
+	}
+	if got, _ := os.ReadFile(fake); string(got) != "OLD BINARY" {
+		t.Errorf("binary was swapped despite digest mismatch: %q", got)
+	}
+}
+
+// The happy path: WantSHA256 that MATCHES the archive lets the swap proceed.
+func TestApply_WantSHA256Match_Swaps(t *testing.T) {
+	newBin := []byte("#!/bin/sh\necho new\n")
+	archive := makeTarGz(t, newBin)
+	sum := sha256.Sum256(archive)
+	m := &mockChannel{
+		tag:       "v1.0.0",
+		assetName: "tokenomics_1.0.0_linux_amd64.tar.gz",
+		archive:   archive,
+		sum:       hex.EncodeToString(sum[:]),
+	}
+
+	fake := filepath.Join(t.TempDir(), "tokenomics")
+	if err := os.WriteFile(fake, []byte("OLD BINARY"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orig := executablePath
+	executablePath = func() (string, error) { return fake, nil }
+	t.Cleanup(func() { executablePath = orig })
+
+	u := testUpdater("0.1.25", m)
+	rel, err := u.ReleaseFor(context.Background(), "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel.WantSHA256 = hex.EncodeToString(sum[:]) // matches the archive
+	if err := u.Apply(context.Background(), rel); err != nil {
+		t.Fatalf("Apply with matching digest: %v", err)
+	}
+	if got, _ := os.ReadFile(fake); !bytes.Equal(got, newBin) {
+		t.Errorf("binary not swapped: %q", got)
 	}
 }

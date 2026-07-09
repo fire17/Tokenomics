@@ -2,17 +2,45 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"math/rand"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"tokenomics/internal/enroll"
+	"tokenomics/internal/selfupdate"
+	"tokenomics/internal/sign"
 	"tokenomics/internal/wire"
 )
+
+// releaseUpdater is the fetch+swap seam the run loop drives for a SERVER-PINNED
+// release (DesiredState.Release). It is the version-targeted subset of
+// selfupdate.Updater: resolve the exact version the fleet named, then verify +
+// atomically swap it. Tests inject a fake so no live network is touched.
+type releaseUpdater interface {
+	ReleaseFor(ctx context.Context, version string) (*selfupdate.Release, error)
+	Apply(ctx context.Context, rel *selfupdate.Release) error
+}
+
+// newReleaseUpdater is the production constructor (the public GitHub releases
+// channel). The run-loop tests replace it with an in-memory fake.
+var newReleaseUpdater = func() releaseUpdater { return selfupdate.NewGitHubUpdater(version) }
+
+// loopState carries what one resident loop remembers ACROSS ticks: the policy
+// version last converged (the desired-change trigger), the release version
+// already swapped to (so a restart-pending update never re-downloads), and the
+// last release version we emitted a terminal status for (so a steady-state or
+// permanently-refused pointer is not re-logged every tick).
+type loopState struct {
+	lastApplied     uint64
+	updatedTo       string
+	releaseReported string
+}
 
 // runAgentRun implements `tokenomics agent run` — the resident device control
 // loop (B3), the ONE consumer that closes the severed sync→apply→report→renew
@@ -27,13 +55,14 @@ func runAgentRun(args []string, stdout, stderr *os.File) int {
 	fs := flag.NewFlagSet("tokenomics agent run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var (
-		server      string
-		interval    time.Duration
-		renewBefore time.Duration
-		devID       string
-		insecure    bool
-		dryRun      bool
-		once        bool
+		server         string
+		interval       time.Duration
+		renewBefore    time.Duration
+		devID          string
+		insecure       bool
+		dryRun         bool
+		once           bool
+		allowDowngrade bool
 	)
 	fs.StringVar(&server, "server", "", "control-plane base URL, e.g. https://host:8443 (required)")
 	fs.DurationVar(&interval, "interval", 5*time.Minute, "poll interval between ticks")
@@ -42,6 +71,7 @@ func runAgentRun(args []string, stdout, stderr *os.File) int {
 	fs.BoolVar(&insecure, "insecure", false, "skip TLS verification (dev/test only; real transport pins server SPKI + mTLS)")
 	fs.BoolVar(&dryRun, "dry-run", false, "plan applies without mutating and skip the report push")
 	fs.BoolVar(&once, "once", false, "run a single tick then exit (no sleep)")
+	fs.BoolVar(&allowDowngrade, "allow-downgrade", false, "permit a server-pinned release OLDER than the running version (default: refuse — forward-only)")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, `tokenomics agent run — resident device loop: sync → apply-on-change → report → renew
 
@@ -72,9 +102,9 @@ it converges to the last signature-verified DesiredState even between ticks.`)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	var lastApplied uint64
+	var st loopState
 	for {
-		runTick(server, stateDir, devID, insecure, dryRun, renewBefore, &lastApplied, stdout, stderr)
+		runTick(server, stateDir, devID, insecure, dryRun, allowDowngrade, renewBefore, &st, stdout, stderr)
 		if once {
 			return 0
 		}
@@ -92,7 +122,7 @@ it converges to the last signature-verified DesiredState even between ticks.`)
 // (the same shape the one-shot verbs emit). lastApplied is carried across ticks
 // so an unchanged desired version is a no-op — the unified nudge/desired-change
 // dispatch is exactly this version-advance test.
-func runTick(server, stateDir, devID string, insecure, dryRun bool, renewBefore time.Duration, lastApplied *uint64, stdout, stderr *os.File) {
+func runTick(server, stateDir, devID string, insecure, dryRun, allowDowngrade bool, renewBefore time.Duration, st *loopState, stdout, stderr *os.File) {
 	syncArgs := []string{"--server", server, "--state", stateDir}
 	if devID != "" {
 		syncArgs = append(syncArgs, "--dev-id", devID)
@@ -102,9 +132,11 @@ func runTick(server, stateDir, devID string, insecure, dryRun bool, renewBefore 
 	}
 	_ = runAgentSync(syncArgs, stdout, stderr)
 
+	cached, haveCached := loadCachedDesired(stateDir)
+
 	// Desired-change dispatch: apply only when the cached (verified) version
 	// advanced past what we last converged to. This is the single reaction site.
-	if cached, ok := loadCachedDesired(stateDir); desiredAdvanced(cached, ok, *lastApplied) {
+	if desiredAdvanced(cached, haveCached, st.lastApplied) {
 		applyArgs := []string{"--from-cache", "--json"}
 		if dryRun {
 			applyArgs = append(applyArgs, "--dry-run")
@@ -113,18 +145,20 @@ func runTick(server, stateDir, devID string, insecure, dryRun bool, renewBefore 
 		// Converged: 0 (live) or 5 (converged-from-cache advisory). Record the
 		// version and push a fresh report so the fleet console sees reality.
 		if code == 0 || code == 5 {
-			*lastApplied = cached.Version
+			st.lastApplied = cached.Version
 			if !dryRun {
-				reportArgs := []string{"--server", server, "--state", stateDir}
-				if devID != "" {
-					reportArgs = append(reportArgs, "--dev-id", devID)
-				}
-				if insecure {
-					reportArgs = append(reportArgs, "--insecure")
-				}
-				_ = runAgentPush(reportArgs, stdout, stderr)
+				pushReport(server, stateDir, devID, insecure, stdout, stderr)
 			}
 		}
+	}
+
+	// Release-drift dispatch: converge the running BINARY to the fleet-pinned
+	// version (DesiredState.Release). Independent of the policy trigger — a
+	// release can advance while policy holds. A nil pointer is a no-op
+	// (forward-tolerant). Never crashes the loop; a failed update just retries
+	// on the next tick.
+	if haveCached {
+		reconcileRelease(cached.Release, server, stateDir, devID, insecure, dryRun, allowDowngrade, st, stdout, stderr)
 	}
 
 	// Renew when the cert is within the renewal window (reuses doRenew via
@@ -132,6 +166,137 @@ func runTick(server, stateDir, devID string, insecure, dryRun bool, renewBefore 
 	if inRenewalWindow(stateDir, agentNow(), renewBefore) {
 		_ = renewOnce(server, stateDir, devID, insecure, stdout, stderr)
 	}
+}
+
+// reconcileRelease converges the running binary to the fleet-pinned release
+// (DesiredState.Release), reporting an honest one-line JSON status for every
+// outcome. It is the ONE consumer of the previously dead-wired release pointer
+// (A2 dossier B4). Safety, in order:
+//
+//   - A nil pointer is a no-op (empty = "no release pinned", forward-tolerant).
+//   - It never DOWNGRADES (compareSemver) unless --allow-downgrade was set.
+//   - It verifies the pointer's ROOT signature (sign.VerifyRelease) against the
+//     pinned trust anchor BEFORE any download — a sub-key-only or forged pointer
+//     is refused, code release_sig_invalid, and never swapped.
+//   - The download is bound to the ROOT-signed SHA256 (Release.WantSHA256), so a
+//     forged GitHub asset cannot pass even if checksums.txt agrees.
+//   - Any failure (verify, resolve, download, checksum, swap) is REPORTED and
+//     returns — it never panics or exits, so the resident loop survives and the
+//     next tick retries.
+//
+// updatedTo guards a restart-pending swap from re-downloading; releaseReported
+// silences steady-state / permanently-refused pointers so only real transitions
+// (and transient retryable failures) log.
+func reconcileRelease(ptr *wire.ReleasePtr, server, stateDir, devID string, insecure, dryRun, allowDowngrade bool, st *loopState, stdout, stderr *os.File) {
+	if ptr == nil {
+		return // no release pinned — nothing to converge
+	}
+	target := strings.TrimPrefix(ptr.Version, "v")
+	running := strings.TrimPrefix(version, "v")
+
+	// Already swapped this version (binary on disk, awaiting restart): do not
+	// re-download identical bytes every tick.
+	if st.updatedTo == target {
+		return
+	}
+
+	switch cmp := selfupdate.CompareSemver(target, running); {
+	case cmp == 0:
+		// The fleet pinned our current version — steady state. Log once.
+		if st.releaseReported != target {
+			printSyncStatus(stdout, map[string]any{"code": "release-current", "version": target})
+			st.releaseReported = target
+		}
+		return
+	case cmp < 0 && !allowDowngrade:
+		// A pinned version OLDER than ours: refuse unless explicitly allowed. This
+		// is terminal for this pointer (won't self-heal), so log once.
+		if st.releaseReported != target {
+			printSyncStatus(stdout, map[string]any{
+				"code": "release_downgrade_refused", "running": running, "target": target,
+			})
+			st.releaseReported = target
+		}
+		return
+	}
+
+	// Verify the ROOT signature of the pointer against the pinned trust anchor
+	// BEFORE downloading anything. A bad signature is terminal for this pointer.
+	pins, err := loadTrustPins(stateDir)
+	if err != nil {
+		if st.releaseReported != target {
+			printSyncStatus(stdout, map[string]any{
+				"code": sign.CodeReleaseInvalid, "version": target, "reason": "no trust anchor: " + err.Error(),
+			})
+			st.releaseReported = target
+		}
+		return
+	}
+	ts := sign.TrustStore{Keys: pins.Keys, VersionFloor: pins.VersionFloor}
+	if verr := sign.VerifyRelease(*ptr, "", ts, agentNow()); verr != nil {
+		reason := verr.Error()
+		var ve *sign.VerifyError
+		if errors.As(verr, &ve) {
+			reason = ve.Reason
+		}
+		if st.releaseReported != target {
+			printSyncStatus(stdout, map[string]any{
+				"code": sign.CodeReleaseInvalid, "version": target, "reason": reason, "accepted": false,
+			})
+			st.releaseReported = target
+		}
+		return
+	}
+
+	// Dry-run: the pointer is authorized and an update WOULD happen, but we do not
+	// touch the binary.
+	if dryRun {
+		if st.releaseReported != target {
+			printSyncStatus(stdout, map[string]any{
+				"code": "release-would-update", "running": running, "target": target,
+			})
+			st.releaseReported = target
+		}
+		return
+	}
+
+	// Fetch + swap. Any error here is TRANSIENT-retryable (network/checksum): it is
+	// reported but NOT marked terminal, so the next tick retries.
+	ctx := context.Background()
+	u := newReleaseUpdater()
+	rel, err := u.ReleaseFor(ctx, target)
+	if err != nil {
+		printSyncStatus(stdout, map[string]any{"code": "release_update_failed", "version": target, "reason": err.Error()})
+		return
+	}
+	rel.WantSHA256 = ptr.SHA256 // bind the swap to the ROOT-signed digest
+	if err := u.Apply(ctx, rel); err != nil {
+		printSyncStatus(stdout, map[string]any{"code": "release_update_failed", "version": target, "reason": err.Error()})
+		return
+	}
+
+	// Swapped. The running process is still the OLD binary until it restarts, so
+	// record updatedTo (no re-download) and report honestly. Push a report so the
+	// fleet console sees the converging device.
+	st.updatedTo = target
+	printSyncStatus(stdout, map[string]any{
+		"code": "release-updated", "from": running, "to": target, "restart_pending": true,
+	})
+	pushReport(server, stateDir, devID, insecure, stdout, stderr)
+}
+
+// pushReport sends a fresh consent-filtered report to the control plane (the
+// post-converge fleet-console refresh), reusing the loop's transport flags. It is
+// a package var so the loop tests can stub the network side effect.
+var pushReport = func(server, stateDir, devID string, insecure bool, stdout, stderr *os.File) {
+	reportArgs := []string{"--server", server, "--state", stateDir}
+	if devID != "" {
+		reportArgs = append(reportArgs, "--dev-id", devID)
+	}
+	if insecure {
+		reportArgs = append(reportArgs, "--insecure")
+	}
+	_ = runAgentPush(reportArgs, stdout, stderr)
 }
 
 // desiredAdvanced reports whether a freshly-cached desired unit is newer than the

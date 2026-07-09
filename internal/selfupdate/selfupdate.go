@@ -37,6 +37,14 @@ type Release struct {
 	AssetName   string `json:"asset"`        // archive filename, e.g. tokenomics_1.0.0_darwin_arm64.tar.gz
 	AssetURL    string `json:"asset_url"`    // archive download URL
 	ChecksumURL string `json:"checksum_url"` // checksums.txt download URL
+
+	// WantSHA256 optionally binds Apply to an EXPECTED archive digest (hex). When
+	// set, Apply requires sha256(archive)==WantSHA256 IN ADDITION to the
+	// checksums.txt match — the enterprise server-driven path threads the
+	// ROOT-signed ReleasePtr.SHA256 here so a compromised GitHub asset (or a
+	// forged checksums.txt) cannot swap an un-authorized binary. Empty = no
+	// extra binding (the `tokenomics update` path relies on checksums.txt alone).
+	WantSHA256 string `json:"want_sha256,omitempty"`
 }
 
 // Updater is the §C self-update seam: resolve whether a newer release exists, and
@@ -117,9 +125,46 @@ func (g *GitHubUpdater) Check(ctx context.Context) (*Release, error) {
 	if compareSemver(latest, strings.TrimPrefix(g.current, "v")) <= 0 {
 		return nil, nil // already current (or ahead) — never downgrade
 	}
+	return g.buildRelease(latest, gr)
+}
 
-	assetName := g.assetName(latest)
-	rel := &Release{Version: latest, AssetName: assetName}
+// ReleaseFor resolves a SPECIFIC published release by version (the enterprise
+// server-driven path: DesiredState.Release names the exact version to converge
+// to). It fetches GET /releases/tags/v{version} and returns the installable
+// Release for the running GOOS/GOARCH — WITHOUT any newer/older comparison. The
+// caller (the agent run loop) already decided this is the desired version and
+// guards downgrades; ReleaseFor only resolves the artifact URLs. A 404 (the
+// server pinned a version that is not published for this platform) is a real
+// error, not "nothing to do".
+func (g *GitHubUpdater) ReleaseFor(ctx context.Context, version string) (*Release, error) {
+	v := strings.TrimPrefix(version, "v")
+	url := fmt.Sprintf("%s/repos/%s/%s/releases/tags/v%s", g.apiBase, g.owner, g.repo, v)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	res, err := g.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return nil, fmt.Errorf("github releases/tags/v%s returned %s: %s", v, res.Status, strings.TrimSpace(string(body)))
+	}
+	var gr ghRelease
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&gr); err != nil {
+		return nil, fmt.Errorf("decode release: %w", err)
+	}
+	return g.buildRelease(v, gr)
+}
+
+// buildRelease pairs a resolved version with the asset + checksums URLs for the
+// running platform, pulled from the release's asset list.
+func (g *GitHubUpdater) buildRelease(version string, gr ghRelease) (*Release, error) {
+	assetName := g.assetName(version)
+	rel := &Release{Version: version, AssetName: assetName}
 	for _, a := range gr.Assets {
 		switch a.Name {
 		case assetName:
@@ -129,10 +174,10 @@ func (g *GitHubUpdater) Check(ctx context.Context) (*Release, error) {
 		}
 	}
 	if rel.AssetURL == "" {
-		return nil, fmt.Errorf("release %s has no asset %q for %s/%s", latest, assetName, g.goos, g.goarch)
+		return nil, fmt.Errorf("release %s has no asset %q for %s/%s", version, assetName, g.goos, g.goarch)
 	}
 	if rel.ChecksumURL == "" {
-		return nil, fmt.Errorf("release %s has no checksums.txt", latest)
+		return nil, fmt.Errorf("release %s has no checksums.txt", version)
 	}
 	return rel, nil
 }
@@ -172,8 +217,14 @@ func (g *GitHubUpdater) Apply(ctx context.Context, rel *Release) error {
 		return fmt.Errorf("checksums.txt has no entry for %s", rel.AssetName)
 	}
 	got := sha256.Sum256(archive)
-	if hex.EncodeToString(got[:]) != want {
+	gotHex := hex.EncodeToString(got[:])
+	if gotHex != want {
 		return fmt.Errorf("checksum mismatch for %s: refusing to install", rel.AssetName)
+	}
+	// Enterprise binding: when the caller threaded a ROOT-signed expected digest,
+	// the archive MUST match it too — a forged checksums.txt alone cannot pass.
+	if rel.WantSHA256 != "" && gotHex != rel.WantSHA256 {
+		return fmt.Errorf("archive sha256 does not match the authorized release digest: refusing to install")
 	}
 
 	bin, err := extractBinary(rel.AssetName, archive, g.goos)
@@ -316,6 +367,11 @@ func swapExecutable(bin []byte) error {
 	}
 	return nil
 }
+
+// CompareSemver is the exported entry point to compareSemver for callers outside
+// this package (the agent run loop's release-drift guard): -1 if a<b, 0 if
+// equal, +1 if a>b, using the same never-panic dotted-core + prerelease rules.
+func CompareSemver(a, b string) int { return compareSemver(a, b) }
 
 // compareSemver compares two dotted versions with optional -prerelease suffixes.
 // Returns -1 if a<b, 0 if equal, +1 if a>b. Numeric core is compared field by
