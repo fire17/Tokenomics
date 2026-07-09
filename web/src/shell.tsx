@@ -61,24 +61,38 @@ export function Shell({ children }: { children: ComponentChildren }) {
             <span class="brand-tag">Admin</span>
           </span>
         </div>
+        {/* IA regroup (A4 R1-1): 9 flat links → 4 capability-aware clusters —
+            Overview · Fleet · Control · Admin — divided by a thin rule (not
+            per-group eyebrows, which the design bans). Routes are unchanged;
+            this is grouping only. A cluster whose links are all capability-
+            hidden is not rendered, so a divider never dangles. */}
         <nav class="app-nav" aria-label="Primary">
-          <RouteLink href="/">{t('nav.home')}</RouteLink>
-          <RouteLink href="/fleet">{t('nav.fleet')}</RouteLink>
-          {/* Usage/cost dashboard — read_fleet capability (spine also enforces it). */}
-          {can('read_fleet') && <RouteLink href="/usage">{t('nav.usage')}</RouteLink>}
-          {/* Configs is capability-gated UX; the spine enforces config_write too. */}
-          {can('config_write') && <RouteLink href="/configs">{t('nav.configs')}</RouteLink>}
-          {/* Deploy: assign/deploy a config to one/all devs (deploy capability;
-              the spine enforces it too, VAL-DEPLOY-*). */}
-          {can('deploy') && <RouteLink href="/deploy">{t('nav.deploy')}</RouteLink>}
-          {/* Staged-rollout / version view (W-SPA-ROLLOUT) — read_fleet. */}
-          {can('read_fleet') && <RouteLink href="/rollout">{t('nav.rollout')}</RouteLink>}
-          {/* Suggestion review queue — config_write capability (VAL-DEPLOY-014). */}
-          {can('config_write') && <RouteLink href="/suggestions">{t('nav.suggestions')}</RouteLink>}
-          {/* Enrollment token management — manage_admins capability. */}
-          {can('manage_admins') && <RouteLink href="/enroll">{t('nav.enroll')}</RouteLink>}
-          {/* Audit is capability-gated UX; the spine enforces read_audit too. */}
-          {can('read_audit') && <RouteLink href="/audit">{t('nav.audit')}</RouteLink>}
+          <span class="nav-cluster">
+            <RouteLink href="/">{t('nav.home')}</RouteLink>
+          </span>
+          {/* Fleet: the read-side fleet surfaces. /fleet is ungated; usage +
+              rollout need read_fleet (the spine enforces it too). */}
+          <span class="nav-cluster">
+            <RouteLink href="/fleet">{t('nav.fleet')}</RouteLink>
+            {can('read_fleet') && <RouteLink href="/usage">{t('nav.usage')}</RouteLink>}
+            {can('read_fleet') && <RouteLink href="/rollout">{t('nav.rollout')}</RouteLink>}
+          </span>
+          {/* Control: the change-the-fleet surfaces (config_write / deploy;
+              the spine enforces both, VAL-DEPLOY-*). */}
+          {(can('config_write') || can('deploy')) && (
+            <span class="nav-cluster">
+              {can('config_write') && <RouteLink href="/configs">{t('nav.configs')}</RouteLink>}
+              {can('deploy') && <RouteLink href="/deploy">{t('nav.deploy')}</RouteLink>}
+              {can('config_write') && <RouteLink href="/suggestions">{t('nav.suggestions')}</RouteLink>}
+            </span>
+          )}
+          {/* Admin: enrollment (manage_admins) + audit (read_audit). */}
+          {(can('manage_admins') || can('read_audit')) && (
+            <span class="nav-cluster">
+              {can('manage_admins') && <RouteLink href="/enroll">{t('nav.enroll')}</RouteLink>}
+              {can('read_audit') && <RouteLink href="/audit">{t('nav.audit')}</RouteLink>}
+            </span>
+          )}
         </nav>
         <div class="app-actions">
           <button

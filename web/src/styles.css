@@ -32,6 +32,20 @@
   --viz: #3fc0a2;
   --ring-track: #232b3a;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 8px 30px -18px rgba(0, 0, 0, 0.7);
+  /* Radius scale (DESIGN.md canonical) — one ladder for every corner. Circles
+     use 50% and micro-stripes 3px directly; everything else picks a rung. */
+  --r-xs: 5px;
+  --r-sm: 8px;
+  --r-md: 9px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-pill: 999px;
+  /* Spacing scale (DESIGN.md canonical). */
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --sp-xl: 20px;
 }
 * {
   box-sizing: border-box;
@@ -75,7 +89,7 @@ body {
 .auth-box {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   padding: 32px 40px;
   text-align: center;
 }
@@ -104,7 +118,7 @@ body {
 .brand-mark {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   display: grid;
   place-items: center;
   color: #fff;
@@ -122,19 +136,33 @@ body {
   letter-spacing: -0.01em;
 }
 .brand-tag {
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--accent-strong);
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--accent-weak);
   border: 1px solid var(--accent-line);
 }
 .app-nav {
   display: flex;
   gap: 3px;
+  align-items: center;
+}
+/* IA clusters (A4 R1-1): Overview | Fleet | Control | Admin, separated by a
+   thin 1px divider — not per-group eyebrows (those are banned). Empty clusters
+   are not rendered, so a divider never dangles. */
+.nav-cluster {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.nav-cluster + .nav-cluster {
+  margin-inline-start: 6px;
+  padding-inline-start: 9px;
+  border-inline-start: 1px solid var(--border);
 }
 .app-nav a {
   color: var(--muted);
@@ -142,7 +170,7 @@ body {
   font-weight: 550;
   font-size: 13px;
   padding: 6px 11px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   transition: background 0.15s, color 0.15s;
 }
 .app-nav a:hover {
@@ -168,7 +196,7 @@ body {
   gap: 9px;
   padding: 4px 4px 4px 11px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--card);
 }
 .user-who {
@@ -182,11 +210,11 @@ body {
   color: var(--text);
 }
 .user-org {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 .role-pill {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -194,7 +222,7 @@ body {
   background: var(--good-weak);
   border: 1px solid color-mix(in srgb, var(--good) 40%, transparent);
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
 }
 .avatar {
   width: 27px;
@@ -216,6 +244,10 @@ body {
   .app-nav {
     gap: 1px;
   }
+  .nav-cluster + .nav-cluster {
+    margin-inline-start: 3px;
+    padding-inline-start: 5px;
+  }
   .user-who {
     display: none;
   }
@@ -228,7 +260,7 @@ body {
   background: var(--card);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--r-md);
   padding: 8px 13px;
   font-size: 13px;
   font-weight: 600;
@@ -290,7 +322,7 @@ body {
   display: inline-block;
   margin: 8px 0 0 20px;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-size: 12px;
 }
 .chip-retry {
@@ -314,7 +346,7 @@ body {
 .tile {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   padding: 10px 12px;
 }
 .tile-name {
@@ -364,7 +396,7 @@ th {
 .md-code {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 10px 12px;
   overflow-x: auto;
   white-space: pre-wrap;
@@ -387,23 +419,23 @@ th {
 }
 .view-configs { padding: 1rem; }
 .config-layout { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; }
-.config-list { flex: 1 1 280px; min-width: 260px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; }
+.config-list { flex: 1 1 280px; min-width: 260px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.75rem 1rem; }
 .config-editor-col { flex: 2 1 480px; min-width: 320px; display: flex; flex-direction: column; gap: 1rem; }
 .config-list ul { list-style: none; margin: 0; padding: 0; }
 .config-list li { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
 .config-list .star { color: var(--amber); font-size: 1.1em; }
 .config-list .config-name { font-weight: 600; }
 .config-list .config-rev { color: var(--muted); font-size: 0.85em; }
-.config-editor, .diff-view, .assign-wizard { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; }
+.config-editor, .diff-view, .assign-wizard { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 1rem; }
 .editor-tabs .tab { background: none; border: none; color: var(--muted); padding: 0.4rem 0.8rem; cursor: pointer; border-bottom: 2px solid transparent; }
 .editor-tabs .tab.active { color: var(--text); border-bottom-color: var(--accent); }
 .schema-form { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
 .schema-field { display: flex; align-items: center; gap: 0.5rem; justify-content: space-between; }
 .schema-field .field-label { color: var(--muted); }
-.schema-field input[type=text], .schema-field input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 0.3rem 0.5rem; }
-.raw-json { width: 100%; min-height: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.schema-field input[type=text], .schema-field input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.3rem 0.5rem; }
+.raw-json { width: 100%; min-height: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.6rem; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .editor-actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
-.config-name-input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 0.35rem 0.5rem; }
+.config-name-input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.35rem 0.5rem; }
 .preview-summary { display: flex; align-items: center; gap: 1.5rem; font-size: 1.15rem; margin-bottom: 0.5rem; }
 .preview-summary .affected strong { color: var(--accent); font-size: 1.4rem; }
 .agg-arc { font-variant-numeric: tabular-nums; color: var(--green); }
@@ -416,12 +448,12 @@ th {
 .diff-entry .op-label { color: var(--muted); font-size: 0.85em; min-width: 4.5em; }
 .diff-entry .entry-label { font-weight: 600; }
 .delta-pills ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.delta-pill { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.6rem; font-variant-numeric: tabular-nums; font-size: 0.85em; }
+.delta-pill { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 0.15rem 0.6rem; font-variant-numeric: tabular-nums; font-size: 0.85em; }
 .formula { color: var(--muted); font-size: 0.85em; border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.75rem; }
 .assign-wizard { margin-top: 1.25rem; }
 .assign-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
-.assign-row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 0.35rem; }
-.chip-draft { background: var(--amber); color: #000; border-radius: 4px; padding: 0 0.4rem; font-size: 0.75em; }
+.assign-row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.35rem; }
+.chip-draft { background: var(--amber); color: #000; border-radius: var(--r-xs); padding: 0 0.4rem; font-size: 0.75em; }
 
 /* ---- Home / Fleet overview (route "/") ------------------------------------- */
 .view-home {
@@ -1194,11 +1226,11 @@ th {
 }
 
 .panel {
-  border: 1px solid var(--border, #2a2a2a);
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
   padding: 0.9rem 1.1rem;
   margin: 0.9rem 0;
-  background: var(--panel-bg, rgba(255, 255, 255, 0.02));
+  background: var(--card);
 }
 .panel h3 {
   margin: 0 0 0.6rem;
@@ -1207,7 +1239,7 @@ th {
 .panel h4 {
   margin: 0.8rem 0 0.4rem;
   font-size: 0.85rem;
-  opacity: 0.8;
+  color: var(--text-2);
 }
 
 /* key/value grid used by system + usage panels */
@@ -1218,7 +1250,7 @@ th {
   margin: 0;
 }
 .kv dt {
-  opacity: 0.7;
+  color: var(--muted);
   font-size: 0.85rem;
 }
 .kv dd {
@@ -1234,8 +1266,8 @@ th {
   margin: 0.4rem 0 0.2rem;
 }
 .chip-scope {
-  background: rgba(120, 160, 255, 0.16);
-  border-radius: 999px;
+  background: var(--accent-weak);
+  border-radius: var(--r-pill);
   padding: 0.05rem 0.55rem;
   font-size: 0.75rem;
   font-family: var(--mono, monospace);
@@ -1256,10 +1288,10 @@ th {
 .pending-table th,
 .skills-table th {
   text-align: left;
-  opacity: 0.6;
+  color: var(--muted);
   font-weight: 600;
   padding: 0.25rem 0.6rem 0.25rem 0;
-  border-bottom: 1px solid var(--border, #2a2a2a);
+  border-bottom: 1px solid var(--border);
 }
 .harness-table td,
 .usage-table td,
@@ -1267,7 +1299,7 @@ th {
 .pending-table td,
 .skills-table td {
   padding: 0.28rem 0.6rem 0.28rem 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid var(--border-soft);
   font-variant-numeric: tabular-nums;
 }
 .usage-table td:not(:first-child),
@@ -1276,10 +1308,10 @@ th {
 }
 
 .compliance-table tr.rec-bad td {
-  color: var(--red, #ff6b6b);
+  color: var(--red);
 }
 .compliance-table tr.rec-ok td:last-child {
-  color: var(--green, #4caf50);
+  color: var(--green);
 }
 
 /* Admin↔dev chat panel (§D bi-directional secured chat) */
@@ -1298,9 +1330,9 @@ th {
   flex-direction: column;
   gap: 0.15rem;
   padding: 0.4rem 0.6rem;
-  border-radius: 9px;
-  border: 1px solid var(--border, #2a2a2a);
-  background: var(--card-2, rgba(255, 255, 255, 0.03));
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--card-2);
   max-width: 85%;
 }
 .chat-msg-admin {
@@ -1334,10 +1366,10 @@ th {
   flex: 1;
   resize: vertical;
   min-height: 2.4rem;
-  background: var(--bg, #111);
+  background: var(--bg);
   color: var(--text);
-  border: 1px solid var(--border, #2a2a2a);
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
   padding: 0.45rem 0.6rem;
   font: inherit;
   font-size: 0.9rem;
@@ -1364,8 +1396,8 @@ th {
 }
 
 .enroll-once {
-  border: 1px solid var(--amber, #e0a030);
-  border-radius: 8px;
+  border: 1px solid var(--amber);
+  border-radius: var(--r-sm);
   padding: 0.7rem 1rem;
   margin: 0.8rem 0;
 }
@@ -1380,8 +1412,8 @@ th {
   display: inline-block;
   height: 10px;
   min-width: 2px;
-  background: var(--accent, #6ea8ff);
-  border-radius: 3px;
+  background: var(--accent);
+  border-radius: var(--r-xs);
   vertical-align: middle;
 }
 
@@ -1418,7 +1450,7 @@ th {
 .rollout-rail {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   padding: 0.6rem 0.8rem;
 }
 .rail-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
@@ -1428,13 +1460,13 @@ th {
   margin-block-start: 0.4rem;
   block-size: 10px;
   background: var(--ring-track);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   overflow: hidden;
 }
 .rail-fill {
   block-size: 100%;
   background: var(--good);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   transition: inline-size 320ms ease;
 }
 /* Halted rail: red fill + a text/icon banner — never color alone (VAL-UI-004). */
@@ -1458,7 +1490,7 @@ th {
 .prog-stage {
   background: var(--card-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 0.35rem 0.6rem;
   display: flex;
   gap: 0.4rem;
@@ -1484,7 +1516,7 @@ th {
   inset-inline-start: 2px;
   background: var(--warn-weak);
   color: var(--warn);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   padding: 0 0.25rem;
   font-size: 0.62rem;
   font-weight: 700;
@@ -1493,7 +1525,7 @@ th {
 
 /* Skeleton loaders (VAL-UI-011) — placeholders that preserve layout, not a bare
    spinner. The shimmer freezes under prefers-reduced-motion (below). */
-.skeleton { display: block; background: var(--card-2); border-radius: 4px; position: relative; overflow: hidden; }
+.skeleton { display: block; background: var(--card-2); border-radius: var(--r-xs); position: relative; overflow: hidden; }
 .skeleton::after {
   content: '';
   position: absolute;
@@ -1571,9 +1603,9 @@ th {
 
 /* LoadError — a fetch failure surfaced distinctly from an empty result. */
 .load-error {
-  border: 1px solid var(--crit, #ee6f6f);
-  background: var(--crit-weak, rgba(238, 111, 111, 0.12));
-  border-radius: 8px;
+  border: 1px solid var(--crit);
+  background: var(--crit-weak);
+  border-radius: var(--r-sm);
   padding: 0.8rem 1rem;
   margin: 0.6rem 0;
   display: flex;
@@ -1601,7 +1633,7 @@ th {
   width: 100%;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   padding: 1.1rem 1.25rem;
   box-shadow: var(--shadow);
 }
@@ -1618,4 +1650,63 @@ th {
 /* Persistent "shown once — save it now" callout on the enroll secret. */
 .enroll-callout {
   margin: 0 0 0.5rem;
+}
+
+/* ============================================================================
+   B2 design-system additive utilities (A4 R1-2 / R1-3): the FormField
+   primitive + the wide-table scroll wrapper. Token-driven; additive only —
+   views adopt these in B4, nothing here is retrofitted onto existing views.
+   ========================================================================== */
+
+/* FormField (formfield.tsx) — a real <label>, the control, a help line, and an
+   inline error, with a proper focus-visible ring. Placeholder is a supplement,
+   never the label. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-xs);
+  margin-block-end: var(--sp-md);
+}
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.field-req {
+  color: var(--crit);
+}
+.field-control {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+  transition: border-color 0.15s;
+}
+.field-control:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.field-invalid .field-control {
+  border-color: var(--crit);
+}
+.field-help {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.field-error {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--crit);
+}
+
+/* Wide-table scroll wrapper (A4 R1-2): a data table overflows horizontally
+   INSIDE this box instead of forcing the whole page to scroll on mobile. */
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
