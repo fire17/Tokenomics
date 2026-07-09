@@ -3,7 +3,7 @@
 // GET /v1/audit?cursor. Every governed action is audit-visible (vision §E).
 import { useEffect, useState } from 'preact/hooks';
 import { getAuditPage, verifyAuditChain } from '../api.js';
-import { t } from '../i18n.js';
+import { t, fmtDate } from '../i18n.js';
 import type { AuditEntry } from '../api.gen.js';
 
 export function AuditView() {
@@ -11,7 +11,7 @@ export function AuditView() {
   const [nextCursor, setNextCursor] = useState<number | undefined>(undefined);
   const [total, setTotal] = useState(0);
   const [state, setState] = useState<'loading' | 'ok' | 'forbidden' | 'error'>('loading');
-  const [verify, setVerify] = useState<string>('');
+  const [verify, setVerify] = useState<{ text: string; ok: boolean } | null>(null);
   // Client-side filter over the LOADED pages (actor/action substring + date
   // range). Load more to bring more rows into the filterable window.
   const [fActor, setFActor] = useState('');
@@ -77,93 +77,132 @@ export function AuditView() {
       <h2>
         {t('audit.log')} <span class="muted">{t('audit.entries', { total })}</span>
       </h2>
-      <button
-        class="btn"
-        data-audit-verify=""
-        onClick={async () => {
-          try {
-            const v = await verifyAuditChain();
-            setVerify(v.ok ? t('audit.chain_intact') : t('audit.chain_broken', { at: v.broken_at }));
-          } catch {
-            setVerify(t('audit.verify_failed'));
-          }
-        }}
-      >
-        {t('audit.verify_chain')}
-      </button>
-      {verify && <span class="muted"> {verify}</span>}
-      <div class="audit-filters" data-audit-filters="1">
-        <input
-          class="audit-filter"
-          data-audit-filter="actor"
-          type="text"
-          placeholder={t('audit.filter_actor')}
-          value={fActor}
-          onInput={(e) => setFActor((e.target as HTMLInputElement).value)}
-        />
-        <input
-          class="audit-filter"
-          data-audit-filter="action"
-          type="text"
-          placeholder={t('audit.filter_action')}
-          value={fAction}
-          onInput={(e) => setFAction((e.target as HTMLInputElement).value)}
-        />
-        <input
-          class="audit-filter"
-          data-audit-filter="from"
-          type="date"
-          aria-label={t('audit.filter_from')}
-          value={fFrom}
-          onInput={(e) => setFFrom((e.target as HTMLInputElement).value)}
-        />
-        <input
-          class="audit-filter"
-          data-audit-filter="to"
-          type="date"
-          aria-label={t('audit.filter_to')}
-          value={fTo}
-          onInput={(e) => setFTo((e.target as HTMLInputElement).value)}
-        />
-        <button class="btn btn-quiet" data-audit-export="" disabled={filtered.length === 0} onClick={exportJSON}>
-          {t('audit.export', { count: filtered.length })}
+      <div class="audit-toolbar">
+        <button
+          class="btn"
+          data-audit-verify=""
+          onClick={async () => {
+            try {
+              const v = await verifyAuditChain();
+              setVerify({
+                text: v.ok ? t('audit.chain_intact') : t('audit.chain_broken', { at: v.broken_at }),
+                ok: v.ok,
+              });
+            } catch {
+              setVerify({ text: t('audit.verify_failed'), ok: false });
+            }
+          }}
+        >
+          {t('audit.verify_chain')}
         </button>
+        {verify && (
+          <span
+            class={'chain-status ' + (verify.ok ? 'chain-status-ok' : 'chain-status-bad')}
+            role="status"
+            aria-live="polite"
+            data-audit-verify-ok={verify.ok ? '1' : '0'}
+          >
+            {verify.text}
+          </span>
+        )}
+        {entries.length > 0 && (
+          <div class="audit-filters" data-audit-filters="1">
+            <input
+              class="audit-filter"
+              data-audit-filter="actor"
+              type="text"
+              placeholder={t('audit.filter_actor')}
+              value={fActor}
+              onInput={(e) => setFActor((e.target as HTMLInputElement).value)}
+            />
+            <input
+              class="audit-filter"
+              data-audit-filter="action"
+              type="text"
+              placeholder={t('audit.filter_action')}
+              value={fAction}
+              onInput={(e) => setFAction((e.target as HTMLInputElement).value)}
+            />
+            <input
+              class="audit-filter"
+              data-audit-filter="from"
+              type="date"
+              aria-label={t('audit.filter_from')}
+              value={fFrom}
+              onInput={(e) => setFFrom((e.target as HTMLInputElement).value)}
+            />
+            <input
+              class="audit-filter"
+              data-audit-filter="to"
+              type="date"
+              aria-label={t('audit.filter_to')}
+              value={fTo}
+              onInput={(e) => setFTo((e.target as HTMLInputElement).value)}
+            />
+            <button class="btn btn-quiet" data-audit-export="" disabled={filtered.length === 0} onClick={exportJSON}>
+              {t('audit.export', { count: filtered.length })}
+            </button>
+          </div>
+        )}
       </div>
-      {state === 'loading' && <p class="muted">{t('audit.loading')}</p>}
-      {state === 'error' && <p class="warn">{t('audit.unavailable')}</p>}
-      {state === 'ok' && filtered.length === 0 && entries.length > 0 && (
-        <p class="muted" data-audit-nomatch="1">{t('audit.no_match')}</p>
+      {state === 'loading' && (
+        <p class="muted" role="status" aria-live="polite">
+          {t('audit.loading')}
+        </p>
       )}
-      <div class="table-scroll">
-      <table class="audit-table">
-        <thead>
-          <tr>
-            <th>{t('audit.col_seq')}</th>
-            <th>{t('audit.col_when')}</th>
-            <th>{t('audit.col_actor')}</th>
-            <th>{t('audit.col_role')}</th>
-            <th>{t('audit.col_action')}</th>
-            <th>{t('audit.col_target')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((e) => (
-            <tr key={e.seq} data-audit-seq={e.seq}>
-              <td>{e.seq}</td>
-              <td>{new Date(e.at).toLocaleString()}</td>
-              <td>{e.actor}</td>
-              <td>{e.role}</td>
-              <td>{e.action}</td>
-              <td>{e.target}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      {nextCursor !== undefined && nextCursor > 0 && (
-        <button class="btn" data-audit-more="" onClick={() => void loadPage(nextCursor)}>
-          {t('audit.load_more')}
-        </button>
+      {state === 'error' && (
+        <p class="warn" role="alert">
+          {t('audit.unavailable')}
+        </p>
+      )}
+      {/* Genuinely-empty log (never any entries) teaches the surface instead of
+          leaving a lone header row over dead space. Distinct from a filtered-to-
+          empty result, which keeps the table + a "clear filters" hint. */}
+      {state === 'ok' && entries.length === 0 && (
+        <div class="empty-state" data-audit-empty="1">
+          <p class="empty-state-title">{t('audit.empty')}</p>
+          <p class="empty-state-hint">{t('audit.empty_hint')}</p>
+        </div>
+      )}
+      {state === 'ok' && entries.length > 0 && (
+        <>
+          {filtered.length === 0 && (
+            <p class="muted" data-audit-nomatch="1" role="status" aria-live="polite">
+              {t('audit.no_match')}
+            </p>
+          )}
+          <div class="table-scroll">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>{t('audit.col_seq')}</th>
+                  <th>{t('audit.col_when')}</th>
+                  <th>{t('audit.col_actor')}</th>
+                  <th>{t('audit.col_role')}</th>
+                  <th>{t('audit.col_action')}</th>
+                  <th>{t('audit.col_target')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((e) => (
+                  <tr key={e.seq} data-audit-seq={e.seq}>
+                    <td>{e.seq}</td>
+                    <td>{fmtDate(e.at)}</td>
+                    <td>{e.actor}</td>
+                    <td>{e.role}</td>
+                    <td>{e.action}</td>
+                    <td>{e.target}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {nextCursor !== undefined && nextCursor > 0 && (
+            <button class="btn" data-audit-more="" onClick={() => void loadPage(nextCursor)}>
+              {t('audit.load_more')}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

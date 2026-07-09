@@ -1834,3 +1834,996 @@ th {
   border-radius: var(--r-pill);
   background: var(--accent);
 }
+
+/* ============================================================================
+   === ux-c: insight-cluster UX + cross-cutting a11y/motion/microcopy ===
+   (impeccable pass, lane-ux-c). APPEND-ONLY — no rule above is modified.
+   Covers the cross-cutting sweeps that every view benefits from but nobody
+   owned: (a) a single focus-visible ring vocabulary, (b) a teaching empty-state
+   primitive, (c) a consistent inline-status/feedback primitive, (d) the audit
+   toolbar + chain-verify status pill + previously-unstyled audit filter inputs.
+   New motion is neutralized by the global prefers-reduced-motion block above
+   (VAL-UI-005).
+   ========================================================================== */
+
+/* (a) Cross-cutting focus-visible ring. :where() pins specificity at 0 so the
+   two pre-existing explicit rules (.break-glass-input / .field-control) still
+   win with an identical ring, while every other keyboard-reachable control —
+   .btn, nav links, table row links, the audit filters, the chat textarea, the
+   scope chip ✕ — gains the same legible ring instead of the UA default or none.
+   Keyboard traversal is now visible on every surface, not just the two forms. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Roving-focus grid tiles (heatboard) sit tight against neighbors; pull the ring
+   inward so it never clips under the next tile. */
+:where([role='gridcell']):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* (b) Empty-state primitive — teaches the surface ("what lands here / what to
+   do") instead of a bare header row over dead space or a lone "No data". */
+.empty-state {
+  padding: var(--sp-xl) var(--sp-lg);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  text-align: center;
+  margin: var(--sp-lg) 0;
+}
+.empty-state-title {
+  font-weight: 650;
+  color: var(--text-2);
+}
+.empty-state-hint {
+  margin: var(--sp-xs) auto 0;
+  color: var(--muted);
+  font-size: 13px;
+  max-inline-size: 48ch;
+}
+
+/* (c) Inline status/feedback — one vocabulary for "the action happened" across
+   views. Paired with aria-live="polite" at the call site so assistive tech
+   announces the outcome instead of it changing silently. */
+.status-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-xs);
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text-2);
+}
+.status-msg-ok {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 45%, var(--border));
+  background: var(--good-weak);
+}
+.status-msg-bad {
+  color: var(--crit);
+  border-color: color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: var(--crit-weak);
+}
+
+/* (d) Audit toolbar — group verify + filters + export into one aligned bar that
+   wraps on narrow widths. The .audit-filter inputs previously had NO rule (bare
+   native controls, mismatched heights vs the date pickers); give them the same
+   control vocabulary as .field-control. */
+.audit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-sm);
+  margin: var(--sp-md) 0;
+}
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-sm);
+  margin-inline-start: auto;
+}
+.audit-filter {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 0.35rem 0.55rem;
+  font: inherit;
+  font-size: 13px;
+  min-height: 32px;
+}
+.audit-filter::placeholder {
+  color: var(--muted);
+}
+input.audit-filter[type='date'] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  input.audit-filter[type='date'] {
+    color-scheme: light;
+  }
+}
+
+/* Chain-verify result rendered as a status pill instead of a bare inline span,
+   so "intact" vs "BROKEN" reads at a glance and is announced politely. */
+.chain-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-xs);
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chain-status-ok {
+  color: var(--good);
+  border: 1px solid color-mix(in srgb, var(--good) 45%, var(--border));
+  background: var(--good-weak);
+}
+.chain-status-bad {
+  color: var(--crit);
+  border: 1px solid color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: var(--crit-weak);
+}
+
+/* Chat: invite the first message, and keep an admin's own bubble distinct while
+   the compose row's Send stays aligned to the textarea's bottom (already flex).
+   The empty line now uses the teaching empty-state, so no extra rule needed. */
+.chat-empty-invite {
+  color: var(--muted);
+}
+
+/* action-note wrapper: a plain block that carries the inline status pill for a
+   just-completed offboard / consent-revoke, spaced like other detail rows. */
+.detail-action-note {
+  margin: var(--sp-sm) 0;
+}
+
+/* === ux-b: control cluster (configs · deploy · suggestions · approvals) ===
+   The operator surfaces where risky decisions get made. The `.card` class was
+   only ever defined under `.view-home`, so these standalone views rendered as
+   bare browser defaults (bulleted lists, flat sections, unstyled tables). This
+   block gives them the same "Calm Operations Deck" treatment — aurora tokens,
+   one indigo accent, tabular numerics — scoped to the four control views so no
+   other lane's surface is touched. Append-only; edits no rule above. */
+
+/* Generic panel for the control views — the non-home `.card`. Flat at rest,
+   tone + 1px border for separation (The Flat-At-Rest Rule). */
+.view-configs .card,
+.view-deploy .card,
+.view-suggestions .card,
+.view-approvals .card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  padding: var(--sp-lg);
+  box-shadow: var(--shadow);
+}
+.view-configs > h2,
+.view-deploy > h2,
+.view-suggestions > h2,
+.view-approvals > h2 {
+  margin: 0 0 var(--sp-lg);
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 660;
+  letter-spacing: -0.02em;
+}
+/* The count that trails a section/page title ("(2)") — a quiet companion. */
+.view-configs > h2 .muted,
+.view-deploy h2 .muted,
+.view-deploy h3 .muted,
+.view-suggestions > h2 .muted,
+.view-approvals > h2 .muted {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* ---- Four-eyes co-sign cards (approvals inbox + deploy queue share one DNA) --
+   A single scannable card: what the request is, who asked, when it lapses, and
+   the two deliberate actions. Mirrors the home `.apitem` idiom without borrowing
+   its `.view-home` scope. */
+.approval-list {
+  list-style: none;
+  margin: var(--sp-sm) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+.approval-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--sp-sm) var(--sp-md);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+  padding: var(--sp-md) var(--sp-md) var(--sp-md) calc(var(--sp-md) + 4px);
+  overflow: hidden;
+}
+/* Accent rail — indigo while pending; the expired row drops to muted so a lapsed
+   request reads as inert at a glance (color is redundant, never alone: the
+   "expired" badge + disabled control carry it too). */
+.approval-row::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+}
+.approval-row[data-expired='1']::before {
+  background: var(--muted);
+}
+.approval-row[data-expired='1'] {
+  opacity: 0.72;
+}
+.approval-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  flex-wrap: wrap;
+}
+.approval-kind {
+  font-weight: 650;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+}
+/* 4-EYES marker — every request in this queue needs a distinct co-signer. */
+.four-pill-b {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  background: var(--accent-weak);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-xs);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.approval-meta {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.approval-meta .approval-who {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.approval-target {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text-2);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 1px 6px;
+}
+/* Live expiry countdown — ticks each second (data, not decoration; reduced
+   motion is irrelevant). Steps warm as the deadline nears. */
+.approval-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.approval-expiry[data-urgency='soon'] {
+  color: var(--warn);
+}
+.approval-expiry[data-urgency='imminent'] {
+  color: var(--crit);
+}
+.approval-expiry[data-urgency='expired'] {
+  color: var(--crit);
+  font-weight: 700;
+}
+.approval-expiry::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.approval-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  justify-self: end;
+}
+/* "You requested this" — the co-sign is disabled, so say why inline instead of
+   only in a hover title. */
+.approval-selfnote {
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
+}
+@media (max-width: 560px) {
+  .approval-row {
+    grid-template-columns: 1fr;
+  }
+  .approval-acts {
+    justify-self: start;
+  }
+}
+
+/* ---- Suggestions review queue ---------------------------------------------
+   Each row renders an authored recommendation verbatim for accept/reject. */
+.suggestion-list {
+  list-style: none;
+  margin: var(--sp-md) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-md);
+}
+.suggestion-row {
+  max-width: 720px;
+}
+.suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  flex-wrap: wrap;
+}
+.suggestion-head b {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+/* Multiplier chip — a measurement, so it wears viz teal, never a status hue
+   (The Teal-Is-Data Rule). */
+.suggestion-row .badge,
+.suggestion-head .badge {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--viz);
+  background: color-mix(in srgb, var(--viz) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--viz) 34%, transparent);
+  border-radius: var(--r-pill);
+  padding: 1px 9px;
+}
+.suggestion-url {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.suggestion-url a {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent-strong);
+  text-decoration: none;
+  word-break: break-all;
+}
+.suggestion-url a:hover {
+  text-decoration: underline;
+}
+.suggestion-desc {
+  margin: var(--sp-sm) 0 var(--sp-md);
+  color: var(--text-2);
+  line-height: 1.55;
+  max-width: 65ch;
+}
+.suggestion-actions {
+  display: flex;
+  gap: var(--sp-sm);
+}
+
+/* ---- Deploy: assign wizard, tables, state badges --------------------------
+   The AssignWizard picks up `.assign-wizard` panel styling from the config
+   block; here we tame the native controls (full-bleed selects read as broken)
+   and give the assignment/history tables real structure. */
+.view-deploy .assign-wizard .field {
+  max-width: 520px;
+}
+.view-deploy .assign-wizard select,
+.view-deploy .assign-wizard input[type='text'] {
+  width: 100%;
+  max-width: 520px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+}
+.view-deploy .assign-wizard select:focus-visible,
+.view-deploy .assign-wizard input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.view-deploy .assign-wizard > .field > label:first-child,
+.view-deploy .assign-wizard legend {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-bottom: var(--sp-xs);
+}
+/* Target radio / window-day checkbox rows — inline, comfortable hit targets. */
+.view-deploy .assign-wizard .field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-end: var(--sp-md);
+  color: var(--text);
+}
+.window-editor {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-sm);
+  padding: var(--sp-md);
+  max-width: 520px;
+}
+.window-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-bottom: var(--sp-sm);
+}
+.window-editor input[type='text'] {
+  margin-top: var(--sp-xs);
+}
+
+.assign-table,
+.deploy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: var(--sp-sm);
+}
+.assign-table th,
+.deploy-table th {
+  text-align: start;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--muted);
+  padding: 0 var(--sp-md) var(--sp-sm);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.assign-table td,
+.deploy-table td {
+  padding: var(--sp-sm) var(--sp-md);
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+.assign-table tbody tr:hover,
+.deploy-table tbody tr:hover {
+  background: var(--card-2);
+}
+.assign-table .mono,
+.deploy-table .mono {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+/* Assignment state badge — pending is a caution (awaiting co-sign), active is
+   healthy. A live dot pulses on the state so an in-flight assignment reads as
+   live, not static (collapses to a steady dot under reduced motion). */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  border-radius: var(--r-pill);
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.badge-active {
+  color: var(--good);
+  background: var(--good-weak);
+  border: 1px solid color-mix(in srgb, var(--good) 34%, transparent);
+}
+.badge-pending {
+  color: var(--warn);
+  background: var(--warn-weak);
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, transparent);
+}
+.badge-active::before,
+.badge-pending::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.badge-active::before {
+  animation: ux-b-pulse 2s ease-in-out infinite;
+}
+@keyframes ux-b-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-active::before {
+    animation: none;
+  }
+}
+
+/* ---- Configs: schema form, lint gate, dirty guard, list actions -----------
+   The generated policy form flung its controls to the far page edge
+   (space-between across a 900px column). Re-lay it as an aligned label/control
+   grid so a field and its value read as one unit. More-specific selector wins
+   cleanly over the base `.schema-field` — no rule above is edited. */
+.view-configs .schema-form {
+  gap: var(--sp-xs);
+  margin-top: var(--sp-md);
+}
+/* Stacked field — label over control, matching the landed FormField primitive
+   (`.field`). Replaces the base `.schema-field` flex row whose space-between
+   flung each control to the far card edge. Array/object rows read the same:
+   label, then an italic "edit in Raw JSON" note beneath. */
+.view-configs .schema-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--sp-xs);
+  padding: var(--sp-sm);
+  border-radius: var(--r-xs);
+}
+.view-configs .schema-field:hover {
+  background: var(--card-2);
+}
+.view-configs .schema-field .field-label {
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 12px;
+}
+.view-configs .schema-field .req {
+  color: var(--crit);
+}
+.view-configs .schema-field .field-array-summary {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+.view-configs .schema-field input[type='text'],
+.view-configs .schema-field input[type='number'] {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+.view-configs .schema-field input[type='checkbox'] {
+  justify-self: start;
+}
+.view-configs .schema-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+/* Editor tabs — a clearer active affordance than a 2px underline alone. */
+.view-configs .editor-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--sp-md);
+}
+.view-configs .editor-tabs .tab {
+  font-weight: 600;
+  font-size: 13px;
+}
+.view-configs .editor-tabs .tab.active {
+  color: var(--accent-strong);
+}
+
+/* Unsaved-edits indicator — a live pill, not loose amber text, so the dirty
+   state is unmistakable before you try to leave. */
+.editing-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--warn);
+  background: var(--warn-weak);
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, transparent);
+  border-radius: var(--r-pill);
+  padding: 2px 10px;
+}
+
+/* Lint gate — a blocked preview is an alert, not a stray red line. Coral-tinted
+   panel; the offending path/message pairs stay legible and mono-anchored. */
+.diff-view.diff-lint-error {
+  border: 1px solid color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: var(--crit-weak);
+}
+.diff-lint-error [data-lint-error] {
+  font-weight: 650;
+  color: var(--crit);
+  margin: 0 0 var(--sp-sm);
+}
+.diff-lint-error ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diff-lint-error li {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.diff-lint-error li code {
+  color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 12%, transparent);
+  border-radius: var(--r-xs);
+  padding: 0 5px;
+}
+
+/* Named-config list — give the actions altitude: edit/rollback are quiet, but
+   delete earns a coral hover so a destructive click is a deliberate one. */
+.config-list li {
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+}
+.config-list [data-action='rollback-config']:hover {
+  color: var(--text);
+  background: var(--card-2);
+}
+.config-list [data-action='delete-config'] {
+  margin-inline-start: auto;
+}
+.config-list [data-action='delete-config']:hover {
+  color: var(--crit);
+  background: var(--crit-weak);
+}
+.chip-draft {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* === end ux-b === */
+
+/* ============================================================================
+   === ux-a: operate-cluster UX pass (shell/login, enroll, fleet, usage) ===
+   APPEND-ONLY lane section (board #24). New rules only — no existing rule is
+   edited. Everything is scoped to its view (.app-auth / .view-enroll /
+   .view-fleet / .view-usage) or to fleet-only classes so nothing else shifts.
+   DESIGN.md tokens throughout; logical properties for RTL; motion collapses
+   under the global prefers-reduced-motion rule above.
+   ========================================================================== */
+
+/* ---- Login (SSO + break-glass) -------------------------------------------
+   The break-glass toggle is a .btn (inline-flex), so it used to sit on the
+   SAME row as the primary SSO button and read as a co-equal action. Give the
+   card a brand mark, a full-width primary, and let the emergency disclosure
+   fall to its own line as a clearly-subordinate control. */
+.auth-box {
+  max-inline-size: 380px;
+  padding-block: 34px;
+}
+.auth-mark {
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: var(--r-lg);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  margin: 0 auto var(--sp-md);
+  background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--viz)));
+  box-shadow: 0 8px 22px -8px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.auth-box h1 {
+  font-size: 22px;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  margin: 0 0 var(--sp-xs);
+}
+.auth-sub {
+  margin: 0 auto var(--sp-lg);
+  max-inline-size: 30ch;
+  font-size: 13px;
+}
+.auth-primary {
+  inline-size: 100%;
+  justify-content: center;
+  padding-block: 10px;
+  font-size: 14px;
+}
+.app-auth .break-glass-toggle {
+  display: inline-flex;
+  margin-block-start: var(--sp-lg);
+}
+.app-auth .break-glass {
+  text-align: start;
+}
+
+/* ---- Device enrollment ----------------------------------------------------
+   The view was headings + a bare button on the void. Add a lead sentence that
+   teaches the flow, frame the pending list, and sharpen the empty state. */
+.view-enroll .enroll-intro {
+  margin: 0 0 var(--sp-lg);
+  max-inline-size: 64ch;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.view-enroll h2 {
+  margin: 0 0 var(--sp-xs);
+}
+.view-enroll h3 {
+  margin: var(--sp-xl) 0 var(--sp-sm);
+  font-size: 15px;
+}
+.view-enroll .enroll-empty {
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  padding: var(--sp-lg) var(--sp-xl);
+  color: var(--muted);
+  font-size: 13px;
+}
+.view-enroll .pending-table td,
+.view-enroll .pending-table th {
+  padding-inline-end: var(--sp-lg);
+}
+.view-enroll .enroll-once dt {
+  margin-block-start: var(--sp-sm);
+  color: var(--muted);
+  font-size: 12px;
+}
+.view-enroll .enroll-once dd {
+  margin: 0 0 var(--sp-xs);
+}
+
+/* ---- Fleet heatboard ------------------------------------------------------
+   The standalone /fleet heatboard row had NO grid template, so every tile
+   stacked full-width down the page and arrow-key nav (which reads
+   gridTemplateColumns) collapsed to one column. Restore the compact square
+   grid — same idiom as the home board, whose .htile DNA is untouched — scoped
+   to .view-fleet so the shared generic .tile is unaffected. The viridis fill
+   is set inline by DevTile; this supplies only the layout + states. */
+.view-fleet .heatboard {
+  margin-block: var(--sp-md) 0;
+}
+.view-fleet .heatboard-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--sp-sm);
+}
+.view-fleet .heatboard .tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 8px 9px;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  border: 1px solid var(--border-soft);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, outline-color 0.12s ease;
+}
+.view-fleet .heatboard .tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6);
+  z-index: 2;
+}
+.view-fleet .heatboard .tile:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+  z-index: 2;
+}
+.view-fleet .tile-revoked {
+  border-style: dashed;
+  color: var(--muted);
+}
+.view-fleet .tile-consent-off,
+.view-fleet .tile-pending-consent,
+.view-fleet .tile-no-data {
+  color: var(--text-2);
+}
+.view-fleet .tile-mult {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.view-fleet .tile-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.view-fleet .tile-off-copy {
+  font-size: 8.5px;
+  line-height: 1.15;
+  color: var(--muted);
+}
+/* Apply-error corner badge (shape + count, never colour alone) — top-end
+   corner, opposite the existing drift badge at the top-start corner. */
+.view-fleet .tile-badge-error {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  min-inline-size: 15px;
+  block-size: 15px;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--crit);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.view-fleet .load-more {
+  display: block;
+  margin: var(--sp-lg) auto 0;
+}
+
+/* Fleet 0-device onboarding empty state — centred framed panel, not bare text. */
+.fleet-empty {
+  max-inline-size: 640px;
+  margin: var(--sp-lg) auto 0;
+  padding: var(--sp-xl);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  text-align: center;
+}
+.fleet-empty h2 {
+  margin: 0 0 var(--sp-sm);
+}
+.fleet-empty > .btn {
+  margin-block-start: var(--sp-md);
+}
+.fleet-empty .enroll-once {
+  text-align: start;
+  margin-block-start: var(--sp-lg);
+}
+
+/* Device drawer — was an unpositioned <aside>; make it a real right-side sheet
+   (inset-inline-end mirrors under RTL). A soft fade-in that the global
+   reduced-motion rule collapses to its final frame. */
+.dev-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 90;
+  inline-size: min(420px, 92vw);
+  padding: var(--sp-lg) var(--sp-xl);
+  overflow-y: auto;
+  background: var(--surface);
+  border-inline-start: 1px solid var(--border);
+  box-shadow: -18px 0 44px -26px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-md);
+  animation: ux-a-sheet-in 180ms ease-out;
+}
+@keyframes ux-a-sheet-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-md);
+  padding-block-end: var(--sp-md);
+  border-block-end: 1px solid var(--border);
+}
+.drawer-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.drawer-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px var(--sp-md);
+  margin: 0;
+}
+.drawer-fields dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.drawer-fields dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+.drawer-errors h4 {
+  margin: var(--sp-sm) 0 var(--sp-xs);
+  font-size: 13px;
+  color: var(--crit);
+}
+.drawer-errors ul {
+  margin: 0;
+  padding-inline-start: var(--sp-lg);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.drawer-errors code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.drawer-links {
+  margin-block-start: auto;
+  padding-block-start: var(--sp-md);
+  border-block-start: 1px solid var(--border);
+  font-size: 13px;
+}
+
+/* ---- Fleet usage & cost ---------------------------------------------------
+   The bare hero figures floated above carded panels. Frame them as one figure
+   band with hairline dividers so the summary reads as a unit, consistent with
+   the panels below. (Layers over the base .usage-hero; that rule is unchanged.) */
+.view-usage .usage-hero {
+  gap: 0;
+  padding: var(--sp-lg) var(--sp-xl);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.view-usage .usage-figure {
+  padding-inline: var(--sp-xl);
+  border-inline-start: 1px solid var(--border-soft);
+}
+.view-usage .usage-figure:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.view-usage .usage-figure-value {
+  letter-spacing: -0.02em;
+}
+.view-usage .usage-figure-label {
+  margin-block-start: var(--sp-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+/* Version-drift bars use a JS inline `width`; the fill height/colour already
+   come from .ver-bar. Nothing physical here — just give the bar cell room. */
+.view-usage .usage-table td:last-child {
+  inline-size: 8rem;
+}
+@media (max-width: 640px) {
+  .view-usage .usage-hero {
+    flex-direction: column;
+    gap: var(--sp-md);
+  }
+  .view-usage .usage-figure {
+    padding-inline: 0;
+    border-inline-start: 0;
+  }
+}

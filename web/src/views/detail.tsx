@@ -14,7 +14,7 @@ import { can } from '../session.jsx';
 import { RouteLink } from '../router.jsx';
 import { LoadError } from '../components/loaderror.jsx';
 import { ConfirmDialog } from '../components/confirmdialog.jsx';
-import { t } from '../i18n.js';
+import { t, fmtDate } from '../i18n.js';
 import type { SkillRosterEntry } from '../api.gen.js';
 import {
   decodeComplianceReport,
@@ -37,7 +37,10 @@ export function DevDetailView({ devId }: { devId: string }) {
     setInv(null);
     getInventory(devId)
       .then(setInv)
-      .catch((e) => setErr(String(e)));
+      // A 404 means the device is enrolled but hasn't reported inventory yet —
+      // an informational empty state, not a failure. Any other error is a real
+      // load failure with a human message + Retry (never the raw "Error: … 404").
+      .catch((e) => setErr(String(e).includes('404') ? '404' : 'error'));
   }
   // Skills roster: a fetch FAILURE is distinct from a consent-empty roster
   // (A4 R0-2 / A3) — surface a retry instead of a misleading "No skills
@@ -53,26 +56,34 @@ export function DevDetailView({ devId }: { devId: string }) {
   // Free-win admin actions (revamp B2): offboard the device (revoke certs +
   // purge relations) and force-revoke a consent scope. Both confirm first.
   const [confirm, setConfirm] = useState<{ kind: 'offboard' } | { kind: 'consent'; scope: string } | null>(null);
-  const [actionNote, setActionNote] = useState('');
+  const [actionNote, setActionNote] = useState<{ text: string; ok: boolean } | null>(null);
 
   async function doOffboard() {
-    setActionNote('');
+    setActionNote(null);
     try {
       const resp = await revokeDev(devId);
-      setActionNote(resp.ok ? t('detail.offboard-done') : t('detail.action-failed', { status: resp.status }));
+      setActionNote(
+        resp.ok
+          ? { text: t('detail.offboard-done'), ok: true }
+          : { text: t('detail.action-failed', { status: resp.status }), ok: false },
+      );
       loadInv();
     } catch {
-      setActionNote(t('detail.action-failed-offline'));
+      setActionNote({ text: t('detail.action-failed-offline'), ok: false });
     }
   }
   async function doRevokeConsent(scope: string) {
-    setActionNote('');
+    setActionNote(null);
     try {
       const resp = await revokeConsent(devId, scope);
-      setActionNote(resp.ok ? t('detail.consent-revoked', { scope }) : t('detail.action-failed', { status: resp.status }));
+      setActionNote(
+        resp.ok
+          ? { text: t('detail.consent-revoked', { scope }), ok: true }
+          : { text: t('detail.action-failed', { status: resp.status }), ok: false },
+      );
       loadInv();
     } catch {
-      setActionNote(t('detail.action-failed-offline'));
+      setActionNote({ text: t('detail.action-failed-offline'), ok: false });
     }
   }
 
@@ -105,9 +116,24 @@ export function DevDetailView({ devId }: { devId: string }) {
           <RouteLink href="/">{t('detail.back-fleet')}</RouteLink>
         </div>
       </header>
-      {actionNote && <p class="muted" data-detail-action-note="1">{actionNote}</p>}
-      {err && <LoadError message={err} onRetry={loadInv} />}
-      {inv === null && !err && <p class="muted">{t('detail.loading-device')}</p>}
+      {actionNote && (
+        <p class="detail-action-note" data-detail-action-note="1" role="status" aria-live="polite">
+          <span class={'status-msg ' + (actionNote.ok ? 'status-msg-ok' : 'status-msg-bad')}>{actionNote.text}</span>
+        </p>
+      )}
+      {err === '404' ? (
+        <div class="empty-state" data-detail-no-inventory="1">
+          <p class="empty-state-title">{t('detail.inventory-none')}</p>
+          <p class="empty-state-hint">{t('detail.harness-empty')}</p>
+        </div>
+      ) : (
+        err && <LoadError message={t('detail.inventory-error')} onRetry={loadInv} />
+      )}
+      {inv === null && !err && (
+        <p class="muted" role="status" aria-live="polite">
+          {t('detail.loading-device')}
+        </p>
+      )}
       {inv !== null && (
         <>
           <ScopeChips
@@ -222,13 +248,19 @@ function AdminChatPanel({ devId }: { devId: string }) {
   return (
     <section class="panel panel-chat" data-panel="admin-chat" aria-label="Message device">
       <h3>{t('detail.chat-title')}</h3>
-      {err && <p class="warn" data-chat-error>{err}</p>}
+      {err && (
+        <p class="warn" data-chat-error role="alert">
+          {err}
+        </p>
+      )}
       {messages === null && !err ? (
-        <p class="muted" data-chat-loading>{t('detail.chat-loading')}</p>
+        <p class="muted" data-chat-loading role="status" aria-live="polite">
+          {t('detail.chat-loading')}
+        </p>
       ) : messages && messages.length === 0 ? (
-        <p class="muted" data-chat-empty>{t('detail.chat-empty')}</p>
+        <p class="muted chat-empty-invite" data-chat-empty>{t('detail.chat-empty')}</p>
       ) : (
-        <ul class="chat-log" data-chat-log>
+        <ul class="chat-log" data-chat-log aria-live="polite" aria-label={t('detail.chat-title')}>
           {(messages ?? []).map((m) => (
             <li
               key={m.seq}
@@ -238,7 +270,7 @@ function AdminChatPanel({ devId }: { devId: string }) {
             >
               <span class="chat-meta">
                 <span class="chat-from">{m.from}</span>
-                <span class="chat-at muted">{m.at}</span>
+                <span class="chat-at muted">{fmtDate(m.at)}</span>
               </span>
               <span class="chat-body">{m.body ?? ''}</span>
             </li>

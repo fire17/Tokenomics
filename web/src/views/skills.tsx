@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getDevSkills, getSkillContent } from '../api.js';
 import { skillContent } from '../store.jsx';
-import { t } from '../i18n.js';
+import { t, fmtDate } from '../i18n.js';
 import { renderMarkdown } from '../markdown.jsx';
 import { RouteLink } from '../router.jsx';
 import type { SkillRosterEntry } from '../api.gen.js';
@@ -27,10 +27,20 @@ export function DevSkillsView({ devId }: { devId: string }) {
       <h2>
         {t('skills.title')} <span class="muted">{t('skills.dev', { devId })}</span>
       </h2>
-      {err && <p class="warn">{err}</p>}
-      {skills === null && !err && <p class="muted">{t('skills.loading')}</p>}
+      {err && (
+        <p class="warn" role="alert">
+          {t('common.load_error')}
+        </p>
+      )}
+      {skills === null && !err && (
+        <p class="muted" role="status" aria-live="polite">
+          {t('skills.loading')}
+        </p>
+      )}
       {skills !== null && skills.length === 0 && (
-        <p class="muted">{t('skills.none_visible')}</p>
+        <div class="empty-state" data-skills-empty="1">
+          <p class="empty-state-title">{t('skills.none_visible')}</p>
+        </div>
       )}
       {skills !== null && skills.length > 0 && (
         <div class="table-scroll">
@@ -52,7 +62,7 @@ export function DevSkillsView({ devId }: { devId: string }) {
                   </RouteLink>
                 </td>
                 <td>{s.harness}</td>
-                <td>{s.seen_at}</td>
+                <td>{fmtDate(s.seen_at)}</td>
                 <td class="mono muted">{s.sha256.slice(0, 12)}…</td>
               </tr>
             ))}
@@ -104,11 +114,19 @@ export function SkillView({ sha }: { sha: string }) {
           {t('skills.opened_in', { ms: timing.ms.toFixed(1), source: timing.source })}
         </p>
       )}
-      {err && <p class="warn">{err}</p>}
-      {content === null && !err && <p class="muted">{t('skills.loading')}</p>}
+      {err && (
+        <p class="warn" role="alert">
+          {t('common.load_error')}
+        </p>
+      )}
+      {content === null && !err && (
+        <p class="muted" role="status" aria-live="polite">
+          {t('skills.loading')}
+        </p>
+      )}
       {content !== null && (
         <div>
-          <button class="btn" onClick={() => setRaw(!raw)}>
+          <button class="btn" aria-pressed={raw} onClick={() => setRaw(!raw)}>
             {raw ? t('skills.toggle_rendered') : t('skills.toggle_raw')}
           </button>
           {raw ? (
