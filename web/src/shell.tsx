@@ -9,6 +9,7 @@ import { authError, authLoading, can, login, logout, sessionState } from './sess
 import { coalescing, freeze, offline, retryDelayMs, rollouts, sseStatus, stalenessLabel } from './store.jsx';
 import { postFreeze } from './api.js';
 import { RouteLink } from './router.jsx';
+import { BreakGlassPanel } from './components/breakglass.jsx';
 import { t } from './i18n.js';
 import { makeAnnouncer, type Announcement } from './live.js';
 
@@ -238,6 +239,10 @@ function LoginView() {
         <button class="btn btn-primary" data-action="sso-login" onClick={login}>
           Sign in with SSO
         </button>
+        {/* Break-glass emergency access (free-win G4): consumes a single-use
+            credential to mint an emergency admin session when SSO is down.
+            Collapsed behind a disclosure so it never competes with SSO. */}
+        <BreakGlassPanel />
       </div>
     </div>
   );
