@@ -6,7 +6,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"testing"
+	"time"
 
 	"tokenomics/internal/store"
 )
@@ -106,6 +108,9 @@ func TestW2_RateLimitHeadersPresent(t *testing.T) {
 		if h.Get("X-RateLimit-Remaining") == "" {
 			t.Fatalf("%s: X-RateLimit-Remaining header absent", name)
 		}
+		if h.Get("X-RateLimit-Reset") == "" {
+			t.Fatalf("%s: X-RateLimit-Reset header absent", name)
+		}
 	}
 
 	// Agent plane: /v1/desired is an agent route (keyed per X-Dev-ID here).
@@ -116,3 +121,77 @@ func TestW2_RateLimitHeadersPresent(t *testing.T) {
 	enrollW := doB1(srv, "POST", "/v1/enroll", nil, "", `{"token":"x","csr":"y"}`)
 	assertHdrs("enroll /v1/enroll", enrollW)
 }
+
+// TestW2_RateLimitAdminPlaneMetered pins the admin-plane clause of VAL-RATELIMIT-001:
+// a cookie-session admin mutation is metered (not unlimited) and 429s past its
+// burst. The limiter runs ahead of the per-route CSRF/handler, so it counts the
+// request regardless of the downstream status — a compromised session cannot flood
+// admin mutations. Headers ride along on every response.
+func TestW2_RateLimitAdminPlaneMetered(t *testing.T) {
+	srv := newB1Srv(t)
+	sid, _, err := srv.sessions.create("admin-1", "a@corp.test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := map[string]string{"X-Dev-Sub": "admin-1", "X-Dev-Role": "Admin"}
+
+	// Drive burst+1 cookie-session mutations (no CSRF token → each 403s downstream,
+	// but the limiter still meters them). The one past DefaultAdminRate.Burst is 429.
+	var got429, metered bool
+	for i := 0; i <= DefaultAdminRate.Burst; i++ {
+		w := doB1(srv, "POST", "/v1/consent", admin, sid, `{"scope":"usage","action":"grant"}`)
+		if w.Header().Get("X-RateLimit-Limit") != "" {
+			metered = true
+		}
+		if w.Code == http.StatusTooManyRequests {
+			got429 = true
+			break
+		}
+	}
+	if !metered {
+		t.Fatal("admin mutation carried no X-RateLimit-Limit header — admin plane not metered")
+	}
+	if !got429 {
+		t.Fatalf("admin session never 429'd within burst+1=%d mutations — admin plane unlimited", DefaultAdminRate.Burst+1)
+	}
+
+	// A DIFFERENT session is isolated (its own bucket): still served, not 429.
+	sid2, _, err := srv.sessions.create("admin-2", "b@corp.test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin2 := map[string]string{"X-Dev-Sub": "admin-2", "X-Dev-Role": "Admin"}
+	if w := doB1(srv, "POST", "/v1/consent", admin2, sid2, `{"scope":"usage","action":"grant"}`); w.Code == http.StatusTooManyRequests {
+		t.Fatal("second admin session throttled — buckets are not per-session isolated")
+	}
+}
+
+// TestW2_RateLimitFailsClosedOnSaturation pins the fail-closed clause of
+// VAL-RATELIMIT-001 at the limiter unit: when the key map is saturated with ACTIVE
+// buckets, a distinct-key newcomer is DENIED (never evict-and-admit a full bucket).
+// It self-heals: once elapsed time refills an existing key to full (idle), a
+// newcomer is admitted again.
+func TestW2_RateLimitFailsClosedOnSaturation(t *testing.T) {
+	base := time.Date(2026, 7, 9, 12, 0, 0, 0, time.UTC)
+	nowT := base
+	l := newRateLimiter(RateConfig{PerMinute: 60, Burst: 5}, func() time.Time { return nowT })
+
+	// Fill every slot with an ACTIVE bucket (each consumes a token on first allow).
+	for i := 0; i < maxRateKeys; i++ {
+		if ok, _, _, _ := l.allow(keyN(i)); !ok {
+			t.Fatalf("fill %d denied early — bucket map should admit up to maxRateKeys", i)
+		}
+	}
+	// Saturated, all buckets active (last touch = base) → newcomer fails CLOSED.
+	if ok, _, _, _ := l.allow("newcomer"); ok {
+		t.Fatal("saturated limiter admitted a newcomer — fail-OPEN (must fail closed)")
+	}
+	// Advance well past the refill window (burst/rate = 5s) so existing keys are now
+	// idle → a newcomer reclaims one and is admitted (self-heal, not permanent DoS).
+	nowT = base.Add(30 * time.Second)
+	if ok, _, _, _ := l.allow("newcomer-2"); !ok {
+		t.Fatal("limiter never self-heals after keys go idle — permanent deny")
+	}
+}
+
+func keyN(i int) string { return "k-" + strconv.Itoa(i) }

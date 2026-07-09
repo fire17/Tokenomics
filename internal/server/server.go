@@ -104,6 +104,7 @@ type Server struct {
 
 	agentLimit  *rateLimiter
 	enrollLimit *rateLimiter
+	adminLimit  *rateLimiter
 	drops       *dropLedger // plausible-seq ledger for block-dropped sends (VAL-FRIEND-011/012)
 
 	// RBAC / SSO (this track).
@@ -204,6 +205,9 @@ func New(cfg Config) *Server {
 	}
 	s.agentLimit = newRateLimiter(cfg.RateLimit, s.now)
 	s.enrollLimit = newRateLimiter(cfg.EnrollLimit, s.now)
+	// Admin plane is always metered at a generous fixed budget (VAL-RATELIMIT-001).
+	// ponytail: no config knob until an operator actually needs to tune/disable it.
+	s.adminLimit = newRateLimiter(DefaultAdminRate, s.now)
 	s.drops = newDropLedger()
 	// One publish → three subscribers: admin SSE, agent nudge, durable audit.
 	s.bus.subscribe(s.fleetSink)
