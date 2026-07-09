@@ -55,11 +55,12 @@ func newRateLimiter(cfg RateConfig, now func() time.Time) *rateLimiter {
 	return &rateLimiter{cfg: cfg, now: now, items: make(map[string]*rateBucket)}
 }
 
-// allow consumes one token for key, returning ok and — when denied — the
+// allow consumes one token for key, returning ok, the remaining whole tokens in
+// the bucket (for the X-RateLimit-Remaining header), and — when denied — the
 // duration until the next token becomes available (the Retry-After hint).
-func (l *rateLimiter) allow(key string) (ok bool, retryAfter time.Duration) {
+func (l *rateLimiter) allow(key string) (ok bool, remaining int, retryAfter time.Duration) {
 	if !l.cfg.Enabled() {
-		return true, 0
+		return true, 0, 0
 	}
 	ratePerSec := float64(l.cfg.PerMinute) / 60.0
 	burst := float64(l.cfg.Burst)
@@ -87,7 +88,7 @@ func (l *rateLimiter) allow(key string) (ok bool, retryAfter time.Duration) {
 
 	if b.tokens >= 1 {
 		b.tokens--
-		return true, 0
+		return true, int(b.tokens), 0
 	}
 	// Deny: time until the bucket accrues one whole token.
 	need := (1 - b.tokens) / ratePerSec
@@ -95,7 +96,7 @@ func (l *rateLimiter) allow(key string) (ok bool, retryAfter time.Duration) {
 	if ra < time.Second {
 		ra = time.Second // Retry-After is whole seconds; never advertise 0
 	}
-	return false, ra
+	return false, 0, ra
 }
 
 func (l *rateLimiter) evictOldestLocked() {
@@ -119,18 +120,31 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case s.enrollLimit.cfg.Enabled() && isEnrollRoute(r):
-			if ok, ra := s.enrollLimit.allow(sourceIP(r)); !ok {
+			ok, remaining, ra := s.enrollLimit.allow(sourceIP(r))
+			setRateHeaders(w, s.enrollLimit.cfg.Burst, remaining)
+			if !ok {
 				rejectRateLimited(w, r, ra)
 				return
 			}
 		case s.agentLimit.cfg.Enabled() && isAgentRoute(r):
-			if ok, ra := s.agentLimit.allow(agentRateKey(r)); !ok {
+			ok, remaining, ra := s.agentLimit.allow(agentRateKey(r))
+			setRateHeaders(w, s.agentLimit.cfg.Burst, remaining)
+			if !ok {
 				rejectRateLimited(w, r, ra)
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// setRateHeaders advertises the per-key budget so a client can self-throttle
+// instead of discovering the limit only via a 429 (A1 gap#8: the limit was
+// invisible). Limit is the bucket capacity (Burst); Remaining is the whole
+// tokens left after this request. Neither leaks another principal's state.
+func setRateHeaders(w http.ResponseWriter, limit, remaining int) {
+	w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limit))
+	w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(remaining))
 }
 
 func rejectRateLimited(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {

@@ -39,6 +39,15 @@ func (s *Server) routes() http.Handler {
 	// never routed and has been removed. The RBAC-grant audit remains directly
 	// available via the AdminStore.
 	mux.HandleFunc("GET /v1/audit", s.handleAudit)
+
+	// Admin lifecycle (revamp B2, closes A1 cap-gap#1): the org-principal roster
+	// read + role-grant/team-assign mutations over the AdminStore, so a bootstrapped
+	// org can promote a Viewer and bind delegated team scope post-bootstrap. All
+	// CapManageAdmins-gated in-handler; the mutations are CSRF- + Idempotency-wrapped
+	// like every cookie-session admin write.
+	mux.HandleFunc("GET /v1/admins", s.handleListAdmins)
+	mux.HandleFunc("POST /v1/admins/{sub}/role", s.withCSRF(s.withIdempotency(ic, s.handleSetAdminRole)))
+	mux.HandleFunc("PUT /v1/admins/{sub}/teams", s.withCSRF(s.withIdempotency(ic, s.handleSetAdminTeams)))
 	// Fleet-wide deploy (four-eyes for target="*", VAL-RBAC-003) and the emergency
 	// freeze kill-switch (four-eyes, VAL-RBAC-004). Cookie-session mutations are
 	// CSRF-guarded (VAL-RBAC-008) and Idempotency-Key-deduped.

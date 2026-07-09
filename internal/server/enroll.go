@@ -249,7 +249,9 @@ func (s *Server) handleListEnrollTokens(w http.ResponseWriter, r *http.Request) 
 			Used: t.Used(), UsedAt: t.UsedAt, Revoked: t.Revoked,
 		})
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"tokens": out})
+	off, lim := pageParams(r)
+	page, next := pageSlice(out, off, lim)
+	writeJSON(w, r, http.StatusOK, map[string]any{"tokens": page, "next_cursor": next})
 }
 
 // pendingTokenItem is one row of the pending-enrollment list (VAL-FLEET-017): a
@@ -290,7 +292,9 @@ func (s *Server) handlePendingEnrollTokens(w http.ResponseWriter, r *http.Reques
 			CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
 		})
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"pending": out})
+	off, lim := pageParams(r)
+	page, next := pageSlice(out, off, lim)
+	writeJSON(w, r, http.StatusOK, map[string]any{"pending": page, "next_cursor": next})
 }
 
 // handleRevokeEnrollToken revokes an unused token by id (capability-gated) so it

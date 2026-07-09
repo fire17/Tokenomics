@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -32,7 +33,8 @@ type threadPostRequest struct {
 // header doubles as the store dedupe id: a re-send returns the same seq and never
 // appends a duplicate row (RES-11a/c).
 func (s *Server) handleThreadPost(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.require(w, r, CapMessageDev); !ok {
+	p, ok := s.require(w, r, CapMessageDev)
+	if !ok {
 		return
 	}
 	if s.messages == nil {
@@ -50,6 +52,25 @@ func (s *Server) handleThreadPost(w http.ResponseWriter, r *http.Request) {
 	// "admin:<dev>" thread, never a peer:<a>+<b> dev-to-dev thread.
 	if !strings.HasPrefix(threadID, "admin:") {
 		writeError(w, r, http.StatusForbidden, "admin may only message an admin:<dev> thread")
+		return
+	}
+	// Team-scoping (GAP-005, closes the bimodal Can/CanTarget leak): a delegated
+	// TeamAdmin holds CapMessageDev but may message ONLY devs within a team it
+	// administers. Owner/Admin (fleet scope) pass through. The target dev's team is
+	// resolved from its inventory row; an unknown dev or a dev with no team fails
+	// closed for a team-scoped principal.
+	devID := strings.TrimPrefix(threadID, "admin:")
+	// The dev row may not exist yet (an admin can message a thread for a device
+	// that has not enrolled). A missing row means "no team" → a fleet principal
+	// (Owner/Admin) still passes, a team-scoped one fails closed. Only a real
+	// lookup fault is a 500.
+	dev, err := s.store.Dev(r.Context(), devID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		writeError(w, r, http.StatusInternalServerError, "dev lookup failed")
+		return
+	}
+	if !p.CanTarget(CapMessageDev, devTeamTarget(dev)) {
+		writeError(w, r, http.StatusForbidden, "dev outside your team scope")
 		return
 	}
 

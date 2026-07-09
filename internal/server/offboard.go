@@ -30,16 +30,25 @@ type revokeDevResponse struct {
 
 // handleRevokeDev implements POST /v1/devs/{id}/revoke.
 func (s *Server) handleRevokeDev(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.require(w, r, CapManageAdmins); !ok {
+	p, ok := s.require(w, r, CapManageAdmins)
+	if !ok {
 		return
 	}
 	devID := r.PathValue("id")
-	if _, err := s.store.Dev(r.Context(), devID); err != nil {
+	dev, err := s.store.Dev(r.Context(), devID)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, r, http.StatusNotFound, "unknown dev")
 			return
 		}
 		writeError(w, r, http.StatusInternalServerError, "dev lookup failed")
+		return
+	}
+	// Team-scoping (GAP-005): confine a delegated principal to devs in a team it
+	// administers. Owner/Admin (fleet scope) pass through; a team-scoped principal
+	// may offboard only its own team's devs.
+	if !p.CanTarget(CapManageAdmins, devTeamTarget(dev)) {
+		writeError(w, r, http.StatusForbidden, "dev outside your team scope")
 		return
 	}
 

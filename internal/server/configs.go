@@ -251,7 +251,9 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "approvals list failed")
 		return
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"approvals": items})
+	off, lim := pageParams(r)
+	page, next := pageSlice(items, off, lim)
+	writeJSON(w, r, http.StatusOK, map[string]any{"approvals": page, "next_cursor": next})
 }
 
 // handleApprove answers POST /v1/approvals/{id}/approve. The co-signer must hold

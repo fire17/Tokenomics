@@ -11,6 +11,12 @@ import (
 	"tokenomics/internal/wire"
 )
 
+// devTeamTarget renders the CanTarget target string for a device — "team:<id>".
+// A device with no team yields "team:", on which a team-scoped principal fails
+// closed (only fleet-scope Owner/Admin/"*" may act) — the safe default for the
+// CanTarget sweep (GAP-005).
+func devTeamTarget(dev store.Dev) string { return "team:" + dev.TeamID }
+
 // itoa / atoiDefault are the small int<->string helpers the four-eyes payload map
 // (map[string]string) uses to carry the freeze ttl across the approval.
 func itoa(n int) string { return strconv.Itoa(n) }

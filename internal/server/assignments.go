@@ -172,10 +172,12 @@ func (s *Server) handleListAssignments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "assignments list failed")
 		return
 	}
-	if items == nil {
-		items = []store.Assignment{}
+	off, lim := pageParams(r)
+	page, next := pageSlice(items, off, lim)
+	if page == nil {
+		page = []store.Assignment{}
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"assignments": items})
+	writeJSON(w, r, http.StatusOK, map[string]any{"assignments": page, "next_cursor": next})
 }
 
 // handleDeleteAssignment answers DELETE /v1/assignments/{id} (CapDeploy).
@@ -232,7 +234,9 @@ func (s *Server) handleListSuggestions(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, it)
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"suggestions": out})
+	off, lim := pageParams(r)
+	page, next := pageSlice(out, off, lim)
+	writeJSON(w, r, http.StatusOK, map[string]any{"suggestions": page, "next_cursor": next})
 }
 
 // ---- validation helpers -----------------------------------------------------
