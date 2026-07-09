@@ -30,6 +30,10 @@ export function toggleDir(): void {
 export function Shell({ children }: { children: ComponentChildren }) {
   const session = sessionState.value;
   const dir = uiDir.value;
+  // Mobile nav disclosure: under ~620px the 9-link primary nav can't share the
+  // header row, so it collapses behind a toggle and drops as a stacked panel.
+  // Desktop is unaffected (the toggle is display:none there).
+  const [navOpen, setNavOpen] = useState(false);
 
   // Reflect the chosen direction on the document root so the whole SPA (incl.
   // the below-floor upgrade notice) mirrors, not just the app-shell subtree.
@@ -68,7 +72,24 @@ export function Shell({ children }: { children: ComponentChildren }) {
             per-group eyebrows, which the design bans). Routes are unchanged;
             this is grouping only. A cluster whose links are all capability-
             hidden is not rendered, so a divider never dangles. */}
-        <nav class="app-nav" aria-label="Primary">
+        <button
+          class="btn btn-quiet icon-btn nav-toggle"
+          data-action="toggle-nav"
+          aria-expanded={navOpen}
+          aria-controls="primary-nav"
+          aria-label={t('shell.menu')}
+          onClick={() => setNavOpen((v) => !v)}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            {navOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></>}
+          </svg>
+        </button>
+        <nav
+          id="primary-nav"
+          class={'app-nav' + (navOpen ? ' app-nav-open' : '')}
+          aria-label="Primary"
+          onClick={() => setNavOpen(false)}
+        >
           <span class="nav-cluster">
             <RouteLink href="/">{t('nav.home')}</RouteLink>
           </span>
@@ -234,10 +255,16 @@ function LoginView() {
   return (
     <div class="app-auth">
       <div class="auth-box">
+        <span class="auth-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 15 L9 9 L13 12 L20 5" />
+            <path d="M15 5 H20 V10" />
+          </svg>
+        </span>
         <h1>Tokenomics Admin</h1>
-        <p class="muted">Sign in with your organization's identity provider.</p>
+        <p class="muted auth-sub">Sign in with your organization's identity provider.</p>
         {authError.value && <p class="warn">{authError.value}</p>}
-        <button class="btn btn-primary" data-action="sso-login" onClick={login}>
+        <button class="btn btn-primary auth-primary" data-action="sso-login" onClick={login}>
           Sign in with SSO
         </button>
         {/* Break-glass emergency access (free-win G4): consumes a single-use

@@ -33,7 +33,7 @@ import {
 } from '../store.jsx';
 import { getFleet, mintEnrollToken } from '../api.js';
 import { LoadError } from '../components/loaderror.jsx';
-import { t } from '../i18n.js';
+import { t, fmtDate } from '../i18n.js';
 import { acquire, release } from '../sse.js';
 import { RouteLink } from '../router.jsx';
 import { can } from '../session.jsx';
@@ -522,8 +522,8 @@ function EmptyFleet() {
           onClick={async () => {
             try {
               setMint(await mintEnrollToken('first-device'));
-            } catch (e) {
-              setErr(String(e));
+            } catch {
+              setErr(t('fleet.empty.mint_failed'));
             }
           }}
         >
@@ -547,7 +547,7 @@ function EmptyFleet() {
               <code data-enroll-cmd>{mint.install_cmd}</code>
             </dd>
             <dt>{t('fleet.empty.expires')}</dt>
-            <dd>{mint.expires_at}</dd>
+            <dd>{fmtDate(mint.expires_at)}</dd>
           </dl>
         </div>
       )}

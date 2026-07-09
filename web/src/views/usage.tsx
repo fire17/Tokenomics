@@ -32,7 +32,7 @@ export function UsageView() {
   return (
     <div class="view-usage" data-view="fleet-usage">
       <h2>{t('usage.title')}</h2>
-      {err && report === null && <LoadError message={err} onRetry={loadReport} />}
+      {err && report === null && <LoadError onRetry={loadReport} />}
       {report === null && !err && <p class="muted">{t('usage.loading')}</p>}
       {report !== null && (
         <>
@@ -153,7 +153,7 @@ function VersionsPanel() {
   return (
     <section class="panel" data-panel="versions">
       <h3>{t('usage.version-drift')}</h3>
-      {err && vers === null && <LoadError message={err} onRetry={loadVersions} />}
+      {err && vers === null && <LoadError onRetry={loadVersions} />}
       {vers === null && !err && <p class="muted">{t('usage.loading-short')}</p>}
       {vers !== null && (
         <div class="table-scroll">
@@ -173,7 +173,7 @@ function VersionsPanel() {
                 <td class="mono">{b.cli_ver || '—'}</td>
                 <td data-bucket-count={b.count}>{b.count}</td>
                 <td>
-                  <span class="ver-bar" style={{ width: Math.round((b.count / max) * 100) + '%' }} aria-hidden="true" />
+                  <span class="ver-bar" style={{ inlineSize: Math.round((b.count / max) * 100) + '%' }} aria-hidden="true" />
                 </td>
               </tr>
             ))}

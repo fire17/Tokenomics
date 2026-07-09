@@ -7,6 +7,7 @@
 //   /skills/{sha256}     skill content viewer
 import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
+import { t } from './i18n.js';
 // Initial / light views load eagerly (home + fleet are landing surfaces).
 import { HomeView } from './views/home.jsx';
 import { FleetView } from './views/fleet.jsx';
@@ -32,6 +33,37 @@ const currentRoute = signal(typeof window !== 'undefined' ? window.location.path
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     currentRoute.value = window.location.pathname;
+  });
+}
+
+// Per-route document.title (A11y + tab history): a section name in front of the
+// app name so a11y tools announce the location and browser history/tabs are
+// distinguishable, instead of every route reading a stuck "Tokenomics Admin".
+const BASE_TITLE = 'Tokenomics Admin';
+function routeTitle(path: string): string {
+  const label = (() => {
+    switch (path) {
+      case '/': return t('nav.home');
+      case '/fleet': return t('nav.fleet');
+      case '/usage': return t('nav.usage');
+      case '/configs': return t('nav.configs');
+      case '/deploy': return t('nav.deploy');
+      case '/rollout': return t('nav.rollout');
+      case '/suggestions': return t('nav.suggestions');
+      case '/approvals': return t('nav.approvals');
+      case '/audit': return t('nav.audit');
+      case '/enroll': return t('nav.enroll');
+    }
+    if (/^\/devs\/[^/]+\/skills$/.test(path)) return t('fleet.drawer.skillsLink');
+    if (/^\/devs\/[^/]+$/.test(path)) return t('fleet.drawer.detailsLink');
+    if (/^\/skills\/[0-9a-fA-F]{64}$/.test(path)) return t('fleet.drawer.skillsLink');
+    return '';
+  })();
+  return label ? `${label} · ${BASE_TITLE}` : BASE_TITLE;
+}
+if (typeof document !== 'undefined') {
+  currentRoute.subscribe((path) => {
+    document.title = routeTitle(path);
   });
 }
 

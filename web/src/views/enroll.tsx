@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { getPendingTokens, mintEnrollToken, revokeEnrollToken } from '../api.js';
 import { can } from '../session.jsx';
 import { ConfirmDialog } from '../components/confirmdialog.jsx';
-import { t } from '../i18n.js';
+import { t, fmtDate } from '../i18n.js';
 import type { EnrollTokenMint } from '../api.gen.js';
 import type { PendingToken } from '../detail.types.js';
 
@@ -36,8 +36,8 @@ export function EnrollView() {
   async function refresh() {
     try {
       setPending(await getPendingTokens());
-    } catch (e) {
-      setErr(String(e));
+    } catch {
+      setErr(t('enroll.load_error'));
     }
   }
 
@@ -56,8 +56,8 @@ export function EnrollView() {
       } else {
         setErr(t('enroll.revoke_failed', { status: resp.status }));
       }
-    } catch (e) {
-      setErr(String(e));
+    } catch {
+      setErr(t('enroll.revoke_error'));
     } finally {
       setBusy('');
     }
@@ -69,8 +69,8 @@ export function EnrollView() {
     try {
       setMint(await mintEnrollToken('onboarding'));
       await refresh();
-    } catch (e) {
-      setErr(String(e));
+    } catch {
+      setErr(t('enroll.mint_failed'));
     }
   }
 
@@ -81,6 +81,7 @@ export function EnrollView() {
         <p class="muted" data-enroll-gated="1">{t('enroll.gated')}</p>
       ) : (
         <>
+          <p class="enroll-intro">{t('enroll.intro')}</p>
           <div class="enroll-actions">
             <button class="btn btn-primary" data-action="mint-enroll-token" onClick={() => void onMint()}>
               {t('enroll.mint')}
@@ -118,7 +119,7 @@ export function EnrollView() {
                   </button>
                 </dd>
                 <dt>{t('enroll.expires')}</dt>
-                <dd>{mint.expires_at}</dd>
+                <dd>{fmtDate(mint.expires_at)}</dd>
               </dl>
             </div>
           )}
@@ -127,7 +128,7 @@ export function EnrollView() {
           {pending === null ? (
             <p class="muted">{t('enroll.loading')}</p>
           ) : pending.length === 0 ? (
-            <p class="muted" data-pending-empty="1">{t('enroll.none_pending')}</p>
+            <p class="enroll-empty" data-pending-empty="1">{t('enroll.none_pending')}</p>
           ) : (
             <div class="table-scroll">
             <table class="pending-table" data-pending-table>
@@ -145,8 +146,8 @@ export function EnrollView() {
                   <tr key={tok.id} data-pending-token={tok.id}>
                     <td data-pending-note>{tok.note || '—'}</td>
                     <td data-pending-created-by>{tok.created_by || '—'}</td>
-                    <td data-pending-created-at>{tok.created_at}</td>
-                    <td data-pending-expires-at>{tok.expires_at}</td>
+                    <td data-pending-created-at>{fmtDate(tok.created_at)}</td>
+                    <td data-pending-expires-at>{fmtDate(tok.expires_at)}</td>
                     <td>
                       <button
                         class="btn btn-quiet btn-danger"
