@@ -140,6 +140,87 @@ func TestB2_AdminLifecycle(t *testing.T) {
 	}
 }
 
+// TestB2_AdminLifecycleAuthzCookiePath ratifies VAL-TEAMS-API-001's authz clauses
+// on the REAL cookie-session path (rbacEnv — the only path where roles come from
+// the AdminStore per request, not from headers):
+//
+//   - a non-Owner is rejected on the lifecycle mutations (Viewer AND Admin — only
+//     Owner holds CapManageAdmins);
+//   - role changes are re-read from the AdminStore per request: the SAME session
+//     cookie flips 403→200→403 as the principal is promoted/demoted via the route;
+//   - the mutations are CSRF-guarded (cookie alone → 403), proving the
+//     withCSRF(withIdempotency(...)) wrap on these exact routes;
+//   - teams assignment persists through the route.
+//
+// Four-eyes is NOT required on admin lifecycle by design (the gate is the
+// Owner-only CapManageAdmins); the ops that DO require four-eyes are proven by
+// TestRBAC003_FleetDeployFourEyes / TestRBAC004_FreezeFourEyesAndBroadcast.
+func TestB2_AdminLifecycleAuthzCookiePath(t *testing.T) {
+	e := newRBACEnv(t)
+	ctx := context.Background()
+
+	ownerCookie, ownerCSRF := e.loginAs(t, "boss-1", "boss@corp.test")
+	if err := e.admins.SetAdminRole(ctx, "boss-1", RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	vCookie, vCSRF := e.loginAs(t, "peer-1", "peer@corp.test") // defaults Viewer
+
+	// Non-owner rejected on mutation: Viewer POST role → 403, store unchanged.
+	if rr := e.do("POST", "/v1/admins/boss-1/role", vCookie, vCSRF, `{"role":"Viewer"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("viewer set-role = %d, want 403", rr.Code)
+	}
+	if a, _ := e.admins.Admin(ctx, "boss-1"); a.Role != RoleOwner {
+		t.Fatalf("boss role after viewer attempt = %q, want Owner", a.Role)
+	}
+	// Admin (non-Owner) also lacks CapManageAdmins → 403 on teams mutation.
+	if err := e.admins.SetAdminRole(ctx, "peer-1", RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if rr := e.do("PUT", "/v1/admins/boss-1/teams", vCookie, vCSRF, `{"teams":["x"]}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("admin set-teams = %d, want 403", rr.Code)
+	}
+	if err := e.admins.SetAdminRole(ctx, "peer-1", RoleViewer); err != nil {
+		t.Fatal(err)
+	}
+
+	// CSRF wrap: owner cookie WITHOUT the CSRF token → 403 on both mutations.
+	if rr := e.do("POST", "/v1/admins/peer-1/role", ownerCookie, "", `{"role":"Owner"}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("set-role sans CSRF = %d, want 403", rr.Code)
+	}
+	if rr := e.do("PUT", "/v1/admins/peer-1/teams", ownerCookie, "", `{"teams":["red"]}`); rr.Code != http.StatusForbidden {
+		t.Fatalf("set-teams sans CSRF = %d, want 403", rr.Code)
+	}
+
+	// Per-request role re-read, same session cookie throughout:
+	// Viewer peer-1 cannot list admins…
+	if rr := e.do("GET", "/v1/admins", vCookie, "", ""); rr.Code != http.StatusForbidden {
+		t.Fatalf("viewer list = %d, want 403", rr.Code)
+	}
+	// …owner promotes peer-1 to Owner VIA THE ROUTE…
+	if rr := e.do("POST", "/v1/admins/peer-1/role", ownerCookie, ownerCSRF, `{"role":"Owner"}`); rr.Code != http.StatusOK {
+		t.Fatalf("promote = %d, want 200 (%s)", rr.Code, rr.Body.String())
+	}
+	// …and the SAME cookie now passes (role re-read from AdminStore, not session).
+	if rr := e.do("GET", "/v1/admins", vCookie, "", ""); rr.Code != http.StatusOK {
+		t.Fatalf("promoted list = %d, want 200", rr.Code)
+	}
+	// Teams assignment via the route persists in the store.
+	if rr := e.do("PUT", "/v1/admins/peer-1/teams", ownerCookie, ownerCSRF, `{"teams":["red","blue"]}`); rr.Code != http.StatusOK {
+		t.Fatalf("set teams = %d, want 200 (%s)", rr.Code, rr.Body.String())
+	}
+	if a, _ := e.admins.Admin(ctx, "peer-1"); len(a.Teams) != 2 || a.Teams[0] != "red" || a.Teams[1] != "blue" {
+		t.Fatalf("teams after set = %v, want [red blue]", a.Teams)
+	}
+	// Demote back (two Owners exist, so the last-owner guard permits it) — the
+	// same cookie is rejected again on the very next request.
+	if rr := e.do("POST", "/v1/admins/peer-1/role", ownerCookie, ownerCSRF, `{"role":"Viewer"}`); rr.Code != http.StatusOK {
+		t.Fatalf("demote = %d, want 200 (%s)", rr.Code, rr.Body.String())
+	}
+	if rr := e.do("GET", "/v1/admins", vCookie, "", ""); rr.Code != http.StatusForbidden {
+		t.Fatalf("demoted list = %d, want 403", rr.Code)
+	}
+}
+
 // TestB2_MessageDevTeamScope proves the CanTarget sweep on admin→dev messaging:
 // a delegated TeamAdmin may message a dev in a team it administers but NOT a dev
 // in another team. Driven through the real cookie-session path (rbacEnv) because

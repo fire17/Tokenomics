@@ -60,7 +60,9 @@ export function BreakGlassPanel() {
         disabled={busy}
         onInput={(e) => setCred((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') void submit();
+          // Enter arms the SAME ConfirmDialog as the submit button — every
+          // invocation path is confirm-gated (VAL-SPA-FREEWINS-001).
+          if (e.key === 'Enter' && cred.trim() !== '' && !busy) setConfirm(true);
         }}
       />
       <div class="break-glass-actions">

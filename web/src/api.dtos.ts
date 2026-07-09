@@ -17,6 +17,17 @@ export interface Session {
   break_glass?: boolean;
 }
 
+// One org principal row from GET /v1/admins (internal/server Admin). `teams` is
+// the delegated team scope a team-scoped role (team-admin/approver) may act
+// within (GAP-005); "*" ⇒ fleet scope; absent/empty ⇒ fails closed on CanTarget.
+export interface Admin {
+  sub: string;
+  email?: string;
+  role: Session['role'];
+  teams?: string[];
+  created_at?: string;
+}
+
 // Per-dev consent block (P18 enumerated lifecycle). ANY other status value
 // must be decoded fail-closed to 'revoked' (P20, VAL-FLEET-014) — see
 // web/src/fleetmodel.ts normalizeConsentStatus.

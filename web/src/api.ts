@@ -11,6 +11,7 @@
 import { csrfToken, refreshSession } from './session.jsx';
 import { markOffline, markOnline } from './store.jsx';
 import type {
+  Admin,
   Approval,
   Assignment,
   AuditEntry,
@@ -454,6 +455,28 @@ export async function approveApproval(id: string): Promise<Response> {
 /** rejectApproval rejects a pending four-eyes request (VAL-DEPLOY-006). */
 export async function rejectApproval(id: string): Promise<Response> {
   return apiFetch('/approvals/' + encodeURIComponent(id) + '/reject', { method: 'POST' });
+}
+
+// ---- teams / admin management (VAL-SPA-TEAMS-UI-001) ----------------------------
+
+/** listAdmins fetches the org principal roster (sub, role, teams) the Teams
+ * management view renders. CapManageAdmins-gated server-side (403 otherwise). */
+export async function listAdmins(): Promise<Admin[]> {
+  const resp = await apiFetch('/admins');
+  if (!resp.ok) throw new Error('admins: ' + resp.status);
+  const body = await resp.json();
+  return (body.admins || []) as Admin[];
+}
+
+/** setAdminTeams binds the delegated team scope an admin may act within —
+ * PUT /v1/admins/{sub}/teams (GAP-005). "*" grants fleet scope; an empty list
+ * confines the principal to nothing (fails closed on CanTarget). */
+export async function setAdminTeams(sub: string, teams: string[]): Promise<Response> {
+  return apiFetch('/admins/' + encodeURIComponent(sub) + '/teams', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ teams }),
+  });
 }
 
 // ---- suggestion review queue (VAL-DEPLOY-014/015) ------------------------------

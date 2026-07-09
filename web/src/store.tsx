@@ -91,6 +91,11 @@ export const lastSyncedAt = signal<number | null>(null);
 // fleetEtag is the last-seen fleet ETag (drives If-None-Match warm loads).
 export const fleetEtag = signal('');
 
+// teamFilter narrows the fleet device list to one team_id ('' = all teams) —
+// the Teams-tier fleet filter (VAL-SPA-TEAMS-UI-001). Client-side: team is a
+// row attribute of the already-paged feed, not a server query.
+export const teamFilter = signal('');
+
 // Live-stream UX state (SPA-023 retry chip, SPA-026 coalescing chip).
 export const sseStatus = signal<'closed' | 'connecting' | 'live' | 'retrying'>('closed');
 export const retryDelayMs = signal(0);
