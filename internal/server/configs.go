@@ -301,22 +301,26 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, r, http.StatusOK, map[string]any{"approval": appr, "freeze": blob, "event": pl})
 		return
 	}
-	// A fleet-wide release publish is APPLIED here, on the distinct second co-sign:
-	// the (already-verified) ROOT-signed pointer is attached to every device's
-	// DesiredState (revamp B3, VAL-RBAC-003). A single-approver attempt never
-	// reaches this branch.
+	// A fleet-wide release DEPLOY is APPLIED here, on the distinct second co-sign:
+	// the published (already-ROOT-verified) release row is attached to every
+	// device's DesiredState (revamp B3, VAL-RBAC-003). A single-approver attempt
+	// never reaches this branch.
 	if appr.State == "approved" && appr.Kind == store.OpRelease {
-		ptr, perr := releasePtrFromPayload(appr.Payload)
-		if perr != nil {
-			writeError(w, r, http.StatusInternalServerError, "release approval payload corrupt")
+		rel, rerr := s.store.Release(r.Context(), appr.Payload["version"])
+		if rerr != nil {
+			writeError(w, r, http.StatusConflict, "release no longer published")
 			return
 		}
-		reissued, aerr := s.applyReleasePointer(r.Context(), p.Sub, appr.Target, ptr)
+		target := appr.Payload["target"]
+		if target == "" {
+			target = appr.Target
+		}
+		reissued, aerr := s.applyReleasePointer(r.Context(), p.Sub, target, releasePtrOf(rel))
 		if aerr != nil {
-			writeError(w, r, http.StatusInternalServerError, "release publish failed")
+			writeError(w, r, http.StatusInternalServerError, "release deploy failed")
 			return
 		}
-		writeJSON(w, r, http.StatusOK, map[string]any{"approval": appr, "published": true, "reissued": reissued})
+		writeJSON(w, r, http.StatusOK, map[string]any{"approval": appr, "deployed": true, "reissued": reissued})
 		return
 	}
 	writeJSON(w, r, http.StatusOK, appr)

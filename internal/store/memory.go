@@ -816,8 +816,25 @@ func (m *Memory) PurgeExpired(ctx context.Context, now time.Time) (purged int, e
 	return purged, nil
 }
 
-// putReleaseLocked / seed helper.
+// putRelease is the seed helper (caller-held lock, no validation).
 func (m *Memory) putRelease(r Release) { m.releases[r.Version] = r }
+
+// PutRelease stores a ROOT-signed release pointer row (upsert-by-Version). The
+// pointer is produced by the offline sign ceremony — the store validates the
+// required fields but never signs. It is captured by the durable snapshot
+// (persist.go) so a published release survives restart.
+func (m *Memory) PutRelease(ctx context.Context, r Release) error {
+	if r.Version == "" || r.SHA256 == "" {
+		return fmt.Errorf("store: release version and sha256 are required")
+	}
+	if len(r.Sig) == 0 {
+		return fmt.Errorf("store: release must carry a ROOT signature")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.putRelease(r)
+	return nil
+}
 
 // registerSuggestion / seed helper.
 func (m *Memory) registerSuggestion(s Suggestion) { m.suggestions[s.ID] = &s }

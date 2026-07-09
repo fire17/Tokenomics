@@ -18,9 +18,9 @@ import (
 
 // releaseEnv is a server wired with a real online sub-key SIGNER and the fixture
 // ROOT verify key (Config.RootPub), driven over the dev-auth header seam so admin
-// + agent routes need no PKI. It is the harness for the release-pointer publish
-// route: the admin publishes a ROOT-signed pointer, the agent pulls the resulting
-// signed DesiredState.
+// + agent routes need no PKI. It is the harness for the two-step release pipeline:
+// PUBLISH a ROOT-signed pointer (CapReleasePublish), then DEPLOY it into desired
+// state (CapDeploy); the agent pulls the resulting signed DesiredState.
 type releaseEnv struct {
 	ts *httptest.Server
 	fx *store.Fixture
@@ -55,11 +55,16 @@ func newReleaseEnv(t *testing.T) *releaseEnv {
 	return &releaseEnv{ts: ts, fx: fx}
 }
 
-// adminPOST issues POST path as an Admin (X-Dev-Role/Sub) with a JSON body.
+// adminPOST issues POST path as an Admin (X-Dev-Role/Sub) with a JSON body (nil ⇒
+// no body).
 func (e *releaseEnv) adminPOST(t *testing.T, path, sub string, body any) *http.Response {
 	t.Helper()
-	b, _ := json.Marshal(body)
-	r, _ := http.NewRequest("POST", e.ts.URL+path, bytes.NewReader(b))
+	var rdr io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rdr = bytes.NewReader(b)
+	}
+	r, _ := http.NewRequest("POST", e.ts.URL+path, rdr)
 	r.Header.Set("X-Dev-Role", "Admin")
 	r.Header.Set("X-Dev-Sub", sub)
 	resp, err := e.ts.Client().Do(r)
@@ -67,6 +72,16 @@ func (e *releaseEnv) adminPOST(t *testing.T, path, sub string, body any) *http.R
 		t.Fatalf("POST %s: %v", path, err)
 	}
 	return resp
+}
+
+// publish posts a signed pointer to POST /v1/releases and returns the status.
+func (e *releaseEnv) publish(t *testing.T, version, ring string, sig []byte) int {
+	t.Helper()
+	resp := e.adminPOST(t, "/v1/releases", "admin-1", map[string]any{
+		"version": version, "sha256": relSHA, "ring": ring, "sig": sig,
+	})
+	defer resp.Body.Close()
+	return resp.StatusCode
 }
 
 // desiredRelease pulls devID's DesiredState over /v1/desired and returns its
@@ -120,87 +135,105 @@ func (e *releaseEnv) auditActionCount(t *testing.T, action string) int {
 	return n
 }
 
-// TestPublishRelease_ScopedSigned_StoredAndAgentVisible: a valid ROOT-signed
-// pointer targeted at a device is stored into that device's DesiredState.Release,
-// visible on the agent's /v1/desired pull, and audited exactly once (release.publish).
-func TestPublishRelease_ScopedSigned_StoredAndAgentVisible(t *testing.T) {
+// TestRelease_PublishThenDeploy_AgentVisible is the end-to-end pipeline: publish a
+// ROOT-signed pointer, deploy it to a device, and the device's /v1/desired unit
+// carries the signed pointer (re-signed unit). publish + deploy are each audited
+// once via the bus.
+func TestRelease_PublishThenDeploy_AgentVisible(t *testing.T) {
 	e := newReleaseEnv(t)
 	sig := e.fx.SignRelease("v9.9.9", relSHA, "stable")
 
-	resp := e.adminPOST(t, "/v1/releases", "admin-1", map[string]any{
-		"version": "v9.9.9", "sha256": relSHA, "ring": "stable", "sig": sig, "target": "dev:dev-alice",
-	})
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("publish = %d, want 200", resp.StatusCode)
+	if st := e.publish(t, "v9.9.9", "stable", sig); st != http.StatusOK {
+		t.Fatalf("publish = %d, want 200", st)
 	}
-	var pub struct {
-		Published bool `json:"published"`
-		Reissued  int  `json:"reissued"`
+	// Publish alone does NOT touch desired state.
+	if rel := e.desiredRelease(t, "dev-alice"); rel != nil {
+		t.Fatalf("desired.Release set by publish alone (%+v) — deploy is a separate step", rel)
 	}
-	_ = json.NewDecoder(resp.Body).Decode(&pub)
-	if !pub.Published || pub.Reissued < 1 {
-		t.Fatalf("publish body = %+v, want published + reissued>=1", pub)
+
+	dep := e.adminPOST(t, "/v1/releases/v9.9.9/deploy", "admin-1", map[string]any{"target": "dev:dev-alice"})
+	defer dep.Body.Close()
+	if dep.StatusCode != http.StatusOK {
+		t.Fatalf("deploy = %d, want 200", dep.StatusCode)
+	}
+	var out struct {
+		Deployed bool `json:"deployed"`
+		Reissued int  `json:"reissued"`
+	}
+	_ = json.NewDecoder(dep.Body).Decode(&out)
+	if !out.Deployed || out.Reissued < 1 {
+		t.Fatalf("deploy body = %+v, want deployed + reissued>=1", out)
 	}
 
 	rel := e.desiredRelease(t, "dev-alice")
 	if rel == nil {
-		t.Fatal("DesiredState.Release nil after publish (agent would never self-update)")
+		t.Fatal("DesiredState.Release nil after deploy (agent would never self-update)")
 	}
 	if rel.Version != "v9.9.9" || rel.SHA256 != relSHA || len(rel.Sig) == 0 {
 		t.Fatalf("agent-visible pointer = %+v, want v9.9.9 + sha + ROOT sig", rel)
 	}
-	// The pointer that reached the agent must itself pass ROOT verification.
 	if err := sign.VerifyRelease(*rel, "", e.rootTS(), time.Now()); err != nil {
 		t.Fatalf("agent-visible pointer fails ROOT verify: %v", err)
 	}
 	if n := e.auditActionCount(t, "release.publish"); n != 1 {
 		t.Fatalf("release.publish audit rows = %d, want exactly 1", n)
 	}
+	if n := e.auditActionCount(t, "release.deploy"); n != 1 {
+		t.Fatalf("release.deploy audit rows = %d, want exactly 1", n)
+	}
 }
 
 // TestPublishRelease_BadSig_400_NotStored: a pointer whose signature does not
-// verify (version mismatch) is rejected 400 and NEVER written to desired state.
+// verify (version mismatch) is rejected 400 and NEVER stored (a later deploy 404s).
 func TestPublishRelease_BadSig_400_NotStored(t *testing.T) {
 	e := newReleaseEnv(t)
 	sig := e.fx.SignRelease("v1.0.0", relSHA, "stable") // signs v1.0.0…
 
-	resp := e.adminPOST(t, "/v1/releases", "admin-1", map[string]any{
-		"version": "v2.0.0", "sha256": relSHA, "ring": "stable", "sig": sig, "target": "dev:dev-alice", // …but claims v2.0.0
-	})
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("bad-sig publish = %d, want 400", resp.StatusCode)
+	if st := e.publish(t, "v2.0.0", "stable", sig); st != http.StatusBadRequest { // …but claims v2.0.0
+		t.Fatalf("bad-sig publish = %d, want 400", st)
 	}
-	if rel := e.desiredRelease(t, "dev-alice"); rel != nil {
-		t.Fatalf("bad-sig pointer was stored (%+v), want nothing written", rel)
+	dep := e.adminPOST(t, "/v1/releases/v2.0.0/deploy", "admin-1", map[string]any{"target": "dev:dev-alice"})
+	defer dep.Body.Close()
+	if dep.StatusCode != http.StatusNotFound {
+		t.Fatalf("deploy of never-stored release = %d, want 404", dep.StatusCode)
 	}
 }
 
-// TestPublishRelease_FleetWide_PendingApprovalFirst: a fleet-wide ("*") publish is
+// TestDeployRelease_Unpublished_404: deploying a version that was never published
+// is a 404.
+func TestDeployRelease_Unpublished_404(t *testing.T) {
+	e := newReleaseEnv(t)
+	dep := e.adminPOST(t, "/v1/releases/v0.0.0/deploy", "admin-1", map[string]any{"target": "dev:dev-alice"})
+	defer dep.Body.Close()
+	if dep.StatusCode != http.StatusNotFound {
+		t.Fatalf("deploy unpublished = %d, want 404", dep.StatusCode)
+	}
+}
+
+// TestDeployRelease_FleetWide_PendingApprovalFirst: a fleet-wide ("*") deploy is
 // queued behind four-eyes — nothing is applied until a DISTINCT approver co-signs.
-func TestPublishRelease_FleetWide_PendingApprovalFirst(t *testing.T) {
+func TestDeployRelease_FleetWide_PendingApprovalFirst(t *testing.T) {
 	e := newReleaseEnv(t)
 	sig := e.fx.SignRelease("v5.0.0", relSHA, "beta")
+	if st := e.publish(t, "v5.0.0", "beta", sig); st != http.StatusOK {
+		t.Fatalf("publish = %d, want 200", st)
+	}
 
-	resp := e.adminPOST(t, "/v1/releases", "admin-1", map[string]any{
-		"version": "v5.0.0", "sha256": relSHA, "ring": "beta", "sig": sig, "target": "*",
-	})
-	if resp.StatusCode != http.StatusAccepted {
-		resp.Body.Close()
-		t.Fatalf("fleet publish = %d, want 202 pending", resp.StatusCode)
+	dep := e.adminPOST(t, "/v1/releases/v5.0.0/deploy", "admin-1", map[string]any{"target": "*"})
+	if dep.StatusCode != http.StatusAccepted {
+		dep.Body.Close()
+		t.Fatalf("fleet deploy = %d, want 202 pending", dep.StatusCode)
 	}
 	var pend struct {
 		Pending    bool   `json:"pending"`
 		ApprovalID string `json:"approval_id"`
 		Op         string `json:"op"`
 	}
-	_ = json.NewDecoder(resp.Body).Decode(&pend)
-	resp.Body.Close()
+	_ = json.NewDecoder(dep.Body).Decode(&pend)
+	dep.Body.Close()
 	if !pend.Pending || pend.ApprovalID == "" || pend.Op != store.OpRelease {
-		t.Fatalf("fleet publish body = %+v, want pending release approval", pend)
+		t.Fatalf("fleet deploy body = %+v, want pending release approval", pend)
 	}
-	// Not applied yet.
 	if rel := e.desiredRelease(t, "dev-alice"); rel != nil {
 		t.Fatalf("fleet pointer applied before co-sign (%+v)", rel)
 	}

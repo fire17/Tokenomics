@@ -396,6 +396,10 @@ type Store interface {
 
 	// Releases (signed pointer only; self-update apply is an adjacent seam).
 	Release(ctx context.Context, version string) (Release, error)
+	// PutRelease stores a ROOT-signed release pointer row (the offline sign
+	// ceremony produced the Sig; the store never signs). Version/SHA256/Sig are
+	// required. It is upsert-by-Version and persisted in the durable snapshot.
+	PutRelease(ctx context.Context, r Release) error
 
 	// ---- Audit log (hash-chained, append-only; DESIGN §17, P17) ------------
 

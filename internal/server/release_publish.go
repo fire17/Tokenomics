@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 
 	"tokenomics/internal/sign"
@@ -10,40 +9,40 @@ import (
 	"tokenomics/internal/wire"
 )
 
-// Release-pointer publication (revamp B3 — close the server-driven update loop).
-// The agent run loop converges on DesiredState.Release (a ROOT-signed ReleasePtr)
-// and refuses any unsigned pointer (release_sig_invalid), but NOTHING on the
-// server ever wrote that field — the whole self-update pipeline silently no-oped.
-// This route is the missing writer.
+// Release publication + deployment (revamp B3 — close the server-driven update
+// loop). The agent run loop converges on DesiredState.Release (a ROOT-signed
+// ReleasePtr) and refuses any unsigned pointer (release_sig_invalid), but nothing
+// on the server ever wrote that field. These two routes are the missing writers,
+// deliberately SPLIT into two capabilities/steps:
 //
-// The ROOT key is air-gapped by design (the offline sign ceremony produces the
-// signed pointer blob); the server NEVER signs a release. It ACCEPTS an
-// already-ROOT-signed ReleasePtr, VERIFIES the signature against the pinned ROOT
-// trust anchor (sign.VerifyRelease — the same check the agent runs), and only then
-// attaches it to each targeted device's DesiredState, re-signing the unit envelope
-// with the ONLINE sub-key (routine desired-state signing, exactly like rollback).
-// A fleet-wide ("*") publish is four-eyes-gated (VAL-RBAC-003/004): it is queued
-// behind a distinct-approver approval and does not touch desired state until the
-// co-sign (handleApprove → OpRelease).
+//	(a) POST /v1/releases            — PUBLISH a signed release row (CapReleasePublish)
+//	(b) POST /v1/releases/{v}/deploy — ATTACH it to desired state  (CapDeploy)
+//
+// The ROOT key is air-gapped by design: the offline sign ceremony produces the
+// signed pointer blob; the server NEVER signs a release. Publish verifies the ROOT
+// signature (sign.VerifyRelease) and stores the row; deploy pass-through-attaches
+// the stored pointer to each targeted device's DesiredState, re-signing the unit
+// envelope with the ONLINE sub-key (routine desired signing, like rollback).
+
+// ---- (a) publish -----------------------------------------------------------
 
 // publishReleaseReq is the POST /v1/releases body: an already-ROOT-signed release
-// pointer plus the deploy target. Sig unmarshals from base64 (the wire.ReleasePtr
-// shape). Target defaults to "*" (fleet-wide, four-eyes).
+// pointer. Sig unmarshals from base64 (the wire.ReleasePtr shape).
 type publishReleaseReq struct {
 	Version string `json:"version"`
 	SHA256  string `json:"sha256"`
 	Ring    string `json:"ring"`
 	Sig     []byte `json:"sig"` // ROOT ed25519 signature (base64 in JSON)
-	Target  string `json:"target,omitempty"`
 }
 
-// handlePublishRelease answers POST /v1/releases. It requires CapDeploy. It
-// verifies the pointer's ROOT signature and REJECTS an invalid/unsigned one with
-// 400 (nothing is stored). A scoped (team/dev) target is authorized in-scope via
-// CanTarget and applied immediately; a fleet-wide ("*") target is queued behind a
-// distinct-approver four-eyes approval and applied only on co-sign.
+// handlePublishRelease answers POST /v1/releases. It requires CapReleasePublish.
+// It VERIFIES the pointer's ROOT signature against the pinned trust anchor and
+// REJECTS an invalid/unsigned one 400 (nothing stored); a valid pointer is stored
+// as a durable release row (store.PutRelease) and audited via the bus. Publishing
+// a release does NOT deploy it — a separate POST /v1/releases/{v}/deploy attaches
+// it to desired state (distinct capability/step).
 func (s *Server) handlePublishRelease(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.require(w, r, CapDeploy)
+	p, ok := s.require(w, r, CapReleasePublish)
 	if !ok {
 		return
 	}
@@ -56,29 +55,11 @@ func (s *Server) handlePublishRelease(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "version and sha256 are required")
 		return
 	}
-	target := body.Target
-	if target == "" {
-		target = "*"
-	}
-	if !validSelector(target) {
-		writeError(w, r, http.StatusBadRequest, "target must be \"*\", \"team:<id>\" or \"dev:<id>\"")
-		return
-	}
-
-	// Attaching a pointer re-signs each desired unit with the online sub-key; fail
-	// closed if the server has no signing identity rather than emit an unsigned unit
-	// the agent would (correctly) reject (VAL-SIGN-003).
-	if s.signer == nil || !s.signer.Configured() {
-		writeError(w, r, http.StatusServiceUnavailable, "no signing identity configured (cannot re-sign desired units)")
-		return
-	}
-
 	ptr := wire.ReleasePtr{Version: body.Version, SHA256: body.SHA256, Ring: body.Ring, Sig: body.Sig}
 
-	// Verify the ROOT signature against the pinned trust anchor BEFORE anything is
-	// stored. An unsigned/forged/sub-key-only pointer is refused here (the same
-	// sign.VerifyRelease the agent runs) — a compromised control plane cannot inject
-	// an unsigned release.
+	// Verify the ROOT signature BEFORE storing — an unsigned/forged/sub-key-only
+	// pointer is refused here (the same sign.VerifyRelease the agent runs), so a
+	// compromised control plane cannot stage an unsigned release.
 	ts := s.rootTrustStore()
 	if len(ts.Keys) == 0 {
 		writeError(w, r, http.StatusServiceUnavailable, "no ROOT trust anchor configured; cannot verify release")
@@ -89,39 +70,113 @@ func (s *Server) handlePublishRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fleet-wide four-eyes gate: queue a distinct-approver approval carrying the
-	// (already-verified) pointer; desired state does not move until the co-sign.
+	if err := s.store.PutRelease(r.Context(), store.Release{
+		Version: ptr.Version, SHA256: ptr.SHA256, Sig: ptr.Sig, Ring: ptr.Ring,
+	}); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "release store failed")
+		return
+	}
+	// Audit + admin SSE rail (no device is affected yet — no nudge). The ROOT sig is
+	// never placed in an event payload (VAL-SAFETY-001).
+	s.bus.publish(r.Context(), Event{
+		Kind:   "release.publish",
+		Actor:  p.Sub,
+		Role:   string(p.Role),
+		Target: ptr.Version,
+		Detail: map[string]string{"version": ptr.Version, "ring": ptr.Ring, "sha256": ptr.SHA256},
+		Audit:  true,
+		Fleet:  true, FleetName: EventRelease,
+		Payload: map[string]any{"version": ptr.Version, "ring": ptr.Ring, "published": true},
+	})
+	writeJSON(w, r, http.StatusOK, map[string]any{"published": true, "version": ptr.Version, "ring": ptr.Ring})
+}
+
+// ---- (b) deploy ------------------------------------------------------------
+
+// deployReleaseReq is the POST /v1/releases/{v}/deploy body: the deploy target.
+// Target defaults to "*" (fleet-wide, four-eyes).
+type deployReleaseReq struct {
+	Target string `json:"target,omitempty"`
+}
+
+// handleDeployRelease answers POST /v1/releases/{v}/deploy. It requires CapDeploy.
+// It reads the PUBLISHED release row (404 if unpublished), builds a pass-through
+// ReleasePtr, and attaches it to the targeted devices' DesiredState. A scoped
+// (team/dev) target is authorized in-scope via CanTarget and applied immediately;
+// a fleet-wide ("*") target is queued behind a distinct-approver four-eyes
+// approval and applied only on co-sign (handleApprove → OpRelease).
+func (s *Server) handleDeployRelease(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.require(w, r, CapDeploy)
+	if !ok {
+		return
+	}
+	version := r.PathValue("v")
+	rel, err := s.store.Release(r.Context(), version)
+	if err != nil {
+		writeError(w, r, http.StatusNotFound, "release not published")
+		return
+	}
+	var body deployReleaseReq
+	if r.ContentLength != 0 {
+		if err := decodeJSON(r, &body); err != nil {
+			writeBodyError(w, r, err)
+			return
+		}
+	}
+	target := body.Target
+	if target == "" {
+		target = "*"
+	}
+	if !validSelector(target) {
+		writeError(w, r, http.StatusBadRequest, "target must be \"*\", \"team:<id>\" or \"dev:<id>\"")
+		return
+	}
+
+	// Attaching a pointer re-signs each desired unit with the online sub-key; fail
+	// closed if the server has no signing identity (VAL-SIGN-003).
+	if s.signer == nil || !s.signer.Configured() {
+		writeError(w, r, http.StatusServiceUnavailable, "no signing identity configured (cannot re-sign desired units)")
+		return
+	}
+
+	// Fleet-wide four-eyes gate: queue a distinct-approver approval naming the
+	// release + target; desired state does not move until the co-sign.
 	if target == "*" {
 		appr, err := s.store.CreateApproval(r.Context(), store.Approval{
 			Kind:       store.OpRelease,
 			Target:     "*",
 			ApprovedBy: p.Sub,
-			Payload:    releasePtrToPayload(ptr),
+			Payload:    map[string]string{"version": version, "target": target},
 		})
 		if err != nil {
 			writeError(w, r, http.StatusInternalServerError, "approval create failed")
 			return
 		}
 		writeJSON(w, r, http.StatusAccepted, map[string]any{
-			"pending": true, "approval_id": appr.ID, "op": appr.Kind, "target": "*",
-			"note": "fleet-wide release requires a distinct second approver (four-eyes)",
+			"pending": true, "approval_id": appr.ID, "op": appr.Kind, "target": "*", "version": version,
+			"note": "fleet-wide release deploy requires a distinct second approver (four-eyes)",
 		})
 		return
 	}
 
-	// Scoped release: authorize within the principal's team scope, then apply.
+	// Scoped deploy: authorize within the principal's team scope, then apply.
 	if !p.CanTarget(CapDeploy, target) {
 		writeError(w, r, http.StatusForbidden, "release target outside your team scope")
 		return
 	}
-	reissued, err := s.applyReleasePointer(r.Context(), p.Sub, target, ptr)
+	reissued, err := s.applyReleasePointer(r.Context(), p.Sub, target, releasePtrOf(rel))
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "release publish failed")
+		writeError(w, r, http.StatusInternalServerError, "release deploy failed")
 		return
 	}
 	writeJSON(w, r, http.StatusOK, map[string]any{
-		"published": true, "version": ptr.Version, "ring": ptr.Ring, "target": target, "reissued": reissued,
+		"deployed": true, "version": version, "ring": rel.Ring, "target": target, "reissued": reissued,
 	})
+}
+
+// releasePtrOf builds the wire ReleasePtr pass-through from a stored release row.
+func releasePtrOf(rel store.Release) wire.ReleasePtr {
+	return wire.ReleasePtr{Version: rel.Version, SHA256: rel.SHA256, Ring: rel.Ring, Sig: rel.Sig}
 }
 
 // applyReleasePointer attaches ptr to every targeted device's DesiredState with a
@@ -154,12 +209,10 @@ func (s *Server) applyReleasePointer(ctx context.Context, actor, target string, 
 		}
 		reissued++
 	}
-	// One publish: durable audit (release.publish) + admin SSE rail + a
-	// desired-changed nudge to each affected device (re-pull GET /v1/desired). The
-	// pointer's SHA256/version are non-secret; the ROOT sig is never placed in an
-	// event payload (VAL-SAFETY-001).
+	// One publish: durable audit (release.deploy) + admin SSE rail + a
+	// desired-changed nudge to each affected device (re-pull GET /v1/desired).
 	s.bus.publish(ctx, Event{
-		Kind:   "release.publish",
+		Kind:   "release.deploy",
 		Actor:  actor,
 		Role:   "system",
 		Target: target,
@@ -183,23 +236,4 @@ func (s *Server) rootTrustStore() sign.TrustStore {
 		keys = append(keys, wire.KeyRef{Pub: []byte(k), Role: sign.RoleRoot})
 	}
 	return sign.TrustStore{Keys: keys}
-}
-
-// releasePtrToPayload / releasePtrFromPayload marshal a ReleasePtr across a
-// four-eyes approval (Payload is map[string]string), base64-encoding the ROOT sig.
-func releasePtrToPayload(ptr wire.ReleasePtr) map[string]string {
-	return map[string]string{
-		"version": ptr.Version,
-		"sha256":  ptr.SHA256,
-		"ring":    ptr.Ring,
-		"sig":     base64.StdEncoding.EncodeToString(ptr.Sig),
-	}
-}
-
-func releasePtrFromPayload(pl map[string]string) (wire.ReleasePtr, error) {
-	sig, err := base64.StdEncoding.DecodeString(pl["sig"])
-	if err != nil {
-		return wire.ReleasePtr{}, err
-	}
-	return wire.ReleasePtr{Version: pl["version"], SHA256: pl["sha256"], Ring: pl["ring"], Sig: sig}, nil
 }

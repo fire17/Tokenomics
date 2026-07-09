@@ -178,10 +178,12 @@ func (s *Server) routes() http.Handler {
 
 	// Release pointer (signed; self-update apply is an adjacent seam, VAL-SRV-013).
 	mux.HandleFunc("GET /v1/releases/{v}", s.handleRelease)
-	// Publish a ROOT-signed release pointer into desired state (revamp B3): the
-	// server VERIFIES the offline-signed pointer and attaches it to each targeted
-	// device's DesiredState.Release; fleet-wide ("*") is four-eyes-gated.
+	// Publish a ROOT-signed release row (revamp B3): the server VERIFIES the
+	// offline-signed pointer and stores it (CapReleasePublish). Deploy is a
+	// separate step/cap that attaches a published release to desired state;
+	// fleet-wide ("*") deploy is four-eyes-gated.
 	mux.HandleFunc("POST /v1/releases", s.withCSRF(s.withIdempotency(ic, s.handlePublishRelease)))
+	mux.HandleFunc("POST /v1/releases/{v}/deploy", s.withCSRF(s.withIdempotency(ic, s.handleDeployRelease)))
 
 	// Device enrollment + identity (RES-15, VAL-ENROLL-001..006). enroll is
 	// token-authed, renew is mTLS-current-cert-authed (both handled in-handler, not
