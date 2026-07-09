@@ -89,5 +89,11 @@ func (s *Server) requireAgent(w http.ResponseWriter, r *http.Request) (string, b
 			return "", false
 		}
 	}
+	// Heartbeat: every authenticated agent call refreshes LastSeen so fleet
+	// staleness reflects reality, not just report cadence (B6). Best-effort —
+	// a touch failure must never reject an otherwise-authenticated request.
+	if err := s.store.TouchDev(r.Context(), devID); err != nil {
+		s.log.WarnContext(r.Context(), "LastSeen touch failed", "dev", devID, "err", err)
+	}
 	return devID, true
 }
