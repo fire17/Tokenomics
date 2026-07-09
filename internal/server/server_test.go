@@ -127,8 +127,8 @@ func TestFleetEvents_SSE_MonotonicResumeInbox(t *testing.T) {
 	h := newHarness(t)
 
 	// Trigger a fleet-tile update and an admin-directed inbox message.
-	id1 := h.srv.PublishFleetEvent(server.EventFleetTile, map[string]any{"tile": "fleet", "n": 500})
-	id2 := h.srv.PublishFleetEvent(server.EventInbox, wire.InboxEvent{Since: 7})
+	id1 := h.srv.PublishFleetEvent(context.Background(), server.EventFleetTile, map[string]any{"tile": "fleet", "n": 500})
+	id2 := h.srv.PublishFleetEvent(context.Background(), server.EventInbox, wire.InboxEvent{Since: 7})
 	if id2 <= id1 {
 		t.Fatalf("event ids not monotonic: %d, %d", id1, id2)
 	}
@@ -186,7 +186,7 @@ func TestFleetEvents_LiveDelivery(t *testing.T) {
 	go readFrames(resp.Body, frameCh)
 	// Give the subscription a moment to register, then publish live.
 	time.Sleep(50 * time.Millisecond)
-	h.srv.PublishFleetEvent(server.EventRollout, map[string]any{"wave": 1})
+	h.srv.PublishFleetEvent(context.Background(), server.EventRollout, map[string]any{"wave": 1})
 	select {
 	case f := <-frameCh:
 		if f.Event != server.EventRollout {

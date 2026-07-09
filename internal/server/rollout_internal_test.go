@@ -71,8 +71,10 @@ func (s *Server) startScoped(ctx context.Context, ro *RolloutStatus, now time.Ti
 }
 
 func newRollout(id, rev, target string, rings []*RingState, now time.Time) *RolloutStatus {
-	return &RolloutStatus{ID: id, ConfigID: "cfg", Rev: rev, Target: target, Rings: rings,
-		CreatedBy: "admin@corp.test", CreatedAt: now, UpdatedAt: now}
+	return &RolloutStatus{
+		ID: id, ConfigID: "cfg", Rev: rev, Target: target, Rings: rings,
+		CreatedBy: "admin@corp.test", CreatedAt: now, UpdatedAt: now,
+	}
 }
 
 // TestRollout_HappyPath_TwoRings drives a canary→fleet progression: ring0

@@ -76,7 +76,7 @@ func (s *Server) handleRevokeDev(w http.ResponseWriter, r *http.Request) {
 	}
 	// Heatboard propagation (VAL-FLEET-011): flip the tile to its revoked state
 	// and re-broadcast the summary — the aggregate excludes the dev from here on.
-	s.PublishFleetEvent(EventDevRevoked, map[string]any{"dev_id": devID})
+	s.PublishFleetEvent(r.Context(), EventDevRevoked, map[string]any{"dev_id": devID})
 	s.PublishFleetSummaryEvent(r.Context())
 	s.log.Info("dev revoked", "dev", devID,
 		"serials_revoked", len(serials), "edges_purged", edges, "blocks_purged", blocks)

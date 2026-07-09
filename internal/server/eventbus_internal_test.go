@@ -37,8 +37,10 @@ func TestBus_RolloutRingEnter_OneSSEOneAudit(t *testing.T) {
 	ctx := context.Background()
 	seedDev(t, mem, "c1", "canary")
 
-	rings := []*RingState{{Name: "ring0", Selector: "team:canary", State: ringPending,
-		Dwell: time.Minute, Timeout: 10 * time.Minute, Success: 1.0, Failure: 0.5}}
+	rings := []*RingState{{
+		Name: "ring0", Selector: "team:canary", State: ringPending,
+		Dwell: time.Minute, Timeout: 10 * time.Minute, Success: 1.0, Failure: 0.5,
+	}}
 	ro := newRollout("ro-1", "revA", "team:canary", rings, t0)
 	srv.startScoped(ctx, ro, t0) // enters ring0 → one bus publish
 
@@ -77,8 +79,10 @@ func TestBus_RolloutToComplete_TransitionsOnSSEAndAudit(t *testing.T) {
 	ctx := context.Background()
 	seedDev(t, mem, "c1", "canary")
 
-	rings := []*RingState{{Name: "ring0", Selector: "team:canary", State: ringPending,
-		Dwell: time.Minute, Timeout: 10 * time.Minute, Success: 1.0, Failure: 0.5}}
+	rings := []*RingState{{
+		Name: "ring0", Selector: "team:canary", State: ringPending,
+		Dwell: time.Minute, Timeout: 10 * time.Minute, Success: 1.0, Failure: 0.5,
+	}}
 	ro := newRollout("ro-2", "revA", "team:canary", rings, t0)
 	srv.startScoped(ctx, ro, t0)
 
@@ -142,8 +146,10 @@ func TestBus_InboxFanout_NoAudit(t *testing.T) {
 	ctx := context.Background()
 
 	hint := wire.InboxEvent{Since: 4}
-	srv.bus.publish(ctx, Event{Kind: EventInbox, Fleet: true, FleetName: EventInbox,
-		Payload: hint, NudgeDevs: []string{"dev-a"}, NudgeName: wire.EventInbox})
+	srv.bus.publish(ctx, Event{
+		Kind: EventInbox, Fleet: true, FleetName: EventInbox,
+		Payload: hint, NudgeDevs: []string{"dev-a"}, NudgeName: wire.EventInbox,
+	})
 
 	_, unsubHub, hubReplay := srv.hub.subscribe(0)
 	defer unsubHub()
@@ -175,8 +181,10 @@ func TestBus_FreezeBroadcast_NoAudit(t *testing.T) {
 	// A broadcast only reaches KNOWN streams — register one first.
 	stream := srv.nudge.stream("dev-b")
 
-	srv.bus.publish(ctx, Event{Kind: EventFreeze, Fleet: true, FleetName: EventFreeze,
-		Payload: freezePayload{ID: "freeze-1", Active: true, TTLS: 60}, NudgeBroadcast: true, NudgeName: EventFreeze})
+	srv.bus.publish(ctx, Event{
+		Kind: EventFreeze, Fleet: true, FleetName: EventFreeze,
+		Payload: freezePayload{ID: "freeze-1", Active: true, TTLS: 60}, NudgeBroadcast: true, NudgeName: EventFreeze,
+	})
 
 	_, unsubHub, hubReplay := srv.hub.subscribe(0)
 	defer unsubHub()
@@ -207,7 +215,7 @@ func TestBus_ReplayRingIntegrity(t *testing.T) {
 	const extra = 5
 	var midID int64
 	for i := 0; i < sseBufferSize+extra; i++ {
-		id := srv.PublishFleetEvent(EventFleetTile, map[string]any{"n": i})
+		id := srv.PublishFleetEvent(context.Background(), EventFleetTile, map[string]any{"n": i})
 		if i == sseBufferSize/2 {
 			midID = id
 		}
@@ -242,8 +250,10 @@ func TestBus_AuditSink_SingleWritePath(t *testing.T) {
 	srv, mem, _ := rolloutHarness(t, t0)
 	ctx := context.Background()
 
-	srv.bus.publish(ctx, Event{Kind: "POST /v1/configs", Actor: "admin@corp.test",
-		Role: "Owner", Target: "/v1/configs", Detail: map[string]string{"request_id": "req-1"}, Audit: true})
+	srv.bus.publish(ctx, Event{
+		Kind: "POST /v1/configs", Actor: "admin@corp.test",
+		Role: "Owner", Target: "/v1/configs", Detail: map[string]string{"request_id": "req-1"}, Audit: true,
+	})
 
 	entries, err := mem.AuditEntries(ctx)
 	if err != nil {

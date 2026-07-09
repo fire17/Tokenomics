@@ -326,7 +326,7 @@ func (s *Server) PublishDevPatch(ctx context.Context, devID string) {
 	if dd.Multiplier > 0 {
 		p.Multiplier = &dd.Multiplier
 	}
-	s.PublishFleetEvent(EventFleetTile, map[string]any{"dev_id": devID, "patch": p})
+	s.PublishFleetEvent(ctx, EventFleetTile, map[string]any{"dev_id": devID, "patch": p})
 }
 
 // PublishFleetSummaryEvent recomputes the summary block and broadcasts it as a
@@ -341,5 +341,5 @@ func (s *Server) PublishFleetSummaryEvent(ctx context.Context) {
 	for _, d := range devs {
 		derived[d.DevID] = s.deriveDev(ctx, d)
 	}
-	s.PublishFleetEvent(EventFleetSummary, s.buildFleetSummary(ctx, devs, derived))
+	s.PublishFleetEvent(ctx, EventFleetSummary, s.buildFleetSummary(ctx, devs, derived))
 }

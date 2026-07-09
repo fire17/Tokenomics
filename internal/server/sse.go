@@ -121,11 +121,12 @@ func (s *Server) DropFleetStreams() int { return s.hub.dropAll() }
 
 // PublishFleetEvent publishes an admin-only fleet event with a JSON payload. It is
 // the entry point adjacent slices use to emit fleet-tile / dev-revoked /
-// assignment-changed events. It now routes through the unified event bus (SSE-only
+// assignment-changed events. It routes through the unified event bus (SSE-only
 // Event), so every fleet emission shares the one publish path; the returned SSE id
-// feeds the dev-events relay + tests.
-func (s *Server) PublishFleetEvent(name string, payload any) int64 {
-	return s.bus.publish(context.Background(), Event{Kind: name, Fleet: true, FleetName: name, Payload: payload}).fleetID
+// feeds the dev-events relay + tests. ctx is threaded to the bus for cancellation/
+// trace propagation (the SSE sink itself is non-blocking).
+func (s *Server) PublishFleetEvent(ctx context.Context, name string, payload any) int64 {
+	return s.bus.publish(ctx, Event{Kind: name, Fleet: true, FleetName: name, Payload: payload}).fleetID
 }
 
 // handleFleetEvents streams the admin fleet events over SSE (HTTP/2). It requires

@@ -175,7 +175,7 @@ func devEvents(srv *server.Server, mem *store.Memory) http.HandlerFunc {
 			default:
 				payload = map[string]any{"i": i}
 			}
-			lastID = srv.PublishFleetEvent(req.Event, payload)
+			lastID = srv.PublishFleetEvent(r.Context(), req.Event, payload)
 			if req.PaceEveryN > 0 && i%req.PaceEveryN == req.PaceEveryN-1 {
 				time.Sleep(time.Millisecond)
 			}

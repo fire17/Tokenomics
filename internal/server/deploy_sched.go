@@ -45,7 +45,7 @@ func (s *Server) deployAssignment(w http.ResponseWriter, r *http.Request, p Prin
 		writeError(w, r, http.StatusInternalServerError, "deploy record failed")
 		return
 	}
-	s.PublishFleetEvent(EventAssignmentChanged, map[string]any{
+	s.PublishFleetEvent(r.Context(), EventAssignmentChanged, map[string]any{
 		"id": a.ID, "target": a.Target, "deploy_id": rec.ID, "mode": "manual",
 	})
 	writeJSON(w, r, http.StatusOK, map[string]any{
