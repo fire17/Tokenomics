@@ -10,6 +10,7 @@ import { coalescing, freeze, offline, retryDelayMs, rollouts, sseStatus, stalene
 import { postFreeze } from './api.js';
 import { RouteLink } from './router.jsx';
 import { BreakGlassPanel } from './components/breakglass.jsx';
+import { ConfirmDialog } from './components/confirmdialog.jsx';
 import { t } from './i18n.js';
 import { makeAnnouncer, type Announcement } from './live.js';
 
@@ -252,6 +253,20 @@ function LoginView() {
 // initiates the four-eyes freeze (queued until a distinct approver co-signs).
 function FreezeButton({ disabled, tip }: { disabled: boolean; tip: string }) {
   const [note, setNote] = useState('');
+  // Fleet-wide freeze is destructive fleet state — confirm first, same
+  // ConfirmDialog danger pattern as the other destructive actions (livepass P1).
+  const [confirm, setConfirm] = useState(false);
+
+  async function doFreeze() {
+    try {
+      // Fleet-wide freeze carries a TTL (VAL-DEPLOY-011 {ttl}); default 1h.
+      const resp = await postFreeze('spa-initiated', 3600);
+      setNote(resp.ok || resp.status === 202 ? 'freeze queued for approval' : `freeze: ${resp.status}`);
+    } catch {
+      setNote('freeze failed (offline?)');
+    }
+  }
+
   return (
     <span>
       <button
@@ -259,19 +274,24 @@ function FreezeButton({ disabled, tip }: { disabled: boolean; tip: string }) {
         data-action="freeze"
         disabled={disabled}
         title={disabled ? tip : 'Initiate the emergency fleet freeze (four-eyes)'}
-        onClick={async () => {
-          try {
-            // Fleet-wide freeze carries a TTL (VAL-DEPLOY-011 {ttl}); default 1h.
-            const resp = await postFreeze('spa-initiated', 3600);
-            setNote(resp.ok || resp.status === 202 ? 'freeze queued for approval' : `freeze: ${resp.status}`);
-          } catch {
-            setNote('freeze failed (offline?)');
-          }
-        }}
+        onClick={() => setConfirm(true)}
       >
         Freeze fleet
       </button>
       {note && <span class="muted"> {note}</span>}
+      {confirm && (
+        <ConfirmDialog
+          title="Freeze the fleet?"
+          message="Queues an emergency fleet-wide freeze for four-eyes approval (default 1h TTL). A distinct approver must co-sign."
+          confirmLabel="Freeze fleet"
+          danger
+          onConfirm={() => {
+            setConfirm(false);
+            void doFreeze();
+          }}
+          onCancel={() => setConfirm(false)}
+        />
+      )}
     </span>
   );
 }

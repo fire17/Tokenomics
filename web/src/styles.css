@@ -343,6 +343,75 @@ body {
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 12px;
 }
+/* Fleet summary band (hero + KPI cards) — card/panel idiom, DESIGN.md tokens.
+   The KPI strip stays a semantic list; the marker is reset so it renders as
+   tokenized cards, not bare bullets (livepass P2). */
+.fleet-hero {
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--accent-weak), transparent 46%), var(--card);
+  box-shadow: var(--shadow);
+  padding: var(--sp-xl);
+  margin-bottom: var(--sp-lg);
+  text-align: center;
+}
+.hero-value {
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.hero-sub {
+  margin-top: var(--sp-sm);
+  font-size: 12px;
+}
+.hero-delta {
+  margin-top: var(--sp-xs);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.kpi-strip {
+  list-style: none;
+  margin: 0 0 var(--sp-lg);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-md);
+}
+.kpi {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  padding: var(--sp-md) var(--sp-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-xs);
+}
+.kpi-value {
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-label {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 650;
+}
+.kpi-red .kpi-value {
+  color: var(--crit);
+}
+@media (max-width: 900px) {
+  .kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .tile {
   background: var(--panel);
   border: 1px solid var(--border);
