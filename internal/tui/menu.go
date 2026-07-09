@@ -29,6 +29,23 @@ func categoryTitle(cat string) string {
 // grouped by category, with the selected row highlighted and each row's
 // detection-driven presence mark/label (VAL-MENU-001 / VAL-MENU-GREEN-001).
 func (m Model) menuView() string {
+	// Scope one-liners duplicate what the details side-panel shows, and rows wide
+	// enough to carry them would push the panel below its width gate on a typical
+	// terminal. So the row scope appears only when the split does NOT: panel showing
+	// → lean rows (description lives in the panel); panel hidden → scope-full rows.
+	return m.menuViewScoped(!m.splitLayout())
+}
+
+// splitLayout reports whether the menu currently renders as list + side panel —
+// exactly the condition menuBodyView side-splits on.
+func (m Model) splitLayout() bool {
+	return m.detailsShown() && m.wideEnoughForSplit()
+}
+
+// menuViewScoped renders the list with or without the per-row scope segment. The
+// split width gate measures the scope-LESS variant (the layout it would produce),
+// so the gate and the render can never disagree.
+func (m Model) menuViewScoped(includeScope bool) string {
 	var b strings.Builder
 	b.WriteString(panelTitleStyle.Render("Recommendations — biggest savings first") + "\n")
 	if m.reordering {
@@ -52,14 +69,15 @@ func (m Model) menuView() string {
 			b.WriteString("\n" + labelStyle.Render(categoryTitle(e.Category)) + "\n")
 			lastCat = e.Category
 		}
-		b.WriteString(m.menuRow(i, e) + "\n")
+		b.WriteString(m.menuRow(i, e, includeScope) + "\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// menuRow renders one catalog row: cursor, presence mark, title, status word,
-// and the token multiplier. The title is green when the item is active.
-func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
+// menuRow renders one catalog row: cursor, presence mark, title, and the token
+// multiplier (+ savings % and, when includeScope, the scope one-liner). The title
+// is green when the item is active.
+func (m Model) menuRow(i int, e snapshot.CatalogEntry, includeScope bool) string {
 	eff := m.effectiveFor(e)
 	glyph, gStyle := recStatusDot(eff)
 
@@ -94,7 +112,7 @@ func (m Model) menuRow(i int, e snapshot.CatalogEntry) string {
 	} else {
 		seg += strings.Repeat(" ", 6)
 	}
-	if sc := strings.TrimSpace(e.Scope); sc != "" {
+	if sc := strings.TrimSpace(e.Scope); includeScope && sc != "" {
 		seg += " · " + sc
 	}
 	meta := dimStyle.Render(strings.TrimRight(seg, " "))

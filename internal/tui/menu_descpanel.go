@@ -80,7 +80,9 @@ func (m Model) wideEnoughForSplit() bool {
 	if m.view != viewMenu || len(m.descPanelRecs()) == 0 {
 		return false
 	}
-	avail := m.width - lipgloss.Width(m.menuView()) - descPanelGap
+	// Gate on the scope-LESS list (the layout a split renders — menuView drops the
+	// row scope when the panel shows), so wide-but-scoped rows can't lock the panel out.
+	avail := m.width - lipgloss.Width(m.menuViewScoped(false)) - descPanelGap
 	return avail >= descPanelMinPanelW
 }
 
