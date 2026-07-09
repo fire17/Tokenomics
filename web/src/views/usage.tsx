@@ -14,9 +14,14 @@ export function UsageView() {
 
   function loadReport() {
     setErr('');
-    // A SINGLE request backs the dashboard (VAL-FLEET-030).
+    // A SINGLE request backs the dashboard (VAL-FLEET-030). Normalize the
+    // nullable roll-up arrays to [] on ingest: the spine emits by_model/
+    // top_consumers as null for an empty fleet, and an unguarded .length /
+    // .map on null throws and wedges the whole view at "Loading…" (BUG-1).
+    // Normalized here so every render path below is null-safe and the empty
+    // arrays fall through to their real empty-states.
     getFleetUsage()
-      .then(setReport)
+      .then((r) => setReport({ ...r, by_model: r.by_model ?? [], top_consumers: r.top_consumers ?? [] }))
       .catch((e) => setErr(String(e)));
   }
 
@@ -134,7 +139,7 @@ function VersionsPanel() {
   function loadVersions() {
     setErr('');
     getFleetVersions()
-      .then(setVers)
+      .then((v) => setVers({ ...v, buckets: v.buckets ?? [] })) // null buckets → [] (same BUG-1 class)
       .catch((e) => setErr(String(e)));
   }
   useEffect(() => {
