@@ -43,21 +43,39 @@ import { t } from '../i18n.js';
 // (fleet devs/summary already live in the shared store).
 const usage = signal<UsageReport | null>(null);
 const approvals = signal<Approval[]>([]);
+// Honest load state for the derived cards: a null usage/empty approvals value
+// during the initial fetch must read as "loading", not as a false "usage consent
+// required" / "all caught up". usageError distinguishes a failed fetch from a
+// genuine consent-off (both leave usage null).
+const homeLoading = signal(true);
+const usageError = signal(false);
 
 const liveOn = (): boolean => sseStatus.value === 'live';
 
 export function HomeView() {
+  // Loading state (VAL-SPA-LOADERR-001): true while the initial fetch fan-out is
+  // in flight AND no cached summary exists — a warm remount keeps the cached
+  // render instead of flashing a loader.
+  const [loading, setLoading] = useState(fleetSummary.value === null);
   useEffect(() => {
     // Home is a live-data consumer: hold a ref on the app's single SSE stream
     // and release it on unmount (SPA-021/022).
     acquire();
-    void Promise.allSettled([loadFleet(), loadUsage(), loadApprovals()]);
+    void Promise.allSettled([loadFleet(), loadUsage(), loadApprovals()]).then(() => {
+      setLoading(false);
+      homeLoading.value = false;
+    });
     return () => release();
   }, []);
 
   return (
     <div class="view-home" data-offline={offline.value ? '1' : '0'}>
       <HomeHeader />
+      {loading && fleetSummary.value === null && (
+        <p class="muted" data-home-loading="1" role="status">
+          {t('home.loading')}
+        </p>
+      )}
       <SummaryBand />
       <section class="home-split">
         <HeatboardCard />
@@ -312,6 +330,10 @@ function SpendCard() {
           <>
             <span class="mono">{fmtTokens(u.total_tokens)}</span> {t('home.tokens-server-derived')}
           </>
+        ) : homeLoading.value ? (
+          t('home.spend-loading')
+        ) : usageError.value ? (
+          t('home.spend-unavailable')
         ) : (
           t('home.usage-consent-required')
         )}
@@ -376,10 +398,10 @@ function HeatboardCard() {
       </div>
       {shown.length === 0 ? (
         <div class="board-empty muted">
-          {t('home.board-empty')}
+          {homeLoading.value ? t('home.board-loading') : t('home.board-empty')}
         </div>
       ) : (
-        <div class="heat" role="grid" aria-label={`Fleet heatboard, ${shown.length} of ${ids.length} devices`}>
+        <div class="heat" aria-label={t('home.heatboard-aria', { shown: shown.length, total: ids.length })}>
           {shown.map((id) => (
             <HomeTile key={id} devId={id} />
           ))}
@@ -440,6 +462,8 @@ function ApprovalsCard() {
       </div>
       {!canApprove ? (
         <div class="apq-empty">{t('home.approver-required')}</div>
+      ) : homeLoading.value && list.length === 0 ? (
+        <div class="apq-empty">{t('home.approvals-loading')}</div>
       ) : list.length === 0 ? (
         <div class="apq-empty">{t('home.all-caught-up')}</div>
       ) : (
@@ -498,6 +522,7 @@ function ApprovalItem({ appr, ownInitiator }: { appr: Approval; ownInitiator: bo
           </>
         ) : null}
       </div>
+      {ownInitiator && <div class="ap-note muted">{t('home.four-eyes-note')}</div>}
       {resolved ? (
         <div class="ap-resolved">
           {resolved === 'approved' ? t('home.co-signed-cleared') : t('home.declined')}

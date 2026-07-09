@@ -206,14 +206,15 @@ function AdminChatPanel({ devId }: { devId: string }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
+  const [loadErr, setLoadErr] = useState(false);
 
   async function load() {
     try {
       const thread = await getThread(threadId);
       setMessages(thread.messages);
       setRedacted(thread.body_redacted);
-    } catch (e) {
-      setErr(String(e) || t('detail.chat-load-failed'));
+    } catch {
+      setLoadErr(true);
     }
   }
 
@@ -222,6 +223,7 @@ function AdminChatPanel({ devId }: { devId: string }) {
     setRedacted(false);
     setDraft('');
     setErr('');
+    setLoadErr(false);
     void load();
   }, [devId]);
 
@@ -253,11 +255,20 @@ function AdminChatPanel({ devId }: { devId: string }) {
           {err}
         </p>
       )}
-      {messages === null && !err ? (
+      {loadErr ? (
+        <LoadError
+          message={t('detail.chat-load-failed')}
+          onRetry={() => {
+            setLoadErr(false);
+            setMessages(null);
+            void load();
+          }}
+        />
+      ) : messages === null ? (
         <p class="muted" data-chat-loading role="status" aria-live="polite">
           {t('detail.chat-loading')}
         </p>
-      ) : messages && messages.length === 0 ? (
+      ) : messages.length === 0 ? (
         <p class="muted chat-empty-invite" data-chat-empty>{t('detail.chat-empty')}</p>
       ) : (
         <ul class="chat-log" data-chat-log aria-live="polite" aria-label={t('detail.chat-title')}>
@@ -385,11 +396,11 @@ function SystemHarnessPanel({ inv }: { inv: InventoryResponse }) {
         <table class="harness-table">
           <thead>
             <tr>
-              <th>{t('detail.th-harness')}</th>
-              <th>{t('detail.th-version')}</th>
-              <th>{t('detail.th-present')}</th>
-              <th>{t('detail.th-auth')}</th>
-              <th>{t('detail.th-plan')}</th>
+              <th scope="col">{t('detail.th-harness')}</th>
+              <th scope="col">{t('detail.th-version')}</th>
+              <th scope="col">{t('detail.th-present')}</th>
+              <th scope="col">{t('detail.th-auth')}</th>
+              <th scope="col">{t('detail.th-plan')}</th>
             </tr>
           </thead>
           <tbody>
@@ -436,18 +447,18 @@ function UsageCostView({ inv, usageGranted }: { inv: InventoryResponse; usageGra
               {formatMoney(usage.cost)}
             </dd>
             <dt>{t('detail.as-of')}</dt>
-            <dd data-usage-asof>{usage.as_of || '—'}</dd>
+            <dd data-usage-asof>{usage.as_of ? fmtDate(usage.as_of) : '—'}</dd>
           </dl>
           {usage.by_model.length > 0 && (
             <div class="table-scroll">
             <table class="usage-table">
               <thead>
                 <tr>
-                  <th>{t('detail.th-model')}</th>
-                  <th>{t('detail.th-input')}</th>
-                  <th>{t('detail.th-output')}</th>
-                  <th>{t('detail.th-total')}</th>
-                  <th>{t('detail.th-cost')}</th>
+                  <th scope="col">{t('detail.th-model')}</th>
+                  <th scope="col">{t('detail.th-input')}</th>
+                  <th scope="col">{t('detail.th-output')}</th>
+                  <th scope="col">{t('detail.th-total')}</th>
+                  <th scope="col">{t('detail.th-cost')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -497,10 +508,10 @@ function CompliancePanel({ inv }: { inv: InventoryResponse }) {
         <table class="compliance-table">
           <thead>
             <tr>
-              <th>{t('detail.th-recommendation')}</th>
-              <th>{t('detail.th-state')}</th>
-              <th>{t('detail.th-detected')}</th>
-              <th>{t('detail.th-compliant')}</th>
+              <th scope="col">{t('detail.th-recommendation')}</th>
+              <th scope="col">{t('detail.th-state')}</th>
+              <th scope="col">{t('detail.th-detected')}</th>
+              <th scope="col">{t('detail.th-compliant')}</th>
             </tr>
           </thead>
           <tbody>
@@ -577,7 +588,7 @@ function SkillRoster({
       ) : skillsErr ? (
         <LoadError onRetry={onRetrySkills} />
       ) : skills === null ? (
-        <p class="muted">{t('detail.loading-skills')}</p>
+        <p class="muted" role="status" aria-live="polite">{t('detail.loading-skills')}</p>
       ) : skills.length === 0 ? (
         <p class="muted">{t('detail.no-skills')}</p>
       ) : (
@@ -585,10 +596,10 @@ function SkillRoster({
         <table class="skills-table">
           <thead>
             <tr>
-              <th>{t('detail.th-name')}</th>
-              <th>{t('detail.th-harness')}</th>
-              <th>{t('detail.th-hash')}</th>
-              <th>{t('detail.th-content')}</th>
+              <th scope="col">{t('detail.th-name')}</th>
+              <th scope="col">{t('detail.th-harness')}</th>
+              <th scope="col">{t('detail.th-hash')}</th>
+              <th scope="col">{t('detail.th-content')}</th>
             </tr>
           </thead>
           <tbody>

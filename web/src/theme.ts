@@ -71,6 +71,7 @@ export const textPairs: Pair[] = [
   { fg: 'muted', bg: 'bg', desc: 'muted/label text on page' },
   { fg: 'muted', bg: 'panel', desc: 'muted/label text on panel' },
   { fg: 'crit', bg: 'panel', desc: 'halt label on panel' },
+  { fg: 'bg', bg: 'warn', desc: 'draft chip text on amber' },
 ];
 
 // Graphic pairs (bars, rails, badges) must hold ≥ 3:1. The information-bearing

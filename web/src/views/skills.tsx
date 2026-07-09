@@ -14,12 +14,13 @@ import type { SkillRosterEntry } from '../api.gen.js';
 
 export function DevSkillsView({ devId }: { devId: string }) {
   const [skills, setSkills] = useState<SkillRosterEntry[] | null>(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
 
   useEffect(() => {
     getDevSkills(devId)
       .then(setSkills)
-      .catch((e) => setErr(String(e)));
+      .catch((e) => (String(e).includes('403') ? setForbidden(true) : setErr(true)));
   }, [devId]);
 
   return (
@@ -27,12 +28,17 @@ export function DevSkillsView({ devId }: { devId: string }) {
       <h2>
         {t('skills.title')} <span class="muted">{t('skills.dev', { devId })}</span>
       </h2>
+      {forbidden && (
+        <p class="muted" data-skills-forbidden="1" role="status">
+          {t('skills.forbidden')}
+        </p>
+      )}
       {err && (
         <p class="warn" role="alert">
           {t('common.load_error')}
         </p>
       )}
-      {skills === null && !err && (
+      {skills === null && !err && !forbidden && (
         <p class="muted" role="status" aria-live="polite">
           {t('skills.loading')}
         </p>
@@ -63,7 +69,7 @@ export function DevSkillsView({ devId }: { devId: string }) {
                 </td>
                 <td>{s.harness}</td>
                 <td>{fmtDate(s.seen_at)}</td>
-                <td class="mono muted">{s.sha256.slice(0, 12)}…</td>
+                <td class="mono muted" title={s.sha256}>{s.sha256.slice(0, 12)}…</td>
               </tr>
             ))}
           </tbody>
@@ -76,7 +82,7 @@ export function DevSkillsView({ devId }: { devId: string }) {
 
 export function SkillView({ sha }: { sha: string }) {
   const [content, setContent] = useState<string | null>(() => skillContent.get(sha) ?? null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(false);
   const [timing, setTiming] = useState<{ ms: number; source: 'cached' | 'cold' } | null>(null);
   const [raw, setRaw] = useState(false);
 
@@ -98,7 +104,7 @@ export function SkillView({ sha }: { sha: string }) {
         const ms = performance.now() - t0;
         setTiming({ ms, source: 'cold' });
       })
-      .catch((e) => setErr(String(e)));
+      .catch(() => setErr(true));
   }, [sha]);
 
   return (
