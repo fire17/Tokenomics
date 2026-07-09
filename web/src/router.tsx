@@ -35,7 +35,14 @@ if (typeof window !== 'undefined') {
   });
 }
 
+// A view may install a guard that runs before any in-app navigation; returning
+// false aborts the nav (the config editor uses this to warn on unsaved edits,
+// VAL-CONFIG-LINTGUARD-001). ponytail: guards RouteLink/navigate — the primary
+// in-app nav path; browser reload/close is covered separately by beforeunload.
+export const navGuard = signal<(() => boolean) | null>(null);
+
 export function navigate(path: string): void {
+  if (navGuard.value && !navGuard.value()) return;
   window.history.pushState({}, '', path);
   currentRoute.value = path.split('?')[0];
 }

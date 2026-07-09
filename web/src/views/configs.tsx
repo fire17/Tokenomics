@@ -44,11 +44,13 @@ import {
   type Approval,
 } from '../config/api.js';
 import { rollbackConfig } from '../api.js';
+import { navGuard } from '../router.jsx';
 import {
   cacheRevs,
   configNotice,
   configRevs,
   editorBaseId,
+  editorDirty,
   editorPolicy,
   lintErrors,
   orgDefaultId,
@@ -95,7 +97,22 @@ export function ConfigsView() {
       await refreshConfigs();
       if (can('approve')) await refreshApprovals();
     })();
-    return () => controller.current?.cancel();
+    // Unsaved-edit guard (VAL-CONFIG-LINTGUARD-001): warn before discarding a
+    // dirty editor — beforeunload for reload/close, navGuard for in-app nav.
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (editorDirty.value) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    navGuard.value = () => !editorDirty.value || window.confirm(t('configs.unsaved-guard'));
+    return () => {
+      controller.current?.cancel();
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      navGuard.value = null;
+      editorDirty.value = false;
+    };
   }, []);
 
   async function refreshConfigs() {
@@ -119,6 +136,7 @@ export function ConfigsView() {
 
   function editPolicy(next: Record<string, unknown>) {
     editorPolicy.value = next;
+    editorDirty.value = true;
     controller.current?.schedule(next);
   }
 
@@ -132,6 +150,7 @@ export function ConfigsView() {
           onEdit={(id, policy) => {
             editorBaseId.value = id;
             editPolicy(structuredClonePolicy(policy));
+            editorDirty.value = false; // loading a rev is not a user edit
           }}
           onRefresh={refreshConfigs}
           canWrite={canWrite}
@@ -332,15 +351,23 @@ function Editor({
           value={name}
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
         />
+        {editorDirty.value && (
+          <span class="editing-indicator" data-editing-indicator>
+            {t('configs.unsaved')}
+          </span>
+        )}
         <button
           class="btn btn-primary"
           data-action="save-config"
-          disabled={!canWrite}
+          // Block Save while the client lint fails (VAL-CONFIG-LINTGUARD-001).
+          disabled={!canWrite || lintErrors.value.length > 0}
           onClick={async () => {
+            if (lintErrors.value.length > 0) return;
             try {
               const res = await saveConfig(name || 'Untitled', editorPolicy.value);
               configNotice.value = res.created ? `saved rev ${res.id.slice(0, 8)}` : `deduped to ${res.id.slice(0, 8)}`;
               editorBaseId.value = res.id;
+              editorDirty.value = false;
               onSave();
             } catch (e) {
               configNotice.value = 'save failed: ' + e;

@@ -149,6 +149,8 @@ export const en: Catalog = {
   'configs.tab-form': 'Form',
   'configs.tab-raw': 'Raw JSON',
   'configs.title': 'Configs',
+  'configs.unsaved': '● unsaved edits',
+  'configs.unsaved-guard': 'You have unsaved config edits. Discard them and leave?',
   // deploy
   'deploy.approvals.actionFailed': '{action} failed: {status}',
   'deploy.approvals.actionFailedOffline': '{action} failed (offline?).',

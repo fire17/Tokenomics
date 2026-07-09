@@ -541,6 +541,7 @@ th {
 .schema-field input[type=text], .schema-field input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.3rem 0.5rem; }
 .raw-json { width: 100%; min-height: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.6rem; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .editor-actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
+.editing-indicator { font-size: 12px; color: var(--warn); font-weight: 600; }
 .config-name-input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.35rem 0.5rem; }
 .preview-summary { display: flex; align-items: center; gap: 1.5rem; font-size: 1.15rem; margin-bottom: 0.5rem; }
 .preview-summary .affected strong { color: var(--accent); font-size: 1.4rem; }

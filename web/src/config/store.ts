@@ -35,6 +35,11 @@ export const lintErrors = signal<LintError[]>([]);
 // Assignment/approval feedback line.
 export const configNotice = signal<string>('');
 
+// True once the editor policy is edited and not yet saved — drives the dirty
+// indicator, the lint-blocked Save gate, and the navigate-away guard
+// (VAL-CONFIG-LINTGUARD-001). Reset on rev-load and on a successful save.
+export const editorDirty = signal<boolean>(false);
+
 // The immutable content-addressed rev cache, LRU-bounded at 128 (VAL-CONFIG-018).
 export const configCache = new LRUConfigCache(128);
 
@@ -53,6 +58,7 @@ export function cacheRevs(revs: ConfigRevEntry[]): void {
   preview: () => previewResult.value,
   pending: () => previewPending.value,
   lintErrors: () => lintErrors.value,
+  dirty: () => editorDirty.value,
   editorPolicy: () => editorPolicy.value,
   cacheSize: () => configCache.size,
   cacheKeys: () => configCache.keys(),
