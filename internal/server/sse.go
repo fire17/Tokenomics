@@ -1,7 +1,7 @@
 package server
 
 import (
-	"encoding/json"
+	"context"
 	"net/http"
 	"sync"
 
@@ -118,24 +118,13 @@ func (h *eventHub) dropAll() int {
 // behavior (VAL-SPA-023/024/025) against the real stream.
 func (s *Server) DropFleetStreams() int { return s.hub.dropAll() }
 
-// PublishFleetEvent publishes an admin fleet event with a JSON payload. It is the
-// entry point tests and adjacent slices use to emit fleet-tile / inbox / rollout
-// / freeze / dev-revoked / assignment-changed events. Returns the event id.
+// PublishFleetEvent publishes an admin-only fleet event with a JSON payload. It is
+// the entry point adjacent slices use to emit fleet-tile / dev-revoked /
+// assignment-changed events. It now routes through the unified event bus (SSE-only
+// Event), so every fleet emission shares the one publish path; the returned SSE id
+// feeds the dev-events relay + tests.
 func (s *Server) PublishFleetEvent(name string, payload any) int64 {
-	var data []byte
-	switch v := payload.(type) {
-	case nil:
-		data = []byte("{}")
-	case []byte:
-		data = v
-	default:
-		b, err := json.Marshal(v)
-		if err != nil {
-			b = []byte("{}")
-		}
-		data = b
-	}
-	return s.hub.Publish(name, data)
+	return s.bus.publish(context.Background(), Event{Kind: name, Fleet: true, FleetName: name, Payload: payload}).fleetID
 }
 
 // handleFleetEvents streams the admin fleet events over SSE (HTTP/2). It requires

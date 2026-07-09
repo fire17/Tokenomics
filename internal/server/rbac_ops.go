@@ -164,8 +164,10 @@ func (s *Server) issueFreeze(ctx context.Context, appr store.Approval) (wire.Fre
 	}
 	s.setFreeze(blob.TTLExpiresAt) // summary KPI source (VAL-FLEET-009)
 	pl := freezePayload{ID: blob.ID, Active: true, TTLS: ttl, Reason: reason}
-	s.hub.Publish(EventFreeze, marshalEvent(pl))     // admin /v1/fleet/events
-	s.nudge.broadcast(EventFreeze, marshalEvent(pl)) // agent /v1/nudge
+	// One bus publish fans the freeze to BOTH the admin fleet stream and every agent
+	// nudge stream. No Audit flag: the four-eyes co-sign (POST approve) that reaches
+	// here is already audited by the mutation middleware — a second row would double.
+	s.bus.publish(ctx, Event{Kind: EventFreeze, Fleet: true, FleetName: EventFreeze, Payload: pl, NudgeBroadcast: true, NudgeName: EventFreeze})
 	return blob, pl
 }
 

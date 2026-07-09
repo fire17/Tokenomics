@@ -124,15 +124,16 @@ func (h *nudgeHub) broadcast(name string, data []byte) {
 }
 
 // PublishNudge emits an agent nudge event (desired-changed | inbox | freeze) to
-// one dev's /v1/nudge stream. Adjacent slices (config apply → desired-changed,
-// outbox ingest → inbox) call this; it returns the assigned monotonic event id.
+// one dev's /v1/nudge stream via the unified bus. It returns the assigned
+// monotonic event id.
 func (s *Server) PublishNudge(devID, name string, payload any) int64 {
-	return s.nudge.publish(devID, name, marshalEvent(payload))
+	return s.bus.publish(context.Background(), Event{Kind: name, NudgeDevs: []string{devID}, NudgeName: name, NudgePayload: payload}).nudgeID
 }
 
-// BroadcastNudge emits a fleet-wide nudge (freeze) to every open agent stream.
+// BroadcastNudge emits a fleet-wide nudge (freeze) to every open agent stream via
+// the unified bus.
 func (s *Server) BroadcastNudge(name string, payload any) {
-	s.nudge.broadcast(name, marshalEvent(payload))
+	s.bus.publish(context.Background(), Event{Kind: name, NudgeBroadcast: true, NudgeName: name, NudgePayload: payload})
 }
 
 // notifyDesiredChangedFleet is the production emitter of wire.EventDesiredChanged
@@ -159,9 +160,11 @@ func (s *Server) notifyDesiredChangedFleet(ctx context.Context, hint any) {
 		s.log.Error("desired-changed nudge: device list", "err", err)
 		return
 	}
+	devIDs := make([]string, 0, len(devs))
 	for _, d := range devs {
-		s.PublishNudge(d.DevID, wire.EventDesiredChanged, hint)
+		devIDs = append(devIDs, d.DevID)
 	}
+	s.bus.publish(ctx, Event{Kind: wire.EventDesiredChanged, NudgeDevs: devIDs, NudgeName: wire.EventDesiredChanged, NudgePayload: hint})
 }
 
 func marshalEvent(payload any) []byte {

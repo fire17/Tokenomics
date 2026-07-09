@@ -156,7 +156,7 @@ func (s *Server) handleCreateAssignment(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 	}
-	s.hub.Publish(EventAssignmentChanged, marshalEvent(map[string]any{"id": created.ID, "target": created.Target}))
+	s.PublishFleetEvent(EventAssignmentChanged, map[string]any{"id": created.ID, "target": created.Target})
 	writeJSON(w, r, http.StatusCreated, map[string]any{"assignment": created})
 }
 

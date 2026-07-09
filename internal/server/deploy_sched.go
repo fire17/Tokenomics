@@ -45,9 +45,9 @@ func (s *Server) deployAssignment(w http.ResponseWriter, r *http.Request, p Prin
 		writeError(w, r, http.StatusInternalServerError, "deploy record failed")
 		return
 	}
-	s.hub.Publish(EventAssignmentChanged, marshalEvent(map[string]any{
+	s.PublishFleetEvent(EventAssignmentChanged, map[string]any{
 		"id": a.ID, "target": a.Target, "deploy_id": rec.ID, "mode": "manual",
-	}))
+	})
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"deployed": true, "assignment_id": a.ID, "target": a.Target, "deploy_id": rec.ID,
 	})
@@ -159,12 +159,17 @@ func (s *Server) runDuePeriodicDeploys(ctx context.Context, now time.Time) int {
 				"assignment", a.ID, "err", err)
 		}
 		// A periodic fire happens off the HTTP path, so the audit middleware does
-		// not see it — record the audit entry explicitly (audit entry per deploy).
-		_, _ = s.store.AppendAudit(ctx, "scheduler", "system", "deploy.periodic", a.Target,
-			map[string]string{"assignment_id": a.ID, "deploy_id": rec.ID, "rev": a.Rev})
-		s.hub.Publish(EventAssignmentChanged, marshalEvent(map[string]any{
-			"id": a.ID, "target": a.Target, "deploy_id": rec.ID, "mode": "periodic",
-		}))
+		// not see it — one bus publish records the durable audit row (Audit) AND the
+		// live assignment-changed SSE rail (Fleet), the same auditFromEvent path the
+		// mutation middleware uses.
+		s.bus.publish(ctx, Event{
+			Kind: "deploy.periodic", Actor: "scheduler", Role: "system", Target: a.Target,
+			Detail:    map[string]string{"assignment_id": a.ID, "deploy_id": rec.ID, "rev": a.Rev},
+			Audit:     true,
+			Fleet:     true,
+			FleetName: EventAssignmentChanged,
+			Payload:   map[string]any{"id": a.ID, "target": a.Target, "deploy_id": rec.ID, "mode": "periodic"},
+		})
 		fired++
 	}
 	return fired

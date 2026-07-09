@@ -433,9 +433,9 @@ func (s *Server) enterRing(ctx context.Context, ro *RolloutStatus, i int, now ti
 	}); err != nil {
 		s.log.ErrorContext(ctx, "rollout deploy-record failed", "rollout", ro.ID, "ring", ring.Name, "err", err)
 	}
-	_, _ = s.store.AppendAudit(ctx, ro.CreatedBy, "system", "rollout.ring_enter", ring.Selector,
-		map[string]string{"rollout_id": ro.ID, "ring": ring.Name, "rev": ro.Rev})
-	s.publishRollout(ro)
+	// One bus publish: the durable audit row AND the live SSE rail the SPA folds.
+	s.bus.publish(ctx, s.rolloutRailEvent(ro, "rollout.ring_enter", ring.Selector,
+		map[string]string{"rollout_id": ro.ID, "ring": ring.Name, "rev": ro.Rev}))
 }
 
 // advanceRunning recomputes the active ring's applied/failed tallies and either
@@ -477,7 +477,7 @@ func (s *Server) advanceRunning(ctx context.Context, ro *RolloutStatus, now time
 	}
 	// Still converging — publish the live rail so the SPA reflects partial fill.
 	ro.UpdatedAt = now
-	s.publishRollout(ro)
+	s.bus.publish(ctx, s.rolloutRailEvent(ro, "rollout.progress", "", nil))
 }
 
 // passRing marks the current ring passed and either enters the next ring or
@@ -488,9 +488,8 @@ func (s *Server) passRing(ctx context.Context, ro *RolloutStatus, now time.Time)
 	if next >= len(ro.Rings) {
 		ro.State = RolloutComplete
 		ro.UpdatedAt = now
-		_, _ = s.store.AppendAudit(ctx, ro.CreatedBy, "system", "rollout.complete", ro.Target,
-			map[string]string{"rollout_id": ro.ID, "rev": ro.Rev})
-		s.publishRollout(ro)
+		s.bus.publish(ctx, s.rolloutRailEvent(ro, "rollout.complete", ro.Target,
+			map[string]string{"rollout_id": ro.ID, "rev": ro.Rev}))
 		return
 	}
 	s.enterRing(ctx, ro, next, now)
@@ -515,9 +514,16 @@ func (s *Server) rollbackLocked(ctx context.Context, ro *RolloutStatus, reason s
 	}); err != nil {
 		s.log.ErrorContext(ctx, "rollout rollback-record failed", "rollout", ro.ID, "err", err)
 	}
-	_, _ = s.store.AppendAudit(ctx, ro.CreatedBy, "system", "rollout.rollback", ro.Target,
-		map[string]string{"rollout_id": ro.ID, "ring": ring.Name, "reason": reason})
-	s.publishRolloutHalted(ro, reason)
+	// One bus publish: the durable rollback audit row AND the halted SSE rail
+	// (rail red + reason) the SPA folds.
+	s.bus.publish(ctx, Event{
+		Kind: "rollout.rollback", Actor: ro.CreatedBy, Role: "system", Target: ro.Target,
+		Detail:    map[string]string{"rollout_id": ro.ID, "ring": ring.Name, "reason": reason},
+		Audit:     true,
+		Fleet:     true,
+		FleetName: EventRollout,
+		Payload:   map[string]any{"assignment_id": ro.ID, "pct": rolloutPct(ro), "halted": true, "reason": reason},
+	})
 }
 
 // tally recomputes a ring's applied/failed device sets from each member's latest
@@ -613,28 +619,22 @@ func rolloutPct(ro *RolloutStatus) float64 {
 	return 100 * float64(applied) / float64(total)
 }
 
-// publishRollout broadcasts the live rail progress for the SPA (VAL-ROLLOUT-003).
-// A completed rollout pins the rail to 100. Caller holds rolloutMu.
-func (s *Server) publishRollout(ro *RolloutStatus) {
+// rolloutRailEvent builds the unified bus event for a rollout ring transition: the
+// live SSE rail the SPA folds (VAL-ROLLOUT-003), plus — when detail != nil — a
+// durable audit row on the same publish. A completed rollout pins the rail to 100.
+// Caller holds rolloutMu (rolloutPct reads ring tallies).
+func (s *Server) rolloutRailEvent(ro *RolloutStatus, kind, target string, detail map[string]string) Event {
 	pct := rolloutPct(ro)
 	if ro.State == RolloutComplete {
 		pct = 100
 	}
-	s.hub.Publish(EventRollout, marshalEvent(map[string]any{
-		"assignment_id": ro.ID,
-		"pct":           pct,
-	}))
-}
-
-// publishRolloutHalted broadcasts the halted rail (VAL-ROLLOUT-004): rail red +
-// reason. Caller holds rolloutMu.
-func (s *Server) publishRolloutHalted(ro *RolloutStatus, reason string) {
-	s.hub.Publish(EventRollout, marshalEvent(map[string]any{
-		"assignment_id": ro.ID,
-		"pct":           rolloutPct(ro),
-		"halted":        true,
-		"reason":        reason,
-	}))
+	return Event{
+		Kind: kind, Actor: ro.CreatedBy, Role: "system", Target: target, Detail: detail,
+		Audit:     detail != nil,
+		Fleet:     true,
+		FleetName: EventRollout,
+		Payload:   map[string]any{"assignment_id": ro.ID, "pct": pct},
+	}
 }
 
 // rolloutView renders the status JSON: the rollout plus a `progression` block in

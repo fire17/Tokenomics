@@ -37,12 +37,17 @@ func (s *Server) withAudit(next http.Handler) http.Handler {
 			return // not an authenticated admin mutation (e.g. an agent-plane call)
 		}
 		// action = the operation; target = the addressed resource. detail carries
-		// the request id for correlation — never a secret or body.
-		action := r.Method + " " + r.URL.Path
-		if _, err := s.store.AppendAudit(r.Context(), p.Sub, string(p.Role), action, r.URL.Path,
-			map[string]string{"request_id": RequestID(r.Context())}); err != nil {
-			s.log.ErrorContext(r.Context(), "audit append failed", "err", err, "action", action)
-		}
+		// the request id for correlation — never a secret or body. It publishes an
+		// Audit-only Event so it and every system emitter share one auditFromEvent
+		// write path (the bus auditSink).
+		s.bus.publish(r.Context(), Event{
+			Kind:   r.Method + " " + r.URL.Path,
+			Actor:  p.Sub,
+			Role:   string(p.Role),
+			Target: r.URL.Path,
+			Detail: map[string]string{"request_id": RequestID(r.Context())},
+			Audit:  true,
+		})
 	})
 }
 

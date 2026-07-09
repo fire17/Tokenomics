@@ -133,16 +133,18 @@ func (s *Server) handleOutbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Nudge each participant's agent stream (and the admin fleet stream) that a new
-	// message landed. The hint is authoritative-pull-friendly: since = seq-1.
+	// One bus publish nudges each participant's agent stream AND the admin fleet
+	// stream that a new message landed. The hint is authoritative-pull-friendly:
+	// since = seq-1. The sender is excluded from the nudge set (it already knows).
 	hint := wire.InboxEvent{Since: stored.Seq - 1}
+	recipients := make([]string, 0)
 	for _, p := range store.ThreadParticipants(stored.ThreadID) {
 		if p == devID {
-			continue // the sender already knows
+			continue
 		}
-		s.PublishNudge(p, wire.EventInbox, hint)
+		recipients = append(recipients, p)
 	}
-	s.PublishFleetEvent(EventInbox, hint)
+	s.bus.publish(r.Context(), Event{Kind: EventInbox, Fleet: true, FleetName: EventInbox, Payload: hint, NudgeDevs: recipients, NudgeName: wire.EventInbox})
 
 	writeJSON(w, r, http.StatusOK, wire.OutboxResponse{Seq: stored.Seq})
 }

@@ -91,6 +91,7 @@ type Server struct {
 
 	hub     *eventHub
 	nudge   *nudgeHub
+	bus     *eventBus
 	handler http.Handler
 	started time.Time
 
@@ -143,6 +144,7 @@ func New(cfg Config) *Server {
 		ready:      cfg.Ready,
 		hub:        newEventHub(),
 		nudge:      newNudgeHub(),
+		bus:        newEventBus(),
 		started:    time.Now(),
 		ca:         cfg.CA,
 		serverSPKI: cfg.ServerSPKI,
@@ -203,6 +205,10 @@ func New(cfg Config) *Server {
 	s.agentLimit = newRateLimiter(cfg.RateLimit, s.now)
 	s.enrollLimit = newRateLimiter(cfg.EnrollLimit, s.now)
 	s.drops = newDropLedger()
+	// One publish → three subscribers: admin SSE, agent nudge, durable audit.
+	s.bus.subscribe(s.fleetSink)
+	s.bus.subscribe(s.nudgeSink)
+	s.bus.subscribe(s.auditSink)
 	s.handler = s.buildChain(s.routes())
 	return s
 }

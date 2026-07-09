@@ -127,13 +127,10 @@ func (s *Server) handleThreadPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Nudge the dev participant's agent stream + the admin fleet stream that a new
-	// message landed — the authoritative-pull hint (since = seq-1), mirroring outbox.
+	// One bus publish nudges the dev participants' agent streams + the admin fleet
+	// stream — the authoritative-pull hint (since = seq-1), mirroring outbox.
 	hint := wire.InboxEvent{Since: stored.Seq - 1}
-	for _, dev := range participants {
-		s.PublishNudge(dev, wire.EventInbox, hint)
-	}
-	s.PublishFleetEvent(EventInbox, hint)
+	s.bus.publish(r.Context(), Event{Kind: EventInbox, Fleet: true, FleetName: EventInbox, Payload: hint, NudgeDevs: participants, NudgeName: wire.EventInbox})
 
 	writeJSON(w, r, http.StatusCreated, map[string]any{"seq": stored.Seq, "thread_id": threadID})
 }
