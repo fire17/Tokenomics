@@ -42,6 +42,11 @@ func main() {
 	os.Exit(run())
 }
 
+// storeFlushInterval is how often the fleet-store background flusher writes a
+// snapshot when --store-db is set. It debounces bursts of mutations into at most
+// one disk write per tick; a byte-identical snapshot is skipped entirely.
+const storeFlushInterval = 5 * time.Second
+
 // run holds the whole server lifecycle so deferred cleanup (messages.Close,
 // signal stop, context cancel) always runs before the process exits; main() only
 // maps the returned code into os.Exit (gocritic exitAfterDefer).
@@ -63,6 +68,7 @@ func run() int {
 	seedToken := flag.String("seed-enroll-token", "", "seed a single bootstrap enrollment token at startup (first-device/air-gapped bootstrap before an admin exists)")
 	drainTimeout := flag.Duration("drain-timeout", 15*time.Second, "graceful shutdown deadline")
 	adminDB := flag.String("admin-db", "", "path to the JSON admin/audit store (empty → a temp file); persists admins + break-glass for the CLI bootstrap")
+	storeDB := flag.String("store-db", "", "path to the JSON fleet-store snapshot (SEAM-STORE); empty ⇒ in-memory only (state lost on restart). Set a stable path to persist devices/consents/reports/approvals/assignments/deploys across restarts (atomic snapshot, debounced)")
 	bootstrapOwner := flag.String("bootstrap-owner", "", "create the single first owner (sub|email) then EXIT; refuses if any admin already exists (VAL-RBAC-007)")
 	breakGlass := flag.String("break-glass", "", "install a single-use argon2id break-glass credential (dev: the plaintext is hashed at startup, VAL-RBAC-006)")
 	devSSO := flag.Bool("dev-sso", false, "mount an in-process OIDC IdP so the Auth-Code+PKCE login runs without an external IdP (SEAM-OIDC stand-in; NOT for production)")
@@ -170,6 +176,22 @@ func run() int {
 			hex.EncodeToString(sum[:]), time.Now().Add(24*time.Hour), "bootstrap"); err != nil {
 			logger.Error("seed enroll token", "err", err)
 			return 1
+		}
+	}
+
+	// ---- Durable fleet-store snapshot (SEAM-STORE, revamp B3) --------------
+	// With --store-db set, restore any prior snapshot (taking precedence over the
+	// seeded fixture) so a restart keeps devices/consents/reports/approvals/
+	// assignments/deploys. A missing/empty file is a fresh start; a corrupt file is
+	// logged and tolerated (the server keeps its current seeded state). The periodic
+	// flusher + a guaranteed final flush on shutdown are started below, once the
+	// signal-cancel context exists. The messages DB (pull_seq cursor) is its own
+	// durable SQLite file and is not duplicated here.
+	if *storeDB != "" {
+		if err := fx.Store.LoadSnapshotFile(*storeDB); err != nil {
+			logger.Warn("load fleet-store snapshot (starting from seeded/empty state)", "path", *storeDB, "err", err)
+		} else {
+			logger.Info("fleet-store persistence enabled", "path", *storeDB)
 		}
 	}
 
@@ -353,6 +375,21 @@ func run() int {
 	// SIGTERM/SIGINT → graceful drain.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+
+	// Fleet-store persistence: debounced periodic snapshot until ctx cancels, plus a
+	// deferred synchronous final flush that covers EVERY return path (clean drain or
+	// serve error). The skip-if-unchanged hash makes the redundant final flush a
+	// no-op when the periodic one already captured the latest state.
+	if *storeDB != "" {
+		fx.Store.StartPersistence(ctx, *storeDB, storeFlushInterval, func(err error) {
+			logger.Warn("fleet-store snapshot flush", "path", *storeDB, "err", err)
+		})
+		defer func() {
+			if err := fx.Store.WriteSnapshotFile(*storeDB); err != nil {
+				logger.Error("final fleet-store snapshot flush", "path", *storeDB, "err", err)
+			}
+		}()
+	}
 
 	serveErr := make(chan error, 1)
 	go func() {

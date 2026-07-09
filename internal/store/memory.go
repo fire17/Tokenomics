@@ -62,10 +62,18 @@ type Memory struct {
 	audit    []audit.Entry
 	auditSeq int64
 
-	cipher  *blobCipher
-	nowFn   func() time.Time
-	seq     int64 // monotonic id source for approvals
-	skillGC map[string]int
+	cipher *blobCipher
+	nowFn  func() time.Time
+	seq    int64 // monotonic id source for approvals
+
+	// Durable-snapshot bookkeeping (persist.go, SEAM-STORE). persistMu guards the
+	// atomic snapshot write + the last-written content hash so the periodic flusher
+	// and a shutdown flush never race on the file. lastSnap lets an idle server skip
+	// re-writing an unchanged snapshot.
+	persistMu   sync.Mutex
+	lastSnap    [32]byte
+	lastSnapSet bool
+	skillGC     map[string]int
 	// blobDevs is the CAS refcount ledger: sha256 -> set of devIDs currently
 	// referencing that skill blob. len(blobDevs[sha]) is the refcount; purging a
 	// dev's skills.content removes it from every set, and a blob whose set empties
