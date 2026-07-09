@@ -168,7 +168,7 @@ A non-interactive verb surface, all dispatched **before** any flag/TTY logic (se
 | `tokenomics report [--json] [--provider native\|ccusage]` | the full snapshot as JSON (identical to `tokenomics --json`) |
 | `tokenomics policy [--policy PATH] [--provider …]` | a **central-report** payload: per-tool desired/present/compliant status from `tokenomic_choices.yml`, plus summary, headline economics, and a deferred-upload stub |
 | `tokenomics policy lint [--policy PATH]` | schema-lints the policy file (exit `0` valid / `3` invalid) |
-| `tokenomics apply [--policy PATH \| --from-cache] [--dry-run] [--json]` | reconciles the machine to a desired policy; exit code reflects the outcome (7-code ladder below) |
+| `tokenomics apply [--policy PATH \| --from-cache] [--dry-run] [--execute] [--json]` | reconciles the machine to a desired policy; exit code reflects the outcome (7-code ladder below). Default is report-only (`NoopExecutor`); `--execute` opts in to running the hash-pinned per-tool setup scripts (real mutation, incompatible with `--dry-run`) |
 | `tokenomics config get\|set\|list\|keys\|path …` | read/write the effective economics table (atomic, `0600`) |
 | `tokenomics recs [list\|order\|move\|reset\|path] …` | inspect/reorder the recommendations **display order** (purely presentational) |
 | `tokenomics recs set <id> <not-installed\|available\|active\|auto>` | override a rec's status (writes the same `rec_overrides.json` the TUI cycle key does; `auto` clears the override) |
@@ -177,7 +177,9 @@ A non-interactive verb surface, all dispatched **before** any flag/TTY logic (se
 | `tokenomics profile get\|set\|list\|keys\|path …` | read/write the questionnaire profile + UI preferences |
 | `tokenomics desired author\|diff\|dry-run …` | admin-side DesiredState authoring, structured diff, and reconcile preview |
 | `tokenomics msg inbox\|send\|read\|consent\|suggest\|share\|import\|chat\|friends …` | the local messaging store (threads, dev↔dev chat/friends, rec/config shares) |
-| `tokenomics agent consent\|report\|sync\|verify-release …` | device-side consent state, consent-filtered outbound report, signed-DesiredState pull, and release-pointer verification |
+| `tokenomics update [--apply] [--json]` | check the public GitHub releases channel for a newer build; with `--apply`, checksum-verify and atomically swap the running binary (never downgrades). Requires a published release for this OS/arch |
+| `tokenomics agent enroll\|renew\|run\|sync\|consent\|report\|verify-release …` | device lifecycle: enroll (mTLS), renew the cert before expiry, run the resident loop, signed-DesiredState pull, consent state, consent-filtered outbound report, release-pointer verification |
+| `tokenomics agent run --server URL [--interval 5m] [--dry-run] [--once] [--allow-downgrade]` | the **resident device loop**: each tick syncs the signed DesiredState → applies on change → reports → renews the cert, and converges the running binary to the fleet-pinned release pointer (forward-only unless `--allow-downgrade`; every update is ROOT-signature + sha256 verified before swap) |
 
 **General exit codes:** `0` success · `2` bad flag / unknown subcommand · `1` config
 error or a missing/unreadable/invalid input file.
@@ -366,8 +368,27 @@ It hosts the control plane over TLS 1.3: an OIDC-cookie admin plane and an mTLS 
 plane, an embedded admin SPA (Preact + signals, strict CSP), and an encrypted-at-rest
 messages store. See `scripts/dev-enterprise.sh` for the local dev loop.
 
-**Out of scope (this phase):** real install/enable/setup of recommendations (text
-placeholders only — a later phase); real policy enforcement / central upload (the headless
+**Fleet lifecycle (dev-plane):**
+
+- **Resident agent loop** — `tokenomics agent run` keeps each device converged:
+  sync → apply-on-change → report → renew, plus a server-driven binary updater. The
+  control plane names a version in `DesiredState.Release`; the loop verifies its ROOT
+  signature and pinned sha256, then swaps the binary (forward-only by default). A failed
+  update never crashes the loop — it logs, reports, and retries next tick.
+- **Staged deploys** — a ring/wave engine rolls a release `pending → ring0 → … → complete`
+  with per-wave dwell and automatic rollback on a failure threshold.
+- **Approvals & four-eyes** — an admin approvals inbox with expiry; fleet-wide (target `*`)
+  deploy/freeze/org-default mutations require two DISTINCT approvers.
+- **Teams & scoping** — a teams lifecycle API; `Principal.CanTarget` scopes an admin's
+  mutations to their team (fleet `*` still gates on four-eyes-first).
+- **Persistence is OPT-IN** — pass `--store-db PATH` to persist
+  devices/consents/reports/approvals/assignments/deploys across restarts (atomic,
+  debounced snapshot). Without it the fleet store is **in-memory only** — state is lost on
+  restart. `--break-glass` installs a single-use argon2id recovery credential.
+
+**Out of scope (this phase):** real install/enable/setup of recommendations from the SPA
+(text placeholders only — though the headless `apply --execute` now runs hash-pinned
+per-tool setup scripts as the real-mutation seam); central report upload (the headless
 `upload` is a deferred stub); harnesses beyond Claude + Codex (kept addable); Node+Ink /
 Python+Textual frontends (documented candidates only, consuming the same JSON contract).
 
