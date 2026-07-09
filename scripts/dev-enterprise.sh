@@ -25,6 +25,14 @@ MARKER="$BINDIR/.built"
 # Persistent stores so your Owner identity + messages survive hot-reloads/restarts.
 ADMIN_DB="${TMPDIR:-/tmp}/tokenomics-dev-admin.json"
 MSG_DB="${TMPDIR:-/tmp}/tokenomics-dev-messages.db"
+# Trusted dev TLS (no browser warning): if mkcert-minted certs exist (see README —
+# `mkcert -install && mkcert -cert-file … 127.0.0.1 localhost ::1`), serve with them;
+# otherwise fall back to the ephemeral self-signed cert + browser warning.
+CERTDIR="${XDG_CONFIG_HOME:-$HOME/.config}/tokenomics/dev-certs"
+TLS_ARGS=()
+if [ -f "$CERTDIR/dev-cert.pem" ] && [ -f "$CERTDIR/dev-key.pem" ]; then
+  TLS_ARGS=(--tls-cert "$CERTDIR/dev-cert.pem" --tls-key "$CERTDIR/dev-key.pem")
+fi
 WATCH_DIRS=(web/src internal/server cmd/tokenomicsd internal/store internal/core/msg internal/wire)
 NAMES=(-name '*.go' -o -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.html')
 SRV_PID=""
@@ -56,7 +64,7 @@ start() {
   # NO --dev-auth: it forces the X-Dev header seam so the server IGNORES the SSO
   # session cookie → /v1/me 401 → the login page just refreshes. --dev-sso alone
   # makes the cookie-session OIDC login authoritative.
-  "$BIN" --addr "$ADDR" --dev-sso --dev-events --seed-devs 30 --admin-db "$ADMIN_DB" --messages-db "$MSG_DB" >"$LOGDIR/tok-server.log" 2>&1 &
+  "$BIN" --addr "$ADDR" --dev-sso --dev-events --seed-devs 30 --admin-db "$ADMIN_DB" --messages-db "$MSG_DB" ${TLS_ARGS[@]+"${TLS_ARGS[@]}"} >"$LOGDIR/tok-server.log" 2>&1 &
   SRV_PID=$!
   sleep 2
   if ! kill -0 "$SRV_PID" 2>/dev/null; then
@@ -80,7 +88,11 @@ trap 'echo; echo "stopping dev server"; kill "$SRV_PID" 2>/dev/null; exit 0' INT
 
 echo "════════════════════════════════════════════════════════════════"
 echo "  Tokenomics ENTERPRISE — hot-reloading dev server"
-echo "  URL:  $URL   (self-signed TLS → accept the browser warning)"
+if [ ${#TLS_ARGS[@]} -gt 0 ]; then
+  echo "  URL:  $URL   (mkcert dev CA — TRUSTED, no browser warning)"
+else
+  echo "  URL:  $URL   (self-signed TLS → accept the browser warning)"
+fi
 echo "  auth: --dev-sso (in-process OIDC login; --dev-auth deliberately OFF)"
 echo "  Rebuilds automatically as Zenith lands features. Ctrl-C to stop."
 echo "════════════════════════════════════════════════════════════════"
