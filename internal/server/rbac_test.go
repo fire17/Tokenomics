@@ -482,7 +482,13 @@ func TestRBAC005_TeamScopedDeployEnforced(t *testing.T) {
 		t.Fatalf("foreign-team deploy: status=%d want 403 body=%s", rr.Code, rr.Body.String())
 	}
 	// Fleet-wide "*" → still the four-eyes pending op (202), never immediate,
-	// regardless of team membership.
+	// regardless of team membership. Ordering proof (VAL-RBAC-RATIFY-001): this
+	// principal cannot pass CanTarget for "*" (asserted below), so a 202 — rather
+	// than the 403 CanTarget would produce — can only come from handleDeploy's
+	// target=="*" four-eyes branch being evaluated BEFORE CanTarget (rbac_ops.go).
+	if (Principal{Role: RoleTeamAdmin, Teams: []string{"team-a"}}).CanTarget(CapDeploy, "*") {
+		t.Fatal(`precondition: team-admin must not CanTarget "*"`)
+	}
 	rr := e.do("POST", "/v1/deploy", cookie, csrf, `{"target":"*","version":"9.9.9"}`)
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("fleet deploy by team-admin: status=%d want 202 (four-eyes) body=%s", rr.Code, rr.Body.String())
