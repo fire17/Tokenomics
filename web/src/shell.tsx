@@ -41,6 +41,25 @@ export function Shell({ children }: { children: ComponentChildren }) {
     if (typeof document !== 'undefined') document.documentElement.dir = dir;
   }, [dir]);
 
+  // Mobile nav dismissal: Escape and an outside click close the open panel
+  // (P2-27). Only wired while it is open, and torn down on close/unmount.
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNavOpen(false);
+    };
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      if (!el.closest('#primary-nav') && !el.closest('.nav-toggle')) setNavOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('click', onClick);
+    };
+  }, [navOpen]);
+
   if (authLoading.value) {
     return <div class="app-loading">Loading…</div>;
   }
@@ -50,7 +69,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
   }
 
   const isOffline = offline.value;
-  const offlineTip = 'Server unreachable — writes are blocked while offline';
+  const offlineTip = t('shell.offline_tip');
 
   return (
     <div class="app-shell" dir={dir}>
@@ -113,6 +132,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
           {(can('manage_admins') || can('read_audit')) && (
             <span class="nav-cluster">
               {can('manage_admins') && <RouteLink href="/enroll">{t('nav.enroll')}</RouteLink>}
+              {can('manage_admins') && <RouteLink href="/teams">{t('nav.teams')}</RouteLink>}
               {can('read_audit') && <RouteLink href="/audit">{t('nav.audit')}</RouteLink>}
             </span>
           )}
@@ -141,8 +161,8 @@ export function Shell({ children }: { children: ComponentChildren }) {
             class="btn btn-quiet icon-btn"
             data-action="logout"
             disabled={isOffline}
-            title={isOffline ? offlineTip : 'Sign out'}
-            aria-label="Sign out"
+            title={isOffline ? offlineTip : t('shell.sign_out')}
+            aria-label={t('shell.sign_out')}
             onClick={() => void logout()}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -155,22 +175,22 @@ export function Shell({ children }: { children: ComponentChildren }) {
 
       {freeze.value.active && (
         <div class="banner banner-freeze" data-banner="freeze">
-          FLEET FROZEN — emergency kill-switch active
+          {t('shell.banner_freeze')}
         </div>
       )}
       {isOffline && (
         <div class="banner banner-stale" data-banner="stale">
-          Server unreachable — showing cached data read-only · {stalenessLabel()}
+          {t('shell.banner_stale', { label: stalenessLabel() })}
         </div>
       )}
       {sseStatus.value === 'retrying' && (
         <span class="chip chip-retry" data-chip="retry">
-          live paused, retrying… ({Math.round(retryDelayMs.value / 100) / 10}s)
+          {t('shell.chip_retry', { secs: Math.round(retryDelayMs.value / 100) / 10 })}
         </span>
       )}
       {coalescing.value && (
         <span class="chip chip-coalescing" data-chip="coalescing">
-          coalescing updates
+          {t('shell.chip_coalescing')}
         </span>
       )}
 
@@ -261,11 +281,11 @@ function LoginView() {
             <path d="M15 5 H20 V10" />
           </svg>
         </span>
-        <h1>Tokenomics Admin</h1>
-        <p class="muted auth-sub">Sign in with your organization's identity provider.</p>
+        <h1>{t('login.title')}</h1>
+        <p class="muted auth-sub">{t('login.subtitle')}</p>
         {authError.value && <p class="warn">{authError.value}</p>}
         <button class="btn btn-primary auth-primary" data-action="sso-login" onClick={login}>
-          Sign in with SSO
+          {t('login.sso')}
         </button>
         {/* Break-glass emergency access (free-win G4): consumes a single-use
             credential to mint an emergency admin session when SSO is down.
@@ -288,9 +308,13 @@ function FreezeButton({ disabled, tip }: { disabled: boolean; tip: string }) {
     try {
       // Fleet-wide freeze carries a TTL (VAL-DEPLOY-011 {ttl}); default 1h.
       const resp = await postFreeze('spa-initiated', 3600);
-      setNote(resp.ok || resp.status === 202 ? 'freeze queued for approval' : `freeze: ${resp.status}`);
+      setNote(
+        resp.ok || resp.status === 202
+          ? t('shell.freeze_queued')
+          : t('shell.freeze_status', { status: resp.status }),
+      );
     } catch {
-      setNote('freeze failed (offline?)');
+      setNote(t('shell.freeze_failed'));
     }
   }
 
@@ -300,17 +324,17 @@ function FreezeButton({ disabled, tip }: { disabled: boolean; tip: string }) {
         class="btn btn-danger"
         data-action="freeze"
         disabled={disabled}
-        title={disabled ? tip : 'Initiate the emergency fleet freeze (four-eyes)'}
+        title={disabled ? tip : t('shell.freeze_tip')}
         onClick={() => setConfirm(true)}
       >
-        Freeze fleet
+        {t('shell.freeze')}
       </button>
       {note && <span class="muted"> {note}</span>}
       {confirm && (
         <ConfirmDialog
-          title="Freeze the fleet?"
-          message="Queues an emergency fleet-wide freeze for four-eyes approval (default 1h TTL). A distinct approver must co-sign."
-          confirmLabel="Freeze fleet"
+          title={t('shell.freeze_confirm_title')}
+          message={t('shell.freeze_confirm_body')}
+          confirmLabel={t('shell.freeze')}
           danger
           onConfirm={() => {
             setConfirm(false);

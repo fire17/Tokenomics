@@ -30,6 +30,7 @@ import {
   applyFleetSnapshot,
   appendFleetPage,
   lastSyncedAt,
+  teamFilter,
 } from '../store.jsx';
 import { getFleet, mintEnrollToken } from '../api.js';
 import { LoadError } from '../components/loaderror.jsx';
@@ -79,18 +80,46 @@ export function FleetView() {
   const errored = loaded && loadErr && ids.length === 0;
   const empty = loaded && !loadErr && ids.length === 0;
 
+  // Team filter (VAL-SPA-TEAMS-UI-001): narrows the device list to one team_id.
+  // The hero/KPI strip keep the SERVER fleet summary verbatim — the filter
+  // scopes the board, it never recomputes the aggregate client-side.
+  const teams = Array.from(new Set(ids.map((id) => devSignal(id).value.team_id).filter(Boolean) as string[])).sort();
+  const team = teamFilter.value;
+  const visible = team ? ids.filter((id) => devSignal(id).value.team_id === team) : ids;
+
   return (
     <div class="view-fleet" data-offline={offline.value ? '1' : '0'}>
       <HeroAggregate />
       <KpiStrip />
+      {(teams.length > 0 || team !== '') && (
+        <label class="muted" data-team-filter-box="1">
+          {t('fleet.teamFilter.label')}{' '}
+          <select
+            data-team-filter
+            value={team}
+            onChange={(e) => {
+              teamFilter.value = (e.currentTarget as HTMLSelectElement).value;
+            }}
+          >
+            <option value="">{t('fleet.teamFilter.all')}</option>
+            {teams.map((tm) => (
+              <option key={tm} value={tm}>
+                {tm}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {!loaded && ids.length === 0 ? (
         <HeatboardSkeleton />
       ) : errored ? (
         <LoadError onRetry={refresh} />
       ) : empty ? (
         <EmptyFleet />
+      ) : team && visible.length === 0 ? (
+        <p class="muted" data-team-empty="1">{t('fleet.teamFilter.empty', { team })}</p>
       ) : (
-        <Heatboard ids={ids} onOpen={(id) => setDrawerDev(id)} />
+        <Heatboard ids={visible} onOpen={(id) => setDrawerDev(id)} />
       )}
       {nextCursor.value && (
         <button class="btn btn-quiet load-more" data-action="load-more" onClick={() => void loadMore()}>
@@ -441,7 +470,7 @@ function DevDrawer({ devId, onClose }: { devId: string; onClose: () => void }) {
     >
       <header class="drawer-head">
         <h3>{dev.name || devId}</h3>
-        <button class="btn btn-quiet" data-action="drawer-close" onClick={onClose} aria-label="Close">
+        <button class="btn btn-quiet" data-action="drawer-close" onClick={onClose} aria-label={t('fleet.drawer.close')}>
           ✕
         </button>
       </header>
@@ -469,9 +498,9 @@ function DevDrawer({ devId, onClose }: { devId: string; onClose: () => void }) {
           {drift ? t('fleet.drawer.driftValue') : t('fleet.drawer.converged')}
         </dd>
         <dt>{t('fleet.drawer.lastSynced')}</dt>
-        <dd data-drawer-field="last_seen">{dev.last_seen || '—'}</dd>
+        <dd data-drawer-field="last_seen">{dev.last_seen ? fmtDate(dev.last_seen) : '—'}</dd>
         <dt>{t('fleet.drawer.lastReport')}</dt>
-        <dd data-drawer-field="last_report_at">{dev.last_report_at || '—'}</dd>
+        <dd data-drawer-field="last_report_at">{dev.last_report_at ? fmtDate(dev.last_report_at) : '—'}</dd>
         <dt>{t('fleet.drawer.consent')}</dt>
         <dd data-drawer-field="consent">
           {dev.consents?.status || 'revoked'}

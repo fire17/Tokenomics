@@ -32,20 +32,29 @@
   --viz: #3fc0a2;
   --ring-track: #232b3a;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 8px 30px -18px rgba(0, 0, 0, 0.7);
-  /* Radius scale (DESIGN.md canonical) — one ladder for every corner. Circles
-     use 50% and micro-stripes 3px directly; everything else picks a rung. */
-  --r-xs: 5px;
+  /* Radius scale (DESIGN.md canonical; VAL-DESIGN-TOKENS-001) — exactly four
+     rungs. Circles use 50% directly; everything else picks a rung. The home
+     (aurora/flux) surface keeps its own literal radii per rule 9. */
   --r-sm: 8px;
   --r-md: 9px;
   --r-lg: 12px;
-  --r-xl: 16px;
   --r-pill: 999px;
-  /* Spacing scale (DESIGN.md canonical). */
-  --sp-xs: 4px;
-  --sp-sm: 8px;
-  --sp-md: 12px;
-  --sp-lg: 16px;
-  --sp-xl: 20px;
+  /* Spacing scale (DESIGN.md canonical; VAL-DESIGN-TOKENS-001): --sp-1..6. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  /* Type scale (VAL-DESIGN-TOKENS-001): fixed ladder 11/12/13/14/16/20/26 with
+     an 11px floor — no text rule anywhere may render below --fs-1. */
+  --fs-1: 11px;
+  --fs-2: 12px;
+  --fs-3: 13px;
+  --fs-4: 14px;
+  --fs-5: 16px;
+  --fs-6: 20px;
+  --fs-7: 26px;
 }
 * {
   box-sizing: border-box;
@@ -97,24 +106,24 @@ body {
 /* Break-glass emergency access (login page) — quiet until opened, unmistakable
    once open: a subdued warning-tinted card. DESIGN.md tokens only. */
 .break-glass-toggle {
-  margin-top: var(--sp-md);
+  margin-top: var(--sp-3);
   font-size: 12px;
   color: var(--muted);
 }
 .break-glass {
-  margin-top: var(--sp-md);
-  padding: var(--sp-md) var(--sp-lg);
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--warn);
   border-radius: var(--r-md);
   background: var(--warn-weak);
   text-align: start;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
 }
 .break-glass-input {
   width: 100%;
-  padding: var(--sp-sm) var(--sp-md);
+  padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface);
@@ -128,7 +137,7 @@ body {
 .break-glass-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
 }
 
 .app-header {
@@ -179,7 +188,7 @@ body {
   text-transform: uppercase;
   color: var(--accent-strong);
   padding: 2px 6px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   background: var(--accent-weak);
   border: 1px solid var(--accent-line);
 }
@@ -259,7 +268,7 @@ body {
   background: var(--good-weak);
   border: 1px solid color-mix(in srgb, var(--good) 40%, transparent);
   padding: 1px 6px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
 }
 .avatar {
   width: 27px;
@@ -388,8 +397,8 @@ body {
   border-radius: var(--r-lg);
   background: linear-gradient(180deg, var(--accent-weak), transparent 46%), var(--card);
   box-shadow: var(--shadow);
-  padding: var(--sp-xl);
-  margin-bottom: var(--sp-lg);
+  padding: var(--sp-5);
+  margin-bottom: var(--sp-4);
   text-align: center;
 }
 .hero-value {
@@ -400,31 +409,31 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .hero-sub {
-  margin-top: var(--sp-sm);
+  margin-top: var(--sp-2);
   font-size: 12px;
 }
 .hero-delta {
-  margin-top: var(--sp-xs);
+  margin-top: var(--sp-1);
   font-size: 12px;
   color: var(--text-2);
 }
 .kpi-strip {
   list-style: none;
-  margin: 0 0 var(--sp-lg);
+  margin: 0 0 var(--sp-4);
   padding: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: var(--sp-md);
+  gap: var(--sp-3);
 }
 .kpi {
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--card);
   box-shadow: var(--shadow);
-  padding: var(--sp-md) var(--sp-lg);
+  padding: var(--sp-3) var(--sp-4);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-xs);
+  gap: var(--sp-1);
 }
 .kpi-value {
   font-size: 22px;
@@ -538,11 +547,11 @@ th {
 .schema-form { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
 .schema-field { display: flex; align-items: center; gap: 0.5rem; justify-content: space-between; }
 .schema-field .field-label { color: var(--muted); }
-.schema-field input[type=text], .schema-field input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.3rem 0.5rem; }
-.raw-json { width: 100%; min-height: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.6rem; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.schema-field input[type=text], .schema-field input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.3rem 0.5rem; }
+.raw-json { width: 100%; min-height: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.6rem; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .editor-actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
 .editing-indicator { font-size: 12px; color: var(--warn); font-weight: 600; }
-.config-name-input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.35rem 0.5rem; }
+.config-name-input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.35rem 0.5rem; }
 .preview-summary { display: flex; align-items: center; gap: 1.5rem; font-size: 1.15rem; margin-bottom: 0.5rem; }
 .preview-summary .affected strong { color: var(--accent); font-size: 1.4rem; }
 .agg-arc { font-variant-numeric: tabular-nums; color: var(--green); }
@@ -559,8 +568,8 @@ th {
 .formula { color: var(--muted); font-size: 0.85em; border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.75rem; }
 .assign-wizard { margin-top: 1.25rem; }
 .assign-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
-.assign-row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0.35rem; }
-.chip-draft { background: var(--amber); color: #000; border-radius: var(--r-xs); padding: 0 0.4rem; font-size: 0.75em; }
+.assign-row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.35rem; }
+.chip-draft { background: var(--amber); color: var(--bg); border-radius: var(--r-sm); padding: 0 0.4rem; font-size: 0.75em; }
 
 /* ---- Home / Fleet overview (route "/") ------------------------------------- */
 .view-home {
@@ -1520,7 +1529,7 @@ th {
   height: 10px;
   min-width: 2px;
   background: var(--accent);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   vertical-align: middle;
 }
 
@@ -1623,7 +1632,7 @@ th {
   inset-inline-start: 2px;
   background: var(--warn-weak);
   color: var(--warn);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 0 0.25rem;
   font-size: 0.62rem;
   font-weight: 700;
@@ -1632,7 +1641,7 @@ th {
 
 /* Skeleton loaders (VAL-UI-011) — placeholders that preserve layout, not a bare
    spinner. The shimmer freezes under prefers-reduced-motion (below). */
-.skeleton { display: block; background: var(--card-2); border-radius: var(--r-xs); position: relative; overflow: hidden; }
+.skeleton { display: block; background: var(--card-2); border-radius: var(--r-sm); position: relative; overflow: hidden; }
 .skeleton::after {
   content: '';
   position: absolute;
@@ -1771,8 +1780,8 @@ th {
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-xs);
-  margin-block-end: var(--sp-md);
+  gap: var(--sp-1);
+  margin-block-end: var(--sp-3);
 }
 .field-label {
   font-size: 12px;
@@ -1786,7 +1795,7 @@ th {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 0.4rem 0.55rem;
   font: inherit;
   transition: border-color 0.15s;
@@ -1866,19 +1875,19 @@ th {
 /* (b) Empty-state primitive — teaches the surface ("what lands here / what to
    do") instead of a bare header row over dead space or a lone "No data". */
 .empty-state {
-  padding: var(--sp-xl) var(--sp-lg);
+  padding: var(--sp-5) var(--sp-4);
   border: 1px dashed var(--border);
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--card) 55%, transparent);
   text-align: center;
-  margin: var(--sp-lg) 0;
+  margin: var(--sp-4) 0;
 }
 .empty-state-title {
   font-weight: 650;
   color: var(--text-2);
 }
 .empty-state-hint {
-  margin: var(--sp-xs) auto 0;
+  margin: var(--sp-1) auto 0;
   color: var(--muted);
   font-size: 13px;
   max-inline-size: 48ch;
@@ -1890,7 +1899,7 @@ th {
 .status-msg {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-xs);
+  gap: var(--sp-1);
   padding: 4px 10px;
   border-radius: var(--r-pill);
   font-size: 12px;
@@ -1918,21 +1927,21 @@ th {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-sm);
-  margin: var(--sp-md) 0;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
 }
 .audit-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
   margin-inline-start: auto;
 }
 .audit-filter {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 0.35rem 0.55rem;
   font: inherit;
   font-size: 13px;
@@ -1955,7 +1964,7 @@ input.audit-filter[type='date'] {
 .chain-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-xs);
+  gap: var(--sp-1);
   padding: 3px 10px;
   border-radius: var(--r-pill);
   font-size: 12px;
@@ -1982,7 +1991,7 @@ input.audit-filter[type='date'] {
 /* action-note wrapper: a plain block that carries the inline status pill for a
    just-completed offboard / consent-revoke, spaced like other detail rows. */
 .detail-action-note {
-  margin: var(--sp-sm) 0;
+  margin: var(--sp-2) 0;
 }
 
 /* === ux-b: control cluster (configs · deploy · suggestions · approvals) ===
@@ -2001,15 +2010,15 @@ input.audit-filter[type='date'] {
 .view-approvals .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--r-xl);
-  padding: var(--sp-lg);
+  border-radius: var(--r-lg);
+  padding: var(--sp-4);
   box-shadow: var(--shadow);
 }
 .view-configs > h2,
 .view-deploy > h2,
 .view-suggestions > h2,
 .view-approvals > h2 {
-  margin: 0 0 var(--sp-lg);
+  margin: 0 0 var(--sp-4);
   font-size: clamp(20px, 3vw, 26px);
   font-weight: 660;
   letter-spacing: -0.02em;
@@ -2030,22 +2039,22 @@ input.audit-filter[type='date'] {
    its `.view-home` scope. */
 .approval-list {
   list-style: none;
-  margin: var(--sp-sm) 0 0;
+  margin: var(--sp-2) 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
 }
 .approval-row {
   position: relative;
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: var(--sp-sm) var(--sp-md);
+  gap: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--card-2);
-  padding: var(--sp-md) var(--sp-md) var(--sp-md) calc(var(--sp-md) + 4px);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) calc(var(--sp-3) + 4px);
   overflow: hidden;
 }
 /* Accent rail — indigo while pending; the expired row drops to muted so a lapsed
@@ -2075,7 +2084,7 @@ input.audit-filter[type='date'] {
 .approval-head {
   display: flex;
   align-items: center;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 .approval-kind {
@@ -2092,7 +2101,7 @@ input.audit-filter[type='date'] {
   color: var(--accent-strong);
   background: var(--accent-weak);
   border: 1px solid var(--accent-line);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 2px 6px;
   white-space: nowrap;
 }
@@ -2111,7 +2120,7 @@ input.audit-filter[type='date'] {
   color: var(--text-2);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 1px 6px;
 }
 /* Live expiry countdown — ticks each second (data, not decoration; reduced
@@ -2147,7 +2156,7 @@ input.audit-filter[type='date'] {
 .approval-acts {
   display: flex;
   align-items: center;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
   justify-self: end;
 }
 /* "You requested this" — the co-sign is disabled, so say why inline instead of
@@ -2170,11 +2179,11 @@ input.audit-filter[type='date'] {
    Each row renders an authored recommendation verbatim for accept/reject. */
 .suggestion-list {
   list-style: none;
-  margin: var(--sp-md) 0 0;
+  margin: var(--sp-3) 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-md);
+  gap: var(--sp-3);
 }
 .suggestion-row {
   max-width: 720px;
@@ -2182,7 +2191,7 @@ input.audit-filter[type='date'] {
 .suggestion-head {
   display: flex;
   align-items: center;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 .suggestion-head b {
@@ -2217,14 +2226,14 @@ input.audit-filter[type='date'] {
   text-decoration: underline;
 }
 .suggestion-desc {
-  margin: var(--sp-sm) 0 var(--sp-md);
+  margin: var(--sp-2) 0 var(--sp-3);
   color: var(--text-2);
   line-height: 1.55;
   max-width: 65ch;
 }
 .suggestion-actions {
   display: flex;
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
 }
 
 /* ---- Deploy: assign wizard, tables, state badges --------------------------
@@ -2241,7 +2250,7 @@ input.audit-filter[type='date'] {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 0.4rem 0.55rem;
   font: inherit;
 }
@@ -2257,30 +2266,30 @@ input.audit-filter[type='date'] {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
-  margin-bottom: var(--sp-xs);
+  margin-bottom: var(--sp-1);
 }
 /* Target radio / window-day checkbox rows — inline, comfortable hit targets. */
 .view-deploy .assign-wizard .field label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-inline-end: var(--sp-md);
+  margin-inline-end: var(--sp-3);
   color: var(--text);
 }
 .window-editor {
   border: 1px solid var(--border-soft);
   border-radius: var(--r-sm);
-  padding: var(--sp-md);
+  padding: var(--sp-3);
   max-width: 520px;
 }
 .window-days {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;
-  margin-bottom: var(--sp-sm);
+  margin-bottom: var(--sp-2);
 }
 .window-editor input[type='text'] {
-  margin-top: var(--sp-xs);
+  margin-top: var(--sp-1);
 }
 
 .assign-table,
@@ -2288,7 +2297,7 @@ input.audit-filter[type='date'] {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  margin-top: var(--sp-sm);
+  margin-top: var(--sp-2);
 }
 .assign-table th,
 .deploy-table th {
@@ -2298,13 +2307,13 @@ input.audit-filter[type='date'] {
   text-transform: uppercase;
   font-weight: 650;
   color: var(--muted);
-  padding: 0 var(--sp-md) var(--sp-sm);
+  padding: 0 var(--sp-3) var(--sp-2);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 .assign-table td,
 .deploy-table td {
-  padding: var(--sp-sm) var(--sp-md);
+  padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--border-soft);
   vertical-align: middle;
 }
@@ -2370,8 +2379,8 @@ input.audit-filter[type='date'] {
    grid so a field and its value read as one unit. More-specific selector wins
    cleanly over the base `.schema-field` — no rule above is edited. */
 .view-configs .schema-form {
-  gap: var(--sp-xs);
-  margin-top: var(--sp-md);
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
 }
 /* Stacked field — label over control, matching the landed FormField primitive
    (`.field`). Replaces the base `.schema-field` flex row whose space-between
@@ -2382,9 +2391,9 @@ input.audit-filter[type='date'] {
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  gap: var(--sp-xs);
-  padding: var(--sp-sm);
-  border-radius: var(--r-xs);
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
 }
 .view-configs .schema-field:hover {
   background: var(--card-2);
@@ -2409,7 +2418,7 @@ input.audit-filter[type='date'] {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 0.35rem 0.5rem;
   font: inherit;
 }
@@ -2427,7 +2436,7 @@ input.audit-filter[type='date'] {
   display: flex;
   gap: 2px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: var(--sp-md);
+  margin-bottom: var(--sp-3);
 }
 .view-configs .editor-tabs .tab {
   font-weight: 600;
@@ -2461,7 +2470,7 @@ input.audit-filter[type='date'] {
 .diff-lint-error [data-lint-error] {
   font-weight: 650;
   color: var(--crit);
-  margin: 0 0 var(--sp-sm);
+  margin: 0 0 var(--sp-2);
 }
 .diff-lint-error ul {
   list-style: none;
@@ -2478,7 +2487,7 @@ input.audit-filter[type='date'] {
 .diff-lint-error li code {
   color: var(--crit);
   background: color-mix(in srgb, var(--crit) 12%, transparent);
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   padding: 0 5px;
 }
 
@@ -2532,7 +2541,7 @@ input.audit-filter[type='date'] {
   display: grid;
   place-items: center;
   color: #fff;
-  margin: 0 auto var(--sp-md);
+  margin: 0 auto var(--sp-3);
   background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--viz)));
   box-shadow: 0 8px 22px -8px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
@@ -2540,10 +2549,10 @@ input.audit-filter[type='date'] {
   font-size: 22px;
   font-weight: 660;
   letter-spacing: -0.02em;
-  margin: 0 0 var(--sp-xs);
+  margin: 0 0 var(--sp-1);
 }
 .auth-sub {
-  margin: 0 auto var(--sp-lg);
+  margin: 0 auto var(--sp-4);
   max-inline-size: 30ch;
   font-size: 13px;
 }
@@ -2555,7 +2564,7 @@ input.audit-filter[type='date'] {
 }
 .app-auth .break-glass-toggle {
   display: inline-flex;
-  margin-block-start: var(--sp-lg);
+  margin-block-start: var(--sp-4);
 }
 .app-auth .break-glass {
   text-align: start;
@@ -2565,37 +2574,37 @@ input.audit-filter[type='date'] {
    The view was headings + a bare button on the void. Add a lead sentence that
    teaches the flow, frame the pending list, and sharpen the empty state. */
 .view-enroll .enroll-intro {
-  margin: 0 0 var(--sp-lg);
+  margin: 0 0 var(--sp-4);
   max-inline-size: 64ch;
   color: var(--text-2);
   font-size: 13.5px;
 }
 .view-enroll h2 {
-  margin: 0 0 var(--sp-xs);
+  margin: 0 0 var(--sp-1);
 }
 .view-enroll h3 {
-  margin: var(--sp-xl) 0 var(--sp-sm);
+  margin: var(--sp-5) 0 var(--sp-2);
   font-size: 15px;
 }
 .view-enroll .enroll-empty {
   border: 1px dashed var(--border);
   border-radius: var(--r-lg);
   background: var(--card);
-  padding: var(--sp-lg) var(--sp-xl);
+  padding: var(--sp-4) var(--sp-5);
   color: var(--muted);
   font-size: 13px;
 }
 .view-enroll .pending-table td,
 .view-enroll .pending-table th {
-  padding-inline-end: var(--sp-lg);
+  padding-inline-end: var(--sp-4);
 }
 .view-enroll .enroll-once dt {
-  margin-block-start: var(--sp-sm);
+  margin-block-start: var(--sp-2);
   color: var(--muted);
   font-size: 12px;
 }
 .view-enroll .enroll-once dd {
-  margin: 0 0 var(--sp-xs);
+  margin: 0 0 var(--sp-1);
 }
 
 /* ---- Fleet heatboard ------------------------------------------------------
@@ -2606,12 +2615,12 @@ input.audit-filter[type='date'] {
    to .view-fleet so the shared generic .tile is unaffected. The viridis fill
    is set inline by DevTile; this supplies only the layout + states. */
 .view-fleet .heatboard {
-  margin-block: var(--sp-md) 0;
+  margin-block: var(--sp-3) 0;
 }
 .view-fleet .heatboard-row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: var(--sp-sm);
+  gap: var(--sp-2);
 }
 .view-fleet .heatboard .tile {
   position: relative;
@@ -2633,11 +2642,9 @@ input.audit-filter[type='date'] {
   box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6);
   z-index: 2;
 }
-.view-fleet .heatboard .tile:focus-visible {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-  z-index: 2;
-}
+/* Focus ring intentionally omitted: heatboard tiles are role=gridcell and
+   inherit the global zero-specificity :where([role='gridcell']):focus-visible
+   ring (ux-c), whose inward offset avoids clipping under neighbour tiles. */
 .view-fleet .tile-revoked {
   border-style: dashed;
   color: var(--muted);
@@ -2688,28 +2695,28 @@ input.audit-filter[type='date'] {
 }
 .view-fleet .load-more {
   display: block;
-  margin: var(--sp-lg) auto 0;
+  margin: var(--sp-4) auto 0;
 }
 
 /* Fleet 0-device onboarding empty state — centred framed panel, not bare text. */
 .fleet-empty {
   max-inline-size: 640px;
-  margin: var(--sp-lg) auto 0;
-  padding: var(--sp-xl);
+  margin: var(--sp-4) auto 0;
+  padding: var(--sp-5);
   border: 1px dashed var(--border);
   border-radius: var(--r-lg);
   background: var(--card);
   text-align: center;
 }
 .fleet-empty h2 {
-  margin: 0 0 var(--sp-sm);
+  margin: 0 0 var(--sp-2);
 }
 .fleet-empty > .btn {
-  margin-block-start: var(--sp-md);
+  margin-block-start: var(--sp-3);
 }
 .fleet-empty .enroll-once {
   text-align: start;
-  margin-block-start: var(--sp-lg);
+  margin-block-start: var(--sp-4);
 }
 
 /* Device drawer — was an unpositioned <aside>; make it a real right-side sheet
@@ -2721,14 +2728,14 @@ input.audit-filter[type='date'] {
   inset-inline-end: 0;
   z-index: 90;
   inline-size: min(420px, 92vw);
-  padding: var(--sp-lg) var(--sp-xl);
+  padding: var(--sp-4) var(--sp-5);
   overflow-y: auto;
   background: var(--surface);
   border-inline-start: 1px solid var(--border);
   box-shadow: -18px 0 44px -26px rgba(0, 0, 0, 0.85);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-md);
+  gap: var(--sp-3);
   animation: ux-a-sheet-in 180ms ease-out;
 }
 @keyframes ux-a-sheet-in {
@@ -2739,8 +2746,8 @@ input.audit-filter[type='date'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-md);
-  padding-block-end: var(--sp-md);
+  gap: var(--sp-3);
+  padding-block-end: var(--sp-3);
   border-block-end: 1px solid var(--border);
 }
 .drawer-head h3 {
@@ -2750,7 +2757,7 @@ input.audit-filter[type='date'] {
 .drawer-fields {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px var(--sp-md);
+  gap: 6px var(--sp-3);
   margin: 0;
 }
 .drawer-fields dt {
@@ -2763,13 +2770,13 @@ input.audit-filter[type='date'] {
   word-break: break-word;
 }
 .drawer-errors h4 {
-  margin: var(--sp-sm) 0 var(--sp-xs);
+  margin: var(--sp-2) 0 var(--sp-1);
   font-size: 13px;
   color: var(--crit);
 }
 .drawer-errors ul {
   margin: 0;
-  padding-inline-start: var(--sp-lg);
+  padding-inline-start: var(--sp-4);
   font-size: 12px;
   color: var(--text-2);
 }
@@ -2778,7 +2785,7 @@ input.audit-filter[type='date'] {
 }
 .drawer-links {
   margin-block-start: auto;
-  padding-block-start: var(--sp-md);
+  padding-block-start: var(--sp-3);
   border-block-start: 1px solid var(--border);
   font-size: 13px;
 }
@@ -2789,14 +2796,14 @@ input.audit-filter[type='date'] {
    the panels below. (Layers over the base .usage-hero; that rule is unchanged.) */
 .view-usage .usage-hero {
   gap: 0;
-  padding: var(--sp-lg) var(--sp-xl);
+  padding: var(--sp-4) var(--sp-5);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--card);
   box-shadow: var(--shadow);
 }
 .view-usage .usage-figure {
-  padding-inline: var(--sp-xl);
+  padding-inline: var(--sp-5);
   border-inline-start: 1px solid var(--border-soft);
 }
 .view-usage .usage-figure:first-child {
@@ -2807,7 +2814,7 @@ input.audit-filter[type='date'] {
   letter-spacing: -0.02em;
 }
 .view-usage .usage-figure-label {
-  margin-block-start: var(--sp-xs);
+  margin-block-start: var(--sp-1);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-weight: 650;
@@ -2820,10 +2827,49 @@ input.audit-filter[type='date'] {
 @media (max-width: 640px) {
   .view-usage .usage-hero {
     flex-direction: column;
-    gap: var(--sp-md);
+    gap: var(--sp-3);
   }
   .view-usage .usage-figure {
     padding-inline: 0;
     border-inline-start: 0;
   }
+}
+
+/* Mobile nav disclosure (shell chrome, board #24 mobile-header GO). The 9-link
+   primary nav can't share the header row on a phone; below 700px it collapses
+   behind a keyboard-accessible toggle and drops as a stacked panel anchored to
+   the sticky header. Desktop is unchanged — the toggle is display:none and the
+   nav is the normal inline flex row. Home look untouched (this is shell chrome). */
+.nav-toggle { display: none; }
+@media (max-width: 700px) {
+  .nav-toggle { display: inline-grid; }
+  .app-nav { display: none; }
+  .app-nav.app-nav-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    gap: 2px;
+    padding: var(--sp-2);
+    background: var(--surface);
+    border-block-end: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    z-index: 39;
+  }
+  .app-nav.app-nav-open .nav-cluster {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .app-nav.app-nav-open .nav-cluster + .nav-cluster {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    margin-block-start: var(--sp-1);
+    padding-block-start: var(--sp-1);
+    border-block-start: 1px solid var(--border);
+  }
+  .app-nav.app-nav-open a { padding: var(--sp-2) var(--sp-3); }
 }

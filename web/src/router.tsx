@@ -16,6 +16,7 @@ import { EnrollView } from './views/enroll.jsx';
 import { SuggestionsView } from './views/suggestions.jsx';
 import { RolloutView } from './views/rollout.jsx';
 import { ApprovalsView } from './views/approvals.jsx';
+import { TeamsView } from './views/teams.jsx';
 // Heavy, non-initial-route views are code-split (VAL-SPA-004): loaded on first
 // navigation via dynamic import(). Same names + prop shapes as the real views,
 // so the routing below is unchanged. See lazyviews.tsx.
@@ -28,7 +29,7 @@ import {
   SkillView,
 } from './lazyviews.jsx';
 
-const currentRoute = signal(typeof window !== 'undefined' ? window.location.pathname : '/');
+export const currentRoute = signal(typeof window !== 'undefined' ? window.location.pathname : '/');
 
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
@@ -51,6 +52,7 @@ function routeTitle(path: string): string {
       case '/rollout': return t('nav.rollout');
       case '/suggestions': return t('nav.suggestions');
       case '/approvals': return t('nav.approvals');
+      case '/teams': return t('nav.teams');
       case '/audit': return t('nav.audit');
       case '/enroll': return t('nav.enroll');
     }
@@ -121,6 +123,9 @@ export function Router() {
   }
   if (path === '/approvals') {
     return <ApprovalsView />;
+  }
+  if (path === '/teams') {
+    return <TeamsView />;
   }
   if (path === '/audit') {
     return <AuditView />;
