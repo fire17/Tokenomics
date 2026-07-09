@@ -21,7 +21,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"tokenomics/internal/core/applyplan"
 	"tokenomics/internal/core/config"
@@ -418,40 +417,45 @@ Safe in a pipe / non-TTY; never prompts.
 	var policySource string
 
 	if fromCache {
-		// VAL-APPLY-014: --from-cache consumes enterprise/desired.json without
+		// VAL-APPLY-014: --from-cache consumes the agent-cached desired.json without
 		// re-verifying the signature (the verify step is an upstream agent seam).
-		// Load the cached DesiredState and extract the policy from it.
-		desiredPath := filepath.Join(os.Getenv("HOME"), ".config/tokenomics/enterprise/desired.json")
-		if desiredPath == "/.config/tokenomics/enterprise/desired.json" {
-			// HOME is not set, try current directory.
-			desiredPath = "enterprise/desired.json"
-		}
-
-		desiredBytes, err := os.ReadFile(desiredPath)
-		if err != nil {
-			fmt.Fprintf(stderr, "tokenomics: --from-cache: failed to read %s: %v\n", desiredPath, err)
+		// The path is the SINGLE shared cache location `agent sync` writes to
+		// (enterpriseDesiredCachePath, B1) — XDG-aware via safeio, so sync's writer
+		// and apply's reader can never diverge.
+		desiredPath, perr := enterpriseDesiredCachePath()
+		switch {
+		case perr != nil:
+			fmt.Fprintf(stderr, "tokenomics: --from-cache: resolve cache path: %v\n", perr)
 			upgradeExit(3)
 			pol = policy.Policy{Version: 2}
 			policySource = ""
-		} else {
-			var ds wire.DesiredState
-			if err := json.Unmarshal(desiredBytes, &ds); err != nil {
-				fmt.Fprintf(stderr, "tokenomics: --from-cache: failed to parse %s: %v\n", desiredPath, err)
+		default:
+			desiredBytes, rerr := os.ReadFile(desiredPath)
+			if rerr != nil {
+				fmt.Fprintf(stderr, "tokenomics: --from-cache: failed to read %s: %v\n", desiredPath, rerr)
 				upgradeExit(3)
 				pol = policy.Policy{Version: 2}
 				policySource = ""
 			} else {
-				// Convert wire.Policy to policy.Policy.
-				pol = wireToPolicy(ds.Policy)
-				// Add sensitivity if present.
-				if ds.Sensitivity.DefaultSensitive || len(ds.Sensitivity.NonSensitiveRepos) > 0 || len(ds.Sensitivity.RequiredAuthForSensitive) > 0 {
-					pol.Sensitivity = &policy.SensitivityPolicy{
-						DefaultSensitive:         ds.Sensitivity.DefaultSensitive,
-						NonSensitiveRepos:        ds.Sensitivity.NonSensitiveRepos,
-						RequiredAuthForSensitive: ds.Sensitivity.RequiredAuthForSensitive,
+				var ds wire.DesiredState
+				if err := json.Unmarshal(desiredBytes, &ds); err != nil {
+					fmt.Fprintf(stderr, "tokenomics: --from-cache: failed to parse %s: %v\n", desiredPath, err)
+					upgradeExit(3)
+					pol = policy.Policy{Version: 2}
+					policySource = ""
+				} else {
+					// Convert wire.Policy to policy.Policy.
+					pol = wireToPolicy(ds.Policy)
+					// Add sensitivity if present.
+					if ds.Sensitivity.DefaultSensitive || len(ds.Sensitivity.NonSensitiveRepos) > 0 || len(ds.Sensitivity.RequiredAuthForSensitive) > 0 {
+						pol.Sensitivity = &policy.SensitivityPolicy{
+							DefaultSensitive:         ds.Sensitivity.DefaultSensitive,
+							NonSensitiveRepos:        ds.Sensitivity.NonSensitiveRepos,
+							RequiredAuthForSensitive: ds.Sensitivity.RequiredAuthForSensitive,
+						}
 					}
+					policySource = desiredPath
 				}
-				policySource = desiredPath
 			}
 		}
 	} else {

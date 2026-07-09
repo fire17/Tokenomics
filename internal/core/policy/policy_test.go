@@ -204,8 +204,9 @@ func TestBuildCentralReport_Compliance(t *testing.T) {
 		t.Errorf("tokenomics brief = %+v", r.Tokenomics)
 	}
 
-	// Upload is always the deferred stub — no upload happens this phase.
-	if r.Upload.Enabled || r.Upload.Status != "deferred" || r.Upload.Note == "" {
+	// The report builder never uploads itself (device push is the real uploader);
+	// status is honestly "reporting-only", not the stale "deferred" (B7).
+	if r.Upload.Enabled || r.Upload.Status != "reporting-only" || r.Upload.Note == "" {
 		t.Errorf("upload stub = %+v", r.Upload)
 	}
 }

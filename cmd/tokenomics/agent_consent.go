@@ -5,11 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 
 	"tokenomics/internal/consent"
-	"tokenomics/internal/core/safeio"
 )
 
 // agentConsentDir resolves the directory holding the device's consents.json. It
@@ -19,12 +17,12 @@ func agentConsentDir(dir string, stderr *os.File) (string, bool) {
 	if dir != "" {
 		return dir, true
 	}
-	base, err := safeio.ConfigDir()
+	d, err := agentStateDir()
 	if err != nil {
 		fmt.Fprintf(stderr, "tokenomics agent consent: config dir: %v\n", err)
 		return "", false
 	}
-	return filepath.Join(base, "agent"), true
+	return d, true
 }
 
 // runAgentConsent implements `tokenomics agent consent <grant|revoke|show> [scope]

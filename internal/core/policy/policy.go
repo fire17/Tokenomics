@@ -434,8 +434,12 @@ type TokenomicsBrief struct {
 	PlanSubsidyMultiplier float64 `json:"plan_subsidy_multiplier"`
 }
 
-// UploadStatus is the STUB for the deferred central-upload phase. No network
-// call is made this phase; Enabled is always false and Status is "deferred".
+// UploadStatus describes central upload for THIS report payload. The report
+// BUILDER never transmits — device-initiated central upload is the separate
+// `tokenomics agent push` verb (a real mTLS POST to /v1/report, not a stub).
+// Enabled=false here means "this builder does not itself upload"; Status
+// "reporting-only" names that, and Note points at the verb that does upload.
+// (B7: the old "deferred" wording predated `agent push` and was misleading.)
 type UploadStatus struct {
 	Enabled bool   `json:"enabled"`
 	Status  string `json:"status"`
@@ -462,9 +466,11 @@ type CentralReport struct {
 	Reconcile *ReconcileBrief `json:"reconcile,omitempty"`
 }
 
-// deferredUploadNote is the single source of the enforcement/upload deferral
-// statement (VAL-HEADLESS-002 scope). It is surfaced in every central report.
-const deferredUploadNote = "reporting only — tool install/enforcement and real central upload are deferred to a later phase"
+// uploadStatusNote is the single source of the upload-status statement
+// (VAL-HEADLESS-002 scope), surfaced in every central report. The report builder
+// itself does not transmit; device-initiated central upload is real via `agent
+// push`. Tool install/enforcement remains deferred.
+const uploadStatusNote = "reporting only — this payload is not auto-uploaded; run `tokenomics agent push` to send it to the control plane over mTLS. Tool install/enforcement remains deferred."
 
 // BuildCentralReport evaluates pol against the detection-driven catalog presence
 // in snap and returns the central-report payload. source is the policy file path
@@ -569,8 +575,8 @@ func BuildCentralReport(pol Policy, source string, snap snapshot.Snapshot, now t
 		},
 		Upload: UploadStatus{
 			Enabled: false,
-			Status:  "deferred",
-			Note:    deferredUploadNote,
+			Status:  "reporting-only",
+			Note:    uploadStatusNote,
 		},
 	}
 }

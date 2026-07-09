@@ -69,6 +69,22 @@ func (m *Memory) CreateDev(ctx context.Context, dev Dev) (Dev, error) {
 	return dev, nil
 }
 
+// TouchDev bumps devID's LastSeen to now — the fleet heartbeat (B6). It is
+// called from the agent-plane auth chokepoint on every mTLS device request so
+// last_seen reflects real activity rather than freezing at CreateDev. An unknown
+// dev is a no-op (nil): an unrecorded id must never fail the request path.
+func (m *Memory) TouchDev(ctx context.Context, devID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devs[devID]
+	if !ok {
+		return nil
+	}
+	d.LastSeen = m.now()
+	m.devs[devID] = d
+	return nil
+}
+
 // ---- Enrollment tokens -----------------------------------------------------
 
 // CreateEnrollToken mints a hash-only enrollment token (no plaintext is stored)

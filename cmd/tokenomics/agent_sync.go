@@ -62,7 +62,7 @@ func runAgentSync(args []string, stdout, stderr *os.File) int {
 		insecure bool
 	)
 	fs.StringVar(&server, "server", "", "control-plane base URL, e.g. https://host:8443 (required)")
-	fs.StringVar(&stateDir, "state", "", "agent state directory holding desired.json + trust.json (required)")
+	fs.StringVar(&stateDir, "state", "", "agent state directory holding desired.json + trust.json (default: <config>/agent)")
 	fs.StringVar(&devID, "dev-id", "", "dev id for the --dev-auth seam (real transport uses the mTLS client cert CN)")
 	fs.BoolVar(&insecure, "insecure", false, "skip TLS verification (dev/test only; real transport pins server SPKI + mTLS)")
 	fs.Usage = func() {
@@ -80,9 +80,17 @@ last-good cache, emits the compliance code %s, and does NOT apply.
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if server == "" || stateDir == "" {
-		fmt.Fprintln(stderr, "tokenomics agent sync: --server and --state are required")
+	if server == "" {
+		fmt.Fprintln(stderr, "tokenomics agent sync: --server is required")
 		return 2
+	}
+	if stateDir == "" {
+		d, err := agentStateDir()
+		if err != nil {
+			fmt.Fprintf(stderr, "tokenomics agent sync: config dir: %v\n", err)
+			return 1
+		}
+		stateDir = d
 	}
 
 	// Offline-grace gate (VAL-SEC-005, DESIGN §10): once the device cert has been
@@ -164,17 +172,19 @@ last-good cache, emits the compliance code %s, and does NOT apply.
 // 200), the HTTP status (200 or 304), or an error on a transport/decode failure
 // or an unexpected status.
 func fetchDesired(client *http.Client, server, devID, etag string) (desiredResponse, int, error) {
-	req, err := http.NewRequest(http.MethodGet, server+"/v1/desired", nil)
-	if err != nil {
-		return desiredResponse{}, 0, err
-	}
-	if etag != "" {
-		req.Header.Set("If-None-Match", etag)
-	}
-	if devID != "" {
-		req.Header.Set("X-Dev-ID", devID)
-	}
-	res, err := client.Do(req)
+	res, err := doWithRetry(client, func() (*http.Request, error) {
+		req, err := http.NewRequest(http.MethodGet, server+"/v1/desired", nil)
+		if err != nil {
+			return nil, err
+		}
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		if devID != "" {
+			req.Header.Set("X-Dev-ID", devID)
+		}
+		return req, nil
+	}, agentRetryAttempts, agentRetryBackoff)
 	if err != nil {
 		return desiredResponse{}, 0, err
 	}

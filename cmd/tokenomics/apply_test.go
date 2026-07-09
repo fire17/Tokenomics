@@ -85,18 +85,22 @@ func writePolicy(t *testing.T, body string) string {
 }
 
 // writeDesiredCache writes an agent-cached desired.json at the exact path the
-// --from-cache path reads: $HOME/.config/tokenomics/enterprise/desired.json.
+// --from-cache path reads — the single shared enterpriseDesiredCachePath
+// (<config>/agent/desired.json), so writer and reader can never diverge (B1).
 func writeDesiredCache(t *testing.T, ds wire.DesiredState) {
 	t.Helper()
-	dir := filepath.Join(os.Getenv("HOME"), ".config", "tokenomics", "enterprise")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	path, err := enterpriseDesiredCachePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	b, err := json.Marshal(ds)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "desired.json"), b, 0o644); err != nil {
+	if err := os.WriteFile(path, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

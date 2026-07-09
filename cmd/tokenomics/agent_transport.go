@@ -8,6 +8,42 @@ import (
 	"tokenomics/internal/enroll"
 )
 
+// agentRetryAttempts / agentRetryBackoff bound the transient-blip retry applied
+// to the sync + push transport paths: a network error (never an HTTP status) is
+// retried with linear backoff so one dropped connection is not an exit-1 failure.
+// Exit-code semantics are unchanged — only transport errors are retried.
+const (
+	agentRetryAttempts = 3
+	agentRetryBackoff  = 250 * time.Millisecond
+)
+
+// doWithRetry sends the request built by mkReq, retrying ONLY transient transport
+// errors (client.Do err != nil) up to attempts times with linear backoff. A fresh
+// request is built each attempt via mkReq so a body is never consumed twice. An
+// HTTP response (any status) is returned immediately — status handling, and thus
+// the exit code, stays with the caller.
+func doWithRetry(client *http.Client, mkReq func() (*http.Request, error), attempts int, backoff time.Duration) (*http.Response, error) {
+	if attempts < 1 {
+		attempts = 1
+	}
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		req, err := mkReq()
+		if err != nil {
+			return nil, err
+		}
+		res, derr := client.Do(req)
+		if derr == nil {
+			return res, nil
+		}
+		lastErr = derr
+		if i < attempts-1 {
+			time.Sleep(backoff * time.Duration(i+1))
+		}
+	}
+	return nil, lastErr
+}
+
 // agentClient returns the HTTP client every dev-agent verb (sync,
 // verify-release) uses to reach the control plane.
 //

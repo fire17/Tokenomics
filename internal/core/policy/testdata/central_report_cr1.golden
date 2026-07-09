@@ -84,7 +84,7 @@
   },
   "upload": {
     "enabled": false,
-    "status": "deferred",
-    "note": "reporting only — tool install/enforcement and real central upload are deferred to a later phase"
+    "status": "reporting-only",
+    "note": "reporting only — this payload is not auto-uploaded; run `tokenomics agent push` to send it to the control plane over mTLS. Tool install/enforcement remains deferred."
   }
 }

@@ -9,12 +9,10 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"time"
 
 	"tokenomics/internal/consent"
 	"tokenomics/internal/core/policy"
-	"tokenomics/internal/core/safeio"
 )
 
 // runAgentPush implements `tokenomics agent push` — the device-side telemetry
@@ -76,12 +74,12 @@ submission to POST /v1/report over the enrolled mTLS client. 204 = accepted.`)
 	// Identity + consent live in the same dir by default (enroll writes dev.crt/key
 	// there and consents.json beside them). --dir overrides the consent location.
 	if stateDir == "" {
-		base, err := safeio.ConfigDir()
+		d, err := agentStateDir()
 		if err != nil {
 			fmt.Fprintf(stderr, "tokenomics agent push: config dir: %v\n", err)
 			return 1
 		}
-		stateDir = filepath.Join(base, "agent")
+		stateDir = d
 	}
 	if consentDir == "" {
 		consentDir = stateDir
@@ -156,18 +154,18 @@ submission to POST /v1/report over the enrolled mTLS client. 204 = accepted.`)
 		fmt.Fprintf(stderr, "tokenomics: agent transport: %v\n", err)
 		return 1
 	}
-	req, err := http.NewRequest(http.MethodPost, server+"/v1/report", bytes.NewReader(gz))
-	if err != nil {
-		fmt.Fprintf(stderr, "tokenomics agent push: %v\n", err)
-		return 1
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Content-Encoding", "gzip")
-	if devID != "" {
-		req.Header.Set("X-Dev-ID", devID)
-	}
-
-	res, err := client.Do(req)
+	res, err := doWithRetry(client, func() (*http.Request, error) {
+		req, err := http.NewRequest(http.MethodPost, server+"/v1/report", bytes.NewReader(gz))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Encoding", "gzip")
+		if devID != "" {
+			req.Header.Set("X-Dev-ID", devID)
+		}
+		return req, nil
+	}, agentRetryAttempts, agentRetryBackoff)
 	if err != nil {
 		printSyncStatus(stdout, map[string]any{"code": "error", "reason": err.Error(), "pushed": false})
 		return 1

@@ -23,12 +23,14 @@ func dispatchAgent(args []string, stdout, stderr *os.File) (code int, handled bo
 		return 0, false
 	}
 	if len(args) < 2 {
-		fmt.Fprintln(stderr, "tokenomics agent: expected a verb (enroll, sync, consent, report, push, verify-release)")
+		fmt.Fprintln(stderr, "tokenomics agent: expected a verb (enroll, renew, sync, consent, report, push, verify-release)")
 		return 2, true
 	}
 	switch args[1] {
 	case "enroll":
 		return runAgentEnroll(args[2:], stdout, stderr), true
+	case "renew":
+		return runAgentRenew(args[2:], stdout, stderr), true
 	case "sync":
 		return runAgentSync(args[2:], stdout, stderr), true
 	case "consent":
@@ -40,9 +42,31 @@ func dispatchAgent(args []string, stdout, stderr *os.File) (code int, handled bo
 	case "verify-release":
 		return runAgentVerifyRelease(args[2:], stdout, stderr), true
 	default:
-		fmt.Fprintf(stderr, "tokenomics agent: unknown verb %q (expected: enroll, sync, consent, report, push, verify-release)\n", args[1])
+		fmt.Fprintf(stderr, "tokenomics agent: unknown verb %q (expected: enroll, renew, sync, consent, report, push, verify-release)\n", args[1])
 		return 2, true
 	}
+}
+
+// agentStateDir returns the default device state/identity dir — <config>/agent —
+// where enroll persists dev.crt/key and where sync/push/consent/renew read it.
+// It is the SINGLE source of that default: enroll, sync, push, consent, and renew
+// all resolve it here so the whole device plane agrees on one location (B1).
+// Routed through safeio.ConfigDir so it honors $XDG_CONFIG_HOME (VAL-SAFETY-001).
+func agentStateDir() (string, error) {
+	base, err := safeio.ConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "agent"), nil
+}
+
+// enterpriseDesiredCachePath returns the canonical path of the last
+// signature-verified DesiredState cache — <config>/agent/desired.json. It is the
+// ONE location `agent sync` writes (default state dir) and `apply --from-cache`
+// reads, so the sync→apply handoff can never point at diverging dirs (B1 loop
+// break). Routed through safeio.ConfigPath (XDG-aware + escape-guarded).
+func enterpriseDesiredCachePath() (string, error) {
+	return safeio.ConfigPath(filepath.Join("agent", desiredCacheFile))
 }
 
 // agentKeychain returns the OS keychain the agent uses for its private key, or a
@@ -89,12 +113,12 @@ func runAgentEnroll(args []string, stdout, stderr *os.File) int {
 
 	outDir := *dir
 	if outDir == "" {
-		base, err := safeio.ConfigDir()
+		d, err := agentStateDir()
 		if err != nil {
 			fmt.Fprintf(stderr, "tokenomics agent enroll: config dir: %v\n", err)
 			return 1
 		}
-		outDir = filepath.Join(base, "agent")
+		outDir = d
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
