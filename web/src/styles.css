@@ -94,6 +94,43 @@ body {
   text-align: center;
 }
 
+/* Break-glass emergency access (login page) — quiet until opened, unmistakable
+   once open: a subdued warning-tinted card. DESIGN.md tokens only. */
+.break-glass-toggle {
+  margin-top: var(--sp-md);
+  font-size: 12px;
+  color: var(--muted);
+}
+.break-glass {
+  margin-top: var(--sp-md);
+  padding: var(--sp-md) var(--sp-lg);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-md);
+  background: var(--warn-weak);
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+.break-glass-input {
+  width: 100%;
+  padding: var(--sp-sm) var(--sp-md);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.break-glass-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.break-glass-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-sm);
+}
+
 .app-header {
   position: sticky;
   top: 0;
