@@ -154,7 +154,10 @@ func runLoop(ctx context.Context, cfg runCfg, stdout, stderr *os.File) {
 	wake := make(chan string, 8)
 	go nudgeLoop(ctx, cfg, wake, stdout)
 	for {
-		runTick(cfg.server, cfg.stateDir, cfg.devID, cfg.insecure, cfg.dryRun, cfg.allowDowngrade, cfg.renewBefore, &st, stdout, stderr)
+		// A tick is an atomic reuse of the one-shot verbs (sync/apply/report/renew),
+		// which own their contexts; cancellation is honored at the select below,
+		// never mid-verb — a half-applied tick would be worse than a late exit.
+		runTick(cfg.server, cfg.stateDir, cfg.devID, cfg.insecure, cfg.dryRun, cfg.allowDowngrade, cfg.renewBefore, &st, stdout, stderr) //nolint:contextcheck // ticks delegate to ctx-owning one-shot verbs by design
 		select {
 		case <-ctx.Done():
 			printSyncStatus(stdout, map[string]any{"code": "stopped", "reason": "shutdown"})

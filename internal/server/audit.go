@@ -145,8 +145,9 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAuditExport answers GET /v1/audit/export with the full audit chain as a
-// downloadable NDJSON stream (VAL-AUDIT-EXPORT-001; dossier revamp-A1-server-plane.md
-// verdict G "one audit chain + export"). One audit.Entry per line, in chain order
+// downloadable NDJSON stream (VAL-AUDIT-EXPORT-001; dossier
+// .deify/revamp-A1-server-plane.md:31 verdict G "one audit chain + export").
+// One audit.Entry per line, in chain order
 // (seq ascending), so the export is byte-verifiable against the hash chain the
 // ?verify pass walks. CapReadAudit-gated like the read route; rows carry
 // actor/role/action/target/chain-hashes only — never a chat body or PII, so the

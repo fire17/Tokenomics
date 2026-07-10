@@ -5,6 +5,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,9 +96,20 @@ func TestEventBusUnified_AllKindsDelivered(t *testing.T) {
 // implementation.
 func TestEventBusUnified_SingleHubType(t *testing.T) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("parse package: %v", err)
+		t.Fatalf("read package dir: %v", err)
+	}
+	var files []*ast.File
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, e.Name(), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", e.Name(), err)
+		}
+		files = append(files, f)
 	}
 
 	isSubsField := func(f *ast.Field) bool {
@@ -120,35 +133,33 @@ func TestEventBusUnified_SingleHubType(t *testing.T) {
 
 	var hubTypes []string
 	var nudgeStreamsElem string
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			ast.Inspect(file, func(n ast.Node) bool {
-				ts, ok := n.(*ast.TypeSpec)
-				if !ok {
-					return true
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSpec)
+			if !ok {
+				return true
+			}
+			st, ok := ts.Type.(*ast.StructType)
+			if !ok {
+				return true
+			}
+			for _, f := range st.Fields.List {
+				if isSubsField(f) {
+					hubTypes = append(hubTypes, ts.Name.Name)
 				}
-				st, ok := ts.Type.(*ast.StructType)
-				if !ok {
-					return true
-				}
-				for _, f := range st.Fields.List {
-					if isSubsField(f) {
-						hubTypes = append(hubTypes, ts.Name.Name)
-					}
-					// Capture nudgeHub.streams element type.
-					if ts.Name.Name == "nudgeHub" && len(f.Names) == 1 && f.Names[0].Name == "streams" {
-						if m, ok := f.Type.(*ast.MapType); ok {
-							if star, ok := m.Value.(*ast.StarExpr); ok {
-								if id, ok := star.X.(*ast.Ident); ok {
-									nudgeStreamsElem = id.Name
-								}
+				// Capture nudgeHub.streams element type.
+				if ts.Name.Name == "nudgeHub" && len(f.Names) == 1 && f.Names[0].Name == "streams" {
+					if m, ok := f.Type.(*ast.MapType); ok {
+						if star, ok := m.Value.(*ast.StarExpr); ok {
+							if id, ok := star.X.(*ast.Ident); ok {
+								nudgeStreamsElem = id.Name
 							}
 						}
 					}
 				}
-				return true
-			})
-		}
+			}
+			return true
+		})
 	}
 
 	if len(hubTypes) != 1 || hubTypes[0] != "eventHub" {

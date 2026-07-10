@@ -12,9 +12,10 @@ import (
 )
 
 // VAL-AUDIT-EXPORT-001: the audit trail is ONE unified chain (dossier
-// revamp-A1-server-plane.md verdict G — middleware mutations and system emitters
-// funnel through the single bus auditSink) and GET /v1/audit/export is a working
-// download surface that returns those records in chain order.
+// .deify/revamp-A1-server-plane.md:31 verdict G "one audit chain + export" —
+// middleware mutations and system emitters funnel through the single bus
+// auditSink) and GET /v1/audit/export is a working download surface that
+// returns those records in chain order.
 
 // exportEntries drives GET /v1/audit/export as role/sub and decodes the NDJSON
 // body — one audit.Entry per line, expected in chain order.
