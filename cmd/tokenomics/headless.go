@@ -304,6 +304,14 @@ var (
 	applySources = detect.DefaultSources
 )
 
+// applyReportHook, when armed, receives the canonical JSON of the reconcile
+// report runApply just built (the cr2 CentralReport whose .Reconcile brief the
+// server's report.go ingests). The resident `agent run` loop arms it around a
+// from-cache apply so a converged tick can push the SAME report to the control
+// plane (VAL-AGENT-RUN-001 auto reconcile report); nil for every one-shot verb.
+// Set/cleared only from the single-threaded loop — not concurrency-safe.
+var applyReportHook func(reportJSON []byte)
+
 // applyExitPrecedence ranks the apply exit codes (VAL-APPLY-008/009, RES-12):
 // when several outcomes occur, the highest-ranked code wins. Ordering high→low
 // is 2 > 1 > 3 > 6 > 4 > 5 > 0. It is the SINGLE source used by runApply's
@@ -657,6 +665,16 @@ Safe in a pipe / non-TTY; never prompts.
 		}
 		if allPendingRestart {
 			exitCode = 0
+		}
+	}
+
+	// Hand the finished report (cr2 with .Reconcile) to the capture seam when one
+	// is armed — the resident `agent run` loop's hook, so a converged apply's
+	// reconcile report can be pushed to the control plane verbatim
+	// (VAL-AGENT-RUN-001). Nil in every one-shot invocation.
+	if applyReportHook != nil {
+		if data, jerr := rep.JSON(); jerr == nil {
+			applyReportHook(data)
 		}
 	}
 

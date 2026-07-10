@@ -23,83 +23,30 @@ const MaxNudgeStreams = 2000
 // per-response jitter (±25%) spreads reconnects so the herd does not resynchronize.
 const pollFallbackBase = 15 * time.Minute
 
-// nudgeStream is one dev's private event stream: a monotonic id source, a
-// bounded replay buffer for Last-Event-ID resume, and its live subscribers. It
-// mirrors the admin eventHub but is keyed per dev so an agent only sees events
-// for its own threads/config (plus fleet-wide freeze).
-type nudgeStream struct {
-	mu     sync.Mutex
-	nextID int64
-	buf    []sseEvent // most-recent last, len ≤ sseBufferSize
-	subs   map[int]chan sseEvent
-	subSeq int
-}
-
-func newNudgeStream() *nudgeStream {
-	return &nudgeStream{subs: map[int]chan sseEvent{}}
-}
-
-func (n *nudgeStream) publish(name string, data []byte) int64 {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.nextID++
-	ev := sseEvent{id: n.nextID, name: name, data: data}
-	n.buf = append(n.buf, ev)
-	if len(n.buf) > sseBufferSize {
-		n.buf = n.buf[len(n.buf)-sseBufferSize:]
-	}
-	for _, ch := range n.subs {
-		select {
-		case ch <- ev:
-		default: // slow consumer catches up via Last-Event-ID replay on reconnect
-		}
-	}
-	return n.nextID
-}
-
-func (n *nudgeStream) subscribe(lastID int64) (<-chan sseEvent, func(), []sseEvent) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	var replay []sseEvent
-	for _, ev := range n.buf {
-		if ev.id > lastID {
-			replay = append(replay, ev)
-		}
-	}
-	ch := make(chan sseEvent, 64)
-	id := n.subSeq
-	n.subSeq++
-	n.subs[id] = ch
-	unsub := func() {
-		n.mu.Lock()
-		defer n.mu.Unlock()
-		if c, ok := n.subs[id]; ok {
-			delete(n.subs, id)
-			close(c)
-		}
-	}
-	return ch, unsub, replay
-}
-
-// nudgeHub owns every dev's nudgeStream and the global live-stream counter that
-// enforces the soft cap. Streams are created lazily and kept (a dev reconnecting
-// resumes its replay buffer); the map is small relative to the fleet.
+// nudgeHub keys per-dev agent streams over the SAME eventHub type that serves
+// the admin fleet stream — ONE hub implementation (monotonic ids, bounded
+// Last-Event-ID replay ring, non-blocking fan-out) for both audiences
+// (VAL-EVENTBUS-001; the former nudgeStream duplicate is gone). Each dev gets a
+// private eventHub instance so an agent only sees events for its own
+// threads/config (plus fleet-wide freeze). Streams are created lazily and kept
+// (a dev reconnecting resumes its replay buffer); the map is small relative to
+// the fleet. live is the global counter that enforces the soft cap.
 type nudgeHub struct {
 	mu      sync.Mutex
-	streams map[string]*nudgeStream
+	streams map[string]*eventHub
 	live    atomic.Int64 // concurrent open SSE connections (soft-cap gate)
 }
 
 func newNudgeHub() *nudgeHub {
-	return &nudgeHub{streams: map[string]*nudgeStream{}}
+	return &nudgeHub{streams: map[string]*eventHub{}}
 }
 
-func (h *nudgeHub) stream(devID string) *nudgeStream {
+func (h *nudgeHub) stream(devID string) *eventHub {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s, ok := h.streams[devID]
 	if !ok {
-		s = newNudgeStream()
+		s = newEventHub()
 		h.streams[devID] = s
 	}
 	return s
@@ -107,19 +54,19 @@ func (h *nudgeHub) stream(devID string) *nudgeStream {
 
 // publish emits an event to one dev's stream (creating it if absent).
 func (h *nudgeHub) publish(devID, name string, data []byte) int64 {
-	return h.stream(devID).publish(name, data)
+	return h.stream(devID).Publish(name, data)
 }
 
 // broadcast emits an event to every known dev stream (fleet-wide freeze).
 func (h *nudgeHub) broadcast(name string, data []byte) {
 	h.mu.Lock()
-	streams := make([]*nudgeStream, 0, len(h.streams))
+	streams := make([]*eventHub, 0, len(h.streams))
 	for _, s := range h.streams {
 		streams = append(streams, s)
 	}
 	h.mu.Unlock()
 	for _, s := range streams {
-		s.publish(name, data)
+		s.Publish(name, data)
 	}
 }
 

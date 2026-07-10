@@ -10,9 +10,10 @@ import "context"
 // registered sinks (SSE fleet fan-out, agent nudge dispatch, durable audit) each
 // decide whether/how to handle it from the event's routing fields.
 //
-// The bus does NOT replace the two hubs — it sits above them and REUSES them as
-// sink backends, so the SSE replay ring (eventHub) and per-dev nudge streams
-// (nudgeHub) keep their exact monotonic-id + 1024-replay semantics. Adding a
+// The bus sits above ONE hub type — eventHub — and reuses it as the sink
+// backend for both audiences: the fleet SSE stream is one eventHub instance,
+// and nudgeHub keys a per-dev eventHub instance per agent (VAL-EVENTBUS-001),
+// so both keep the exact monotonic-id + 1024-replay semantics. Adding a
 // fourth subscriber later (metrics, webhook) is one subscribe call, no mutation
 // site touched.
 //

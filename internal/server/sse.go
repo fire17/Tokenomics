@@ -31,11 +31,13 @@ type sseEvent struct {
 	data []byte
 }
 
-// eventHub is the admin fleet-events fan-out: a monotonic id source, a bounded
-// replay buffer, and a set of live subscribers. Publish assigns the next id,
-// buffers the event, and non-blockingly fans it out. Subscribe atomically
-// snapshots the buffer (for Last-Event-ID replay) and registers a live channel
-// so no event is dropped or duplicated across the handoff.
+// eventHub is the ONE SSE fan-out hub type (VAL-EVENTBUS-001): a monotonic id
+// source, a bounded replay buffer, and a set of live subscribers. The admin
+// fleet-events stream is one instance; each dev's /v1/nudge stream is another
+// (keyed by nudgeHub). Publish assigns the next id, buffers the event, and
+// non-blockingly fans it out. Subscribe atomically snapshots the buffer (for
+// Last-Event-ID replay) and registers a live channel so no event is dropped or
+// duplicated across the handoff.
 type eventHub struct {
 	mu     sync.Mutex
 	nextID int64

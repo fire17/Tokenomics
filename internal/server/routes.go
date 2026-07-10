@@ -39,6 +39,9 @@ func (s *Server) routes() http.Handler {
 	// never routed and has been removed. The RBAC-grant audit remains directly
 	// available via the AdminStore.
 	mux.HandleFunc("GET /v1/audit", s.handleAudit)
+	// Downloadable NDJSON export of the single unified chain, in chain order
+	// (VAL-AUDIT-EXPORT-001).
+	mux.HandleFunc("GET /v1/audit/export", s.handleAuditExport)
 
 	// Admin lifecycle (revamp B2, closes A1 cap-gap#1): the org-principal roster
 	// read + role-grant/team-assign mutations over the AdminStore, so a bootstrapped

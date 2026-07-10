@@ -67,8 +67,8 @@ func run() int {
 	certDays := flag.Int("cert-days", ca.DefaultCertDays, "issued device cert lifetime in days (cert_days policy field, ADR-S7; high-security fleets pin 14)")
 	seedToken := flag.String("seed-enroll-token", "", "seed a single bootstrap enrollment token at startup (first-device/air-gapped bootstrap before an admin exists)")
 	drainTimeout := flag.Duration("drain-timeout", 15*time.Second, "graceful shutdown deadline")
-	adminDB := flag.String("admin-db", "", "path to the JSON admin/audit store (empty → a temp file); persists admins + break-glass for the CLI bootstrap")
-	storeDB := flag.String("store-db", "", "path to the JSON fleet-store snapshot (SEAM-STORE); empty ⇒ in-memory only (state lost on restart). Set a stable path to persist devices/consents/reports/approvals/assignments/deploys across restarts (atomic snapshot, debounced)")
+	adminDB := flag.String("admin-db", "", "path to the admin/audit store (empty → a temp JSON file); persists admins + break-glass for the CLI bootstrap. A .db/.sqlite path selects the durable SQLite SEAM-STORE backend (admins, audit log AND break-glass survive restarts)")
+	storeDB := flag.String("store-db", "", "path to the fleet-store snapshot (SEAM-STORE); empty ⇒ in-memory only (state lost on restart). Set a stable path to persist devices/consents/reports/approvals/assignments/deploys across restarts (atomic snapshot, debounced); a .db/.sqlite path stores the snapshot in SQLite (may share the --admin-db file)")
 	bootstrapOwner := flag.String("bootstrap-owner", "", "create the single first owner (sub|email) then EXIT; refuses if any admin already exists (VAL-RBAC-007)")
 	breakGlass := flag.String("break-glass", "", "install a single-use argon2id break-glass credential (dev: the plaintext is hashed at startup, VAL-RBAC-006)")
 	devSSO := flag.Bool("dev-sso", false, "mount an in-process OIDC IdP so the Auth-Code+PKCE login runs without an external IdP (SEAM-OIDC stand-in; NOT for production)")
@@ -105,13 +105,21 @@ func run() int {
 
 	// ---- Admin identity + audit + break-glass store (this track) -----------
 	// File-backed so the CLI bootstrap and a running server share admins across
-	// process invocations (the single-shot bootstrap window, VAL-RBAC-007). A real
-	// SQLite/Postgres backend is the SEAM-STORE drop-in behind AdminStore.
+	// process invocations (the single-shot bootstrap window, VAL-RBAC-007). A
+	// .db/.sqlite path picks the durable SQLite SEAM-STORE backend in
+	// internal/store (VAL-SEAM-STORE-001) — admins, the audit log AND the
+	// break-glass single-use state all survive a server restart there.
 	adminPath := *adminDB
 	if adminPath == "" {
 		adminPath = filepath.Join(os.TempDir(), "tokenomicsd-admin.json")
 	}
-	adminStore, err := server.NewFileAdminStore(adminPath)
+	var adminStore server.AdminStore
+	var err error
+	if store.IsSQLitePath(adminPath) {
+		adminStore, err = store.NewSQLAdminStore(adminPath)
+	} else {
+		adminStore, err = server.NewFileAdminStore(adminPath)
+	}
 	if err != nil {
 		logger.Error("open admin store", "err", err)
 		return 1

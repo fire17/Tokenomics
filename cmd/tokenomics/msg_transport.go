@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -143,6 +142,11 @@ func (t *msgTransport) Pull(ctx context.Context, since int64) ([]msg.Message, in
 // schedule. A 503 poll_fallback (soft cap) surfaces as an error — the poll
 // fallback loop keeps delivery alive; the pull path is authoritative, so no
 // event is ever lost (RES-16).
+//
+// The SSE transport itself is the SINGLE dispatching client subscribeNudges
+// (nudge_client.go) shared with the resident `agent run` loop; this method is
+// just the messaging-plane dispatcher hung off it (inbox → Syncer; the run
+// loop's dispatcher reacts to desired-changed/freeze/release).
 func (t *msgTransport) Nudge(ctx context.Context, lastEventID string, sink msg.NudgeSink) error {
 	t.mu.Lock()
 	if t.lastEventID == "" && lastEventID != "" {
@@ -151,39 +155,7 @@ func (t *msgTransport) Nudge(ctx context.Context, lastEventID string, sink msg.N
 	resume := t.lastEventID
 	t.mu.Unlock()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.base+"/v1/nudge", nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "text/event-stream")
-	req.Header.Set("Cache-Control", "no-cache")
-	if resume != "" {
-		req.Header.Set("Last-Event-ID", resume)
-	}
-	t.setIdentity(req)
-
-	// The stream must outlive the client's per-request Timeout (which caps the
-	// WHOLE response, body included) — clone the client with the same pinned
-	// transport and no timeout; lifetime is governed by ctx.
-	stream := *t.client
-	stream.Timeout = 0
-	res, err := stream.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return fmt.Errorf("msg transport: nudge returned %s: %s", res.Status, strings.TrimSpace(string(b)))
-	}
-
-	// SSE frame parse (the wire.SSEFrame.Encode shape): id/event/data lines,
-	// blank line dispatches, ":"-prefixed comment lines are keep-alives.
-	sc := bufio.NewScanner(res.Body)
-	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-	var event, id string
-	var data []string
-	dispatch := func() {
+	_, err := subscribeNudges(ctx, t.client, t.base, t.devID, resume, func(event, id string, data []byte) {
 		if id != "" {
 			t.mu.Lock()
 			t.lastEventID = id
@@ -191,31 +163,15 @@ func (t *msgTransport) Nudge(ctx context.Context, lastEventID string, sink msg.N
 		}
 		if event == wire.EventInbox {
 			var hint wire.InboxEvent
-			_ = json.Unmarshal([]byte(strings.Join(data, "\n")), &hint)
+			_ = json.Unmarshal(data, &hint)
 			sink.OnInbox(hint.Since)
 		}
-		event, id, data = "", "", nil
-	}
-	for sc.Scan() {
-		line := sc.Text()
-		switch {
-		case line == "":
-			dispatch()
-		case strings.HasPrefix(line, ":"):
-			// comment/keep-alive
-		case strings.HasPrefix(line, "id: "):
-			id = strings.TrimPrefix(line, "id: ")
-		case strings.HasPrefix(line, "event: "):
-			event = strings.TrimPrefix(line, "event: ")
-		case strings.HasPrefix(line, "data: "):
-			data = append(data, strings.TrimPrefix(line, "data: "))
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if err := sc.Err(); err != nil {
-		return fmt.Errorf("msg transport: nudge stream: %w", err)
+		return fmt.Errorf("msg transport: %w", err)
 	}
 	return nil // clean server-side close (drain); caller resubscribes
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -142,6 +143,51 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, r, http.StatusOK, map[string]any{"audit": entries, "count": len(entries)})
 }
+
+// handleAuditExport answers GET /v1/audit/export with the full audit chain as a
+// downloadable NDJSON stream (VAL-AUDIT-EXPORT-001; dossier revamp-A1-server-plane.md
+// verdict G "one audit chain + export"). One audit.Entry per line, in chain order
+// (seq ascending), so the export is byte-verifiable against the hash chain the
+// ?verify pass walks. CapReadAudit-gated like the read route; rows carry
+// actor/role/action/target/chain-hashes only — never a chat body or PII, so the
+// auditor carve-out holds for the export too. Entries stream through a flushed
+// encoder rather than one buffered JSON document, so an unbounded chain (the
+// documented P10 exception) downloads without a proportional server allocation.
+func (s *Server) handleAuditExport(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.require(w, r, CapReadAudit); !ok {
+		return
+	}
+	var entries []audit.Entry
+	if s.store != nil {
+		var err error
+		entries, err = s.store.AuditEntries(r.Context())
+		if err != nil {
+			writeError(w, r, http.StatusInternalServerError, "audit read failed")
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Content-Disposition", `attachment; filename="audit-export.ndjson"`)
+	w.WriteHeader(http.StatusOK)
+	enc := json.NewEncoder(w)
+	fl, _ := w.(http.Flusher)
+	for i, e := range entries {
+		if err := enc.Encode(e); err != nil {
+			return // client went away mid-stream; nothing to unwind
+		}
+		if fl != nil && (i+1)%exportFlushEvery == 0 {
+			fl.Flush()
+		}
+	}
+	if fl != nil {
+		fl.Flush()
+	}
+}
+
+// exportFlushEvery bounds how many NDJSON rows buffer before an explicit flush —
+// small enough that a long export streams visibly, large enough to not syscall
+// per row.
+const exportFlushEvery = 256
 
 // isAuditor reports whether the principal holds the read-only Auditor role — the
 // role scoped to aggregate/compliance data only. The auditor privacy invariant

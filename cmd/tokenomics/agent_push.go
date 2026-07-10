@@ -128,6 +128,39 @@ submission to POST /v1/report over the enrolled mTLS client. 204 = accepted.`)
 		return 0
 	}
 
+	return transmitReportSubmission(server, stateDir, devID, insecure, sub, local.SortedGranted(), stdout, stderr)
+}
+
+// pushCentralReport transmits an ALREADY-BUILT cr2 CentralReport (canonical
+// JSON) through the exact `agent push` pipeline: the consent chokepoint gathers
+// and filters the candidate fields, the offline-grace gate still applies, and
+// the {report, fields} submission is gzip-POSTed to POST /v1/report. It is the
+// resident `agent run` loop's auto-report sender (VAL-AGENT-RUN-001): after a
+// converged apply the loop pushes the apply-built report — whose .Reconcile
+// brief the server's report.go ingests — so the fleet console sees observable
+// convergence, not just re-stated policy.
+func pushCentralReport(server, stateDir, consentDir, devID string, insecure bool, reportBytes []byte, stdout, stderr *os.File) int {
+	local, err := consent.Load(consentDir)
+	if err != nil {
+		fmt.Fprintf(stderr, "tokenomics agent push: %v\n", err)
+		return 1
+	}
+	candidate, err := collectCandidateFields("", stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "tokenomics agent push: %v\n", err)
+		return 1
+	}
+	sub := map[string]any{
+		"report": json.RawMessage(reportBytes),
+		"fields": local.Collect(candidate),
+	}
+	return transmitReportSubmission(server, stateDir, devID, insecure, sub, local.SortedGranted(), stdout, stderr)
+}
+
+// transmitReportSubmission is the shared network half of `agent push` and the
+// resident loop's pushCentralReport: offline-grace gate, gzip, enrolled-mTLS (or
+// dev-seam) POST /v1/report, and honest status lines for 204/200/other.
+func transmitReportSubmission(server, stateDir, devID string, insecure bool, sub map[string]any, granted []string, stdout, stderr *os.File) int {
 	// Offline-grace gate (VAL-SEC-005, DESIGN §10): once the device cert has been
 	// expired past the 7-day grace, go read-only-local and make ZERO network calls.
 	if roLocal, until := graceExceeded(stateDir, agentNow()); roLocal {
@@ -175,7 +208,7 @@ submission to POST /v1/report over the enrolled mTLS client. 204 = accepted.`)
 	switch res.StatusCode {
 	case http.StatusNoContent:
 		printSyncStatus(stdout, map[string]any{
-			"code": "ok", "pushed": true, "consents_consulted": local.SortedGranted(),
+			"code": "ok", "pushed": true, "consents_consulted": granted,
 		})
 		return 0
 	case http.StatusOK:
@@ -185,7 +218,7 @@ submission to POST /v1/report over the enrolled mTLS client. 204 = accepted.`)
 		_ = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body200)
 		printSyncStatus(stdout, map[string]any{
 			"code": "ok", "pushed": true, "missing_skills": body200.MissingSkills,
-			"consents_consulted": local.SortedGranted(),
+			"consents_consulted": granted,
 		})
 		return 0
 	default:

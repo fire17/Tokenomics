@@ -61,7 +61,7 @@ func newRelRig(t *testing.T, runningVersion string) *relTestRig {
 	origU := newReleaseUpdater
 	newReleaseUpdater = func() releaseUpdater { return rig.fake }
 	origP := pushReport
-	pushReport = func(_, _, _ string, _ bool, _, _ *os.File) { rig.pushes++ }
+	pushReport = func(_, _, _ string, _ bool, _ []byte, _, _ *os.File) { rig.pushes++ }
 	t.Cleanup(func() {
 		version = origV
 		newReleaseUpdater = origU

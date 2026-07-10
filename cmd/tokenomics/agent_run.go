@@ -31,6 +31,20 @@ type releaseUpdater interface {
 // channel). The run-loop tests replace it with an in-memory fake.
 var newReleaseUpdater = func() releaseUpdater { return selfupdate.NewGitHubUpdater(version) }
 
+// runCfg bundles the resident loop's flag-derived configuration so the loop,
+// its ticks, and the nudge subscriber all read one immutable value (and the
+// integration test can drive runLoop directly against a stub server).
+type runCfg struct {
+	server         string
+	stateDir       string
+	devID          string
+	insecure       bool
+	dryRun         bool
+	allowDowngrade bool
+	interval       time.Duration
+	renewBefore    time.Duration
+}
+
 // loopState carries what one resident loop remembers ACROSS ticks: the policy
 // version last converged (the desired-change trigger), the release version
 // already swapped to (so a restart-pending update never re-downloads), and the
@@ -47,11 +61,23 @@ type loopState struct {
 // loop (B3), the ONE consumer that closes the severed sync→apply→report→renew
 // triangle (B1-B6). Each tick it: syncs the signed DesiredState, applies it
 // FROM CACHE only when the desired version advanced (the unified desired-change
-// reaction site — one-shot verbs stay unaffected), pushes a fresh report after a
-// converged apply so the fleet console sees reality, and renews the device cert
-// once inside the renewal window. It sleeps a jittered interval between ticks and
-// exits cleanly on SIGINT/SIGTERM. --once runs a single tick (the test seam;
-// clock is TOKENOMICS_NOW-pinnable). Exit: 0 clean, 1 fatal (not enrolled / config).
+// reaction site — one-shot verbs stay unaffected), pushes the apply-built
+// reconcile report after a converged apply so the fleet console sees reality
+// (server report.go ingests cr.Reconcile), and renews the device cert once
+// inside the renewal window. Between ticks it IDLES nudged: a single dispatching
+// SSE client (subscribeNudges + dispatchAgentNudge, nudge_client.go) wakes the
+// next tick on desired-changed/freeze/release, with the jittered interval as the
+// authoritative poll floor. It exits cleanly on SIGINT/SIGTERM. --once runs a
+// single tick with no SSE (the test seam; clock is TOKENOMICS_NOW-pinnable).
+// Exit: 0 clean, 1 fatal (not enrolled / config).
+//
+// This is the state machine of A2 dossier architecture 1
+// (.deify/revamp-A2-agent-loop.md:37, closing loop-breaks B1-B5 :7-17), states →
+// code sites: ENROLLED (the enroll.Load gate below) → SYNCING (runAgentSync) →
+// APPLYING (runApply --from-cache on desired advance) → REPORTING
+// (pushReport with the reconcile brief) → IDLE(nudged) (runLoop's select on the
+// wake channel) → RENEWING (renewOnce inside the window) → READ-ONLY (the
+// freeze gate skipping both mutation sites while sync/report/renew continue).
 func runAgentRun(args []string, stdout, stderr *os.File) int {
 	fs := flag.NewFlagSet("tokenomics agent run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -103,17 +129,48 @@ it converges to the last signature-verified DesiredState even between ticks.`)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	cfg := runCfg{
+		server: server, stateDir: stateDir, devID: devID,
+		insecure: insecure, dryRun: dryRun, allowDowngrade: allowDowngrade,
+		interval: interval, renewBefore: renewBefore,
+	}
+	if once {
+		var st loopState
+		runTick(cfg.server, cfg.stateDir, cfg.devID, cfg.insecure, cfg.dryRun, cfg.allowDowngrade, cfg.renewBefore, &st, stdout, stderr)
+		return 0
+	}
+	runLoop(ctx, cfg, stdout, stderr)
+	return 0
+}
+
+// runLoop is the resident machine body: tick, then IDLE(nudged) — wake on the
+// single SSE client's dispatch (desired-changed/freeze/release), on the jittered
+// interval floor, or exit on ctx cancellation (signal). A burst of nudges
+// coalesces into one tick (buffered channel + drain), because a tick re-reads
+// the whole desired state anyway. Split from runAgentRun so the integration
+// test drives the REAL loop against a stub server with a plain cancellable ctx.
+func runLoop(ctx context.Context, cfg runCfg, stdout, stderr *os.File) {
 	var st loopState
+	wake := make(chan string, 8)
+	go nudgeLoop(ctx, cfg, wake, stdout)
 	for {
-		runTick(server, stateDir, devID, insecure, dryRun, allowDowngrade, renewBefore, &st, stdout, stderr)
-		if once {
-			return 0
-		}
+		runTick(cfg.server, cfg.stateDir, cfg.devID, cfg.insecure, cfg.dryRun, cfg.allowDowngrade, cfg.renewBefore, &st, stdout, stderr)
 		select {
 		case <-ctx.Done():
-			printSyncStatus(stdout, map[string]any{"code": "stopped", "reason": "signal"})
-			return 0
-		case <-time.After(sleepWithJitter(interval)):
+			printSyncStatus(stdout, map[string]any{"code": "stopped", "reason": "shutdown"})
+			return
+		case <-wake:
+			// Coalesce any nudges that piled up while this one was pending —
+			// the next tick observes the union of their effects.
+		drain:
+			for {
+				select {
+				case <-wake:
+				default:
+					break drain
+				}
+			}
+		case <-time.After(sleepWithJitter(cfg.interval)):
 		}
 	}
 }
@@ -156,13 +213,19 @@ func runTick(server, stateDir, devID string, insecure, dryRun, allowDowngrade bo
 			if dryRun {
 				applyArgs = append(applyArgs, "--dry-run")
 			}
+			// Capture the cr2 report apply builds (with its .Reconcile brief) so a
+			// converged tick pushes THAT — the auto reconcile report the server's
+			// report.go ingests (cr.Reconcile) — not a reconcile-less policy rebuild.
+			var reconcileReport []byte
+			applyReportHook = func(b []byte) { reconcileReport = b }
 			code := runApply(applyArgs, stdout, stderr)
+			applyReportHook = nil
 			// Converged: 0 (live) or 5 (converged-from-cache advisory). Record the
 			// version and push a fresh report so the fleet console sees reality.
 			if code == 0 || code == 5 {
 				st.lastApplied = cached.Version
 				if !dryRun {
-					pushReport(server, stateDir, devID, insecure, stdout, stderr)
+					pushReport(server, stateDir, devID, insecure, reconcileReport, stdout, stderr)
 				}
 			}
 		}
@@ -298,13 +361,21 @@ func reconcileRelease(ptr *wire.ReleasePtr, server, stateDir, devID string, inse
 	printSyncStatus(stdout, map[string]any{
 		"code": "release-updated", "from": running, "to": target, "restart_pending": true,
 	})
-	pushReport(server, stateDir, devID, insecure, stdout, stderr)
+	pushReport(server, stateDir, devID, insecure, nil, stdout, stderr)
 }
 
-// pushReport sends a fresh consent-filtered report to the control plane (the
-// post-converge fleet-console refresh), reusing the loop's transport flags. It is
-// a package var so the loop tests can stub the network side effect.
-var pushReport = func(server, stateDir, devID string, insecure bool, stdout, stderr *os.File) {
+// pushReport sends a consent-filtered report to the control plane (the
+// post-converge fleet-console refresh), reusing the loop's transport flags. When
+// reconcile carries the apply-built cr2 report it is pushed VERBATIM through the
+// same consent chokepoint (pushCentralReport) so the server ingests its
+// .Reconcile brief; a nil reconcile (freeze edge, post-update refresh) falls back
+// to a fresh policy-path report. It is a package var so the loop tests can stub
+// the network side effect.
+var pushReport = func(server, stateDir, devID string, insecure bool, reconcile []byte, stdout, stderr *os.File) {
+	if len(reconcile) > 0 {
+		_ = pushCentralReport(server, stateDir, stateDir, devID, insecure, reconcile, stdout, stderr)
+		return
+	}
 	reportArgs := []string{"--server", server, "--state", stateDir}
 	if devID != "" {
 		reportArgs = append(reportArgs, "--dev-id", devID)
@@ -345,7 +416,7 @@ func noteFreezeTransition(st *loopState, isFrozen bool, cached wire.DesiredState
 	}
 	printSyncStatus(stdout, fields)
 	if !dryRun {
-		pushReport(server, stateDir, devID, insecure, stdout, stderr)
+		pushReport(server, stateDir, devID, insecure, nil, stdout, stderr)
 	}
 }
 

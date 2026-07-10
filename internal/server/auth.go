@@ -3,20 +3,25 @@ package server
 import (
 	"net/http"
 	"strings"
+
+	"tokenomics/internal/store"
 )
 
 // Role is an RBAC role — a named capability bundle (DESIGN §7). v1 ships the six
-// fixed roles; custom roles / fine-grained caps are the SEAM-RBAC deferral.
-type Role string
+// fixed roles; custom roles / fine-grained caps are the SEAM-RBAC deferral. The
+// type lives in internal/store with the Admin row it is persisted on
+// (SEAM-STORE); this alias keeps the server plane's naming, and the
+// role→capability policy (roleCaps below) stays a server concern.
+type Role = store.Role
 
-// The six fixed RBAC roles v1 ships (DESIGN §7).
+// The six fixed RBAC roles v1 ships (DESIGN §7), relayed from internal/store.
 const (
-	RoleOwner     Role = "Owner"
-	RoleAdmin     Role = "Admin"
-	RoleTeamAdmin Role = "TeamAdmin"
-	RoleApprover  Role = "Approver"
-	RoleAuditor   Role = "Auditor"
-	RoleViewer    Role = "Viewer"
+	RoleOwner     = store.RoleOwner
+	RoleAdmin     = store.RoleAdmin
+	RoleTeamAdmin = store.RoleTeamAdmin
+	RoleApprover  = store.RoleApprover
+	RoleAuditor   = store.RoleAuditor
+	RoleViewer    = store.RoleViewer
 )
 
 // Capability is a fine-grained permission. Roles map to capability sets; every

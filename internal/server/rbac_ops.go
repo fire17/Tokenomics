@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"tokenomics/internal/store"
@@ -90,9 +91,52 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusForbidden, "deploy target outside your team scope")
 		return
 	}
-	// (The concrete rollout state transition is owned by the deploy slice; the
-	// authorization gate is the behavior proven here.)
-	writeJSON(w, r, http.StatusOK, map[string]any{"deployed": true, "target": body.Target})
+	// A scoped deploy is a REAL rollout transition (VAL-DEPLOY-RING-001): the
+	// staged-rollout engine enters ring0 immediately — recording a durable
+	// Mode="rollout" DeployRecord tagged with the Ring name — and dwell +
+	// auto-rollback advance it on scheduler ticks. Never a bare {"deployed":true}
+	// with no recorded transition.
+	now := s.now()
+	ro := &RolloutStatus{
+		ID:        newRolloutID(),
+		Rev:       body.Version,
+		Target:    body.Target,
+		Rings:     []*RingState{deployRing(body)},
+		CreatedBy: p.Sub,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	s.storeRollout(ro)
+	s.rolloutMu.Lock()
+	s.startRollout(r.Context(), ro, now)
+	view := s.rolloutView(ro)
+	s.rolloutMu.Unlock()
+	writeJSON(w, r, http.StatusOK, map[string]any{
+		"deployed": true, "target": body.Target, "rollout_id": ro.ID, "rollout": view,
+	})
+}
+
+// deployRing synthesizes the single ring a scoped POST /v1/deploy rolls through,
+// named by the request's Ring field (default "ring0"). A bare device-id target is
+// mapped to the "dev:<id>" selector grammar the engine resolves.
+func deployRing(body deployReq) *RingState {
+	name := body.Ring
+	if name == "" {
+		name = "ring0"
+	}
+	sel := body.Target
+	if !strings.HasPrefix(sel, "team:") && !strings.HasPrefix(sel, "dev:") {
+		sel = "dev:" + sel
+	}
+	return &RingState{
+		Name:     name,
+		Selector: sel,
+		State:    ringPending,
+		Dwell:    defaultDwell,
+		Timeout:  defaultRingTimeout,
+		Success:  defaultSuccessThreshold,
+		Failure:  defaultFailureThreshold,
+	}
 }
 
 // freezeReq is the POST /v1/freeze body: the emergency kill-switch parameters.

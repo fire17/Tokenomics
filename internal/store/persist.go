@@ -251,8 +251,13 @@ func (m *Memory) LoadSnapshotBytes(b []byte) error {
 
 // LoadSnapshotFile loads a snapshot from path into the store. A missing or empty
 // file is not an error (fresh start). A corrupt file returns an error the caller
-// logs and tolerates (the store stays on its current in-memory state).
+// logs and tolerates (the store stays on its current in-memory state). A path
+// with a SQLite extension (IsSQLitePath) reads the fleet_snapshot row of the
+// SEAM-STORE database instead of a raw JSON file.
 func (m *Memory) LoadSnapshotFile(path string) error {
+	if IsSQLitePath(path) {
+		return m.loadSnapshotDB(path)
+	}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -264,10 +269,14 @@ func (m *Memory) LoadSnapshotFile(path string) error {
 }
 
 // WriteSnapshotFile atomically writes the current snapshot to path (temp file +
-// rename, 0600), mirroring internal/server/adminstore.go. A content hash skips the
+// rename, 0600, mirroring the admin store's JSON file). A content hash skips the
 // write when the snapshot is byte-identical to the last one written, so an idle
-// server performs no disk IO.
+// server performs no disk IO. A path with a SQLite extension (IsSQLitePath)
+// upserts the fleet_snapshot row of the SEAM-STORE database instead.
 func (m *Memory) WriteSnapshotFile(path string) error {
+	if IsSQLitePath(path) {
+		return m.writeSnapshotDB(path)
+	}
 	b, err := m.MarshalSnapshot()
 	if err != nil {
 		return err
