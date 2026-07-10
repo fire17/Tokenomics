@@ -11,7 +11,7 @@ import (
 
 // Version is the human release version. Bump it (and RELEASE_NOTES.md) whenever
 // meaningful changes land; the reload banner shows it alongside BuildID().
-const Version = "0.1.27"
+const Version = "0.1.28"
 
 // buildID is memoized: hashing the executable is one-time-per-process work, so
 // BuildID hides it behind a sync.Once and returns the same value on every call.

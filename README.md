@@ -374,7 +374,10 @@ messages store. See `scripts/dev-enterprise.sh` for the local dev loop.
   sync → apply-on-change → report → renew, plus a server-driven binary updater. The
   control plane names a version in `DesiredState.Release`; the loop verifies its ROOT
   signature and pinned sha256, then swaps the binary (forward-only by default). A failed
-  update never crashes the loop — it logs, reports, and retries next tick.
+  update never crashes the loop — it logs, reports, and retries next tick. The loop also
+  honors a fleet freeze: a signature-verified, in-window `FreezeRef` in the desired state
+  puts the device READ-ONLY (no policy apply, no release convergence — sync/report/renew
+  keep running) until the freeze expires or is lifted.
 - **Staged deploys** — a ring/wave engine rolls a release `pending → ring0 → … → complete`
   with per-wave dwell and automatic rollback on a failure threshold.
 - **Approvals & four-eyes** — an admin approvals inbox with expiry; fleet-wide (target `*`)
