@@ -10,6 +10,7 @@ import { PreviewPill } from '../wired.js';
 import { navigate } from '../router.js';
 import { Sparkline } from '../pulse/sparkline.js';
 import { fetchSpend, burn, anomalyRail, nextBestAction, recentActivity, type SpendState } from '../pulse/data.js';
+import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import { t, fmtNumber, fmtPercent, fmtCurrency, fmtDate } from '../i18n.js';
 
 const reducedMotion = () =>
@@ -143,19 +144,22 @@ function NbaCard() {
 }
 
 function ActivityFeed() {
-  const events = recentActivity();
-  const now = Date.parse('2026-07-12T09:00:00Z');
+  // Join the shared live SSE channel; it closes when the last consumer unmounts.
+  useEffect(() => subscribeLive(), []);
+  const now = Date.now();
+  const live = liveConnected.value && liveEvents.value.length > 0;
+  const rows = live ? liveEvents.value : recentActivity(now);
   return (
     <section class="panel activity-feed" aria-label={t('pulse.activity')}>
       <div class="panel-head">
         <h2>{t('pulse.activity')}</h2>
-        <PreviewPill surface="pulse.activity" />
+        {live ? <span class="live-dot">{t('pulse.spend.live')}</span> : <PreviewPill surface="pulse.activity" />}
       </div>
-      {events.length === 0 ? (
+      {rows.length === 0 ? (
         <p class="muted">{t('pulse.activityEmpty')}</p>
       ) : (
         <ul class="activity-list">
-          {events.map((e) => (
+          {rows.map((e) => (
             <li key={e.seq} class="activity">
               <span class={`activity-tag k-${e.kind}`}>{e.tag}</span>
               <span class="activity-msg">{e.msg}</span>

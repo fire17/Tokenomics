@@ -13,6 +13,7 @@ import { Sparkline } from '../ui/chart.js';
 import { EmptyState } from '../ui/emptystate.js';
 import { PreviewPill } from '../wired.js';
 import { Heatboard } from '../fleet/heatboard.js';
+import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import {
   fetchFleet,
   funnel,
@@ -23,6 +24,37 @@ import {
   type DevState,
 } from '../fleet/data.js';
 import { t, fmtNumber, fmtDate } from '../i18n.js';
+
+/** Live-activity strip — consumes the shared SSE channel (web2/src/live.ts), the
+ *  same stream Pulse's activity feed reads. Real server events when connected;
+ *  an honest empty otherwise (never a fabricated feed). */
+function LiveStrip() {
+  useEffect(() => subscribeLive(), []);
+  const now = Date.now();
+  const connected = liveConnected.value;
+  const rows = liveEvents.value;
+  return (
+    <section class="panel" aria-label={t('pulse.activity')}>
+      <div class="panel-head">
+        <h2>{t('pulse.activity')}</h2>
+        {connected ? <span class="live-dot">{t('fleet.liveTag')}</span> : <PreviewPill surface="pulse.activity" />}
+      </div>
+      {rows.length === 0 ? (
+        <p class="muted" role="status">{t('pulse.activityEmpty')}</p>
+      ) : (
+        <ul class="activity-list">
+          {rows.map((e) => (
+            <li key={e.seq} class="activity">
+              <span class={`activity-tag k-${e.kind}`}>{e.tag}</span>
+              <span class="activity-msg">{e.msg}</span>
+              <span class="activity-ago mono">{t('pulse.ago', { n: Math.max(0, Math.round((now - e.at) / 60000)) })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 function SummaryStrip({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
   const s = st.summary;
@@ -222,6 +254,8 @@ export default function Fleet() {
           />
         )}
       </section>
+
+      <LiveStrip />
 
       <div class="fleet-grid">
         <section class="panel" aria-label={t('fleet.teams')}>

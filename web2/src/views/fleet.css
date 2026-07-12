@@ -80,6 +80,18 @@
 .dev-section { margin-block-start: var(--sp-5); }
 .dev-chat { inline-size: 100%; font: inherit; color: var(--ink-3); background: var(--panel-2); border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
 
+/* live-activity strip (shared SSE channel) */
+.view-fleet .activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.view-fleet .activity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); }
+.view-fleet .activity-tag { font-size: var(--fs-micro); font-weight: 700; letter-spacing: 0.03em; padding: 1px var(--sp-2); border-radius: var(--r-sm); color: var(--void); background: var(--sec-6); white-space: nowrap; }
+.view-fleet .activity-tag.k-deploy { background: var(--sec-3); }
+.view-fleet .activity-tag.k-revoke { background: var(--bad); color: #fff; }
+.view-fleet .activity-tag.k-freeze { background: var(--warn); }
+.view-fleet .activity-tag.k-alert { background: var(--warn); }
+.view-fleet .activity-tag.k-tile { background: var(--sec-1); }
+.view-fleet .activity-msg { color: var(--ink); min-inline-size: 0; }
+.view-fleet .activity-ago { color: var(--ink-3); font-size: var(--fs-micro); white-space: nowrap; }
+
 @media (max-width: 860px) {
   .fleet-grid { grid-template-columns: 1fr; }
 }

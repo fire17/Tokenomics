@@ -317,6 +317,18 @@ func TestV2Fleet(t *testing.T) {
 	mustContain(t, "fleet.tsx", fleet, "t(")
 }
 
+// TestV2Live pins the ONE shared live SSE channel (FRONTEND-V2-DESIGN.md §4):
+// web2/src/live.ts over /v1/fleet/events, consumed by BOTH Fleet and Pulse — no
+// duplicate streams, forward-tolerant (unrecognized topics dropped, never faked).
+func TestV2Live(t *testing.T) {
+	live := readRepoFile(t, "web2/src/live.ts")
+	mustContain(t, "live.ts", live, "EventSource")
+	mustContain(t, "live.ts", live, "/v1/fleet/events")
+	mustContain(t, "live.ts", live, "export function subscribeLive")
+	mustContain(t, "pulse.tsx", readRepoFile(t, "web2/src/views/pulse.tsx"), "subscribeLive")
+	mustContain(t, "fleet.tsx", readRepoFile(t, "web2/src/views/fleet.tsx"), "subscribeLive")
+}
+
 // TestV2I18nCheck runs web2/test/i18n_check.ts under node (VAL-UI-007) — the t()
 // catalog swap + fallback proof for the v2 module. Skips if node is absent.
 func TestV2I18nCheck(t *testing.T) {
@@ -401,6 +413,47 @@ func TestV2KitContract(t *testing.T) {
 		"web2/src/views/kit.tsx", "web2/src/ui/table.tsx",
 		"web2/src/ui/palette.tsx", "web2/src/ui/provenance.tsx",
 	} {
+		mustContain(t, f, readRepoFile(t, f), "t(")
+	}
+}
+
+// TestV2TrustOrg pins the Trust + Org hubs (FRONTEND-V2-DESIGN.md §2.6/§2.7): the
+// LIVE approvals/audit/admin wires, the tamper-evident hash-chain (verify + export),
+// the CSRF mutation seam, the RBAC matrix mirror, and the preview honesty pills on
+// the mock surfaces (receipts / provenance / settings). Copy routes through t().
+func TestV2TrustOrg(t *testing.T) {
+	// Trust LIVE wires: approvals + the hash-chained audit log + its NDJSON export.
+	live := readRepoFile(t, "web2/src/trust/live.ts")
+	for _, s := range []string{"/v1/approvals", "/v1/audit", "/v1/audit/export", "prev_hash", "entry_hash", "verify"} {
+		mustContain(t, "trust/live.ts", live, s)
+	}
+	// Approve/reject go through the CSRF+Idempotency mutation seam (never a raw POST).
+	api := readRepoFile(t, "web2/src/api.ts")
+	for _, s := range []string{"apiMutate", "X-CSRF-Token", "Idempotency-Key", "getMe"} {
+		mustContain(t, "api.ts", api, s)
+	}
+	// Audit-as-story renders the chain (verify + export affordances) and pills preview.
+	audit := readRepoFile(t, "web2/src/trust/audit.tsx")
+	for _, s := range []string{"verifyChain", "AUDIT_EXPORT_URL", "download"} {
+		mustContain(t, "audit.tsx", audit, s)
+	}
+	// Preview surfaces wear the honesty pill (ledger / receipts are derived/mock).
+	for _, f := range []string{"web2/src/trust/ledger.tsx", "web2/src/trust/receipts.tsx"} {
+		mustContain(t, f, readRepoFile(t, f), "PreviewPill")
+	}
+
+	// Org LIVE admin plane + the RBAC matrix mirror (six roles, thirteen caps).
+	orgLive := readRepoFile(t, "web2/src/org/live.ts")
+	for _, s := range []string{"/v1/admins", "/role", "/teams", "apiMutate"} {
+		mustContain(t, "org/live.ts", orgLive, s)
+	}
+	roles := readRepoFile(t, "web2/src/org/roles.ts")
+	for _, s := range []string{"Owner", "TeamAdmin", "Approver", "Auditor", "manage_admins", "read_audit"} {
+		mustContain(t, "org/roles.ts", roles, s)
+	}
+
+	// Copy through t() in both hubs.
+	for _, f := range []string{"web2/src/views/trust.tsx", "web2/src/views/org.tsx", "web2/src/trust/approvals.tsx", "web2/src/org/admins.tsx"} {
 		mustContain(t, f, readRepoFile(t, f), "t(")
 	}
 }
