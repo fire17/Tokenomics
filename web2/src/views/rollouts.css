@@ -1,3 +1,120 @@
-/* Rollouts hub CSS chunk — loaded on demand (ui/cssloader.ts). The Rollouts lane
- * (W2) fills this with ring/wave console, blast-radius, and schedule styling. */
-.view-rollouts .es-mark { color: var(--sec-4); border-color: color-mix(in srgb, var(--sec-4) 50%, var(--hairline-2)); }
+/* Rollouts hub CSS chunk — loaded on demand (ui/cssloader.ts), off every other
+ * hub's first paint. Token-driven (light theme + prefers-reduced-motion +
+ * focus-visible from app.css apply for free); 11px floor holds; scoped under
+ * .view-rollouts so nothing leaks. kit primitives (Table, StatInstrument,
+ * DatePicker) bring their own lazy CSS — this file only lays them out + styles
+ * the hub-own surfaces (blast rings, install console, ring bars). */
+
+.view-rollouts { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
+.view-rollouts .ro-panel-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-block-end: var(--sp-4); }
+.view-rollouts .ro-panel-top h2 { font-size: var(--fs-lg); margin: 0; letter-spacing: -0.01em; }
+.view-rollouts .ro-note { margin: var(--sp-3) 0 0; color: var(--ink-3); font-size: var(--fs-sm); max-inline-size: 74ch; }
+.view-rollouts .ro-empty { color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* -- shared controls (mirror the Levers kit look) --------------------------- */
+.view-rollouts .ro-btn {
+  appearance: none; border: 1px solid var(--accent); background: var(--accent-soft);
+  color: var(--accent-ink); font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); cursor: pointer;
+  text-decoration: none; display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap;
+}
+.view-rollouts .ro-btn:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.view-rollouts .ro-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.view-rollouts .ro-btn-quiet { border-color: var(--hairline-2); background: var(--panel-2); color: var(--ink-2); }
+.view-rollouts .ro-btn-quiet:hover { border-color: var(--accent); color: var(--ink); background: var(--panel-2); }
+.view-rollouts .ro-btn-danger { border-color: var(--bad); background: transparent; color: var(--bad); }
+.view-rollouts .ro-btn-danger:hover { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.view-rollouts .ro-linkbtn { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; cursor: pointer; padding: 0; text-align: start; }
+.view-rollouts .ro-linkbtn:hover { text-decoration: underline; }
+
+.view-rollouts .ro-claimseg { display: inline-flex; border: 1px solid var(--hairline-2); border-radius: var(--r-pill); overflow: hidden; }
+.view-rollouts .ro-claim { appearance: none; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 4px var(--sp-3); cursor: pointer; text-transform: capitalize; }
+.view-rollouts .ro-claim + .ro-claim { border-inline-start: 1px solid var(--hairline-2); }
+.view-rollouts .ro-claim:hover { background: var(--panel-2); }
+.view-rollouts .ro-claim[data-on] { background: var(--accent); color: #fff; }
+
+/* -- plan intake + projected impact ----------------------------------------- */
+.view-rollouts .ro-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-block-end: var(--sp-3); }
+.view-rollouts .ro-plan-label { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 650; margin-inline-end: var(--sp-2); }
+.view-rollouts .ro-plan-name { font-size: var(--fs-lg); font-weight: 680; color: var(--ink); }
+.view-rollouts .ro-plan-count { font-size: var(--fs-sm); color: var(--ink-2); }
+.view-rollouts .ro-impact { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); align-items: start; margin-block-end: var(--sp-5); }
+.view-rollouts .ro-impact-pill { align-self: center; }
+
+.view-rollouts .ro-planpick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
+.view-rollouts .ro-planpick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+/* -- blast radius (dry-run rings) ------------------------------------------- */
+.view-rollouts .ro-block { margin-block-start: var(--sp-5); padding-block-start: var(--sp-4); border-block-start: 1px solid var(--hairline); }
+.view-rollouts .ro-block-head h3 { font-size: var(--fs-base); margin: 0; }
+.view-rollouts .ro-block-head p { margin: var(--sp-1) 0 var(--sp-3); color: var(--ink-2); font-size: var(--fs-sm); max-inline-size: 74ch; }
+.view-rollouts .ro-preset { display: inline-flex; gap: var(--sp-1); margin-block-end: var(--sp-3); flex-wrap: wrap; }
+.view-rollouts .ro-preset-btn { appearance: none; border: 1px solid var(--hairline-2); background: var(--panel-2); color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; border-radius: var(--r-pill); padding: 4px var(--sp-3); cursor: pointer; text-transform: capitalize; }
+.view-rollouts .ro-preset-btn[data-on] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.view-rollouts .ro-rings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.view-rollouts .ro-ring { display: grid; grid-template-columns: 72px 1fr auto auto; align-items: center; gap: var(--sp-3); }
+.view-rollouts .ro-ring-num { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); font-weight: 650; }
+.view-rollouts .ro-ring-bar { block-size: 10px; border-radius: var(--r-pill); background: var(--void); overflow: hidden; }
+.view-rollouts .ro-ring-fill { display: block; block-size: 100%; background: var(--accent); transition: inline-size var(--dur) var(--ease); }
+.view-rollouts .ro-ring-reach { font-size: var(--fs-sm); color: var(--ink); }
+.view-rollouts .ro-ring-add { font-size: var(--fs-micro); color: var(--ink-3); }
+
+.view-rollouts .ro-schedule { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.view-rollouts .ro-fourEyes { display: block; margin-block-start: var(--sp-2); font-size: var(--fs-sm); color: var(--warn); }
+.view-rollouts .ro-staged { margin-block-start: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--panel-2); }
+.view-rollouts .ro-staged-head { display: flex; align-items: center; gap: var(--sp-2); margin-block-end: var(--sp-2); }
+.view-rollouts .ro-staged-body { margin: 0; display: grid; gap: 2px; }
+.view-rollouts .ro-staged-body > div { display: grid; grid-template-columns: 120px 1fr; gap: var(--sp-2); font-size: var(--fs-sm); }
+.view-rollouts .ro-staged-body dt { color: var(--ink-3); margin: 0; }
+.view-rollouts .ro-staged-body dd { color: var(--ink); margin: 0; }
+
+/* -- live cluster ----------------------------------------------------------- */
+.view-rollouts .ro-live-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block-end: var(--sp-3); }
+.view-rollouts .ro-live-head-2 { margin-block-start: var(--sp-5); }
+.view-rollouts .ro-live-head h3 { font-size: var(--fs-base); margin: 0; }
+.view-rollouts .ro-loaderr { padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--hairline)); border-radius: var(--r-md); background: color-mix(in srgb, var(--bad) 8%, transparent); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.view-rollouts .ro-loaderr p { margin: 0; color: var(--ink); font-size: var(--fs-sm); }
+
+.view-rollouts .ro-badge { font-size: var(--fs-micro); font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; border-radius: var(--r-pill); padding: 1px var(--sp-2); border: 1px solid var(--hairline-2); color: var(--ink-2); }
+.view-rollouts .ro-badge-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.view-rollouts .ro-badge-bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.view-rollouts .ro-badge-accent { color: var(--accent-ink); border-color: var(--accent); }
+.view-rollouts .ro-badge-muted { color: var(--ink-3); }
+
+/* -- install console -------------------------------------------------------- */
+.view-rollouts .ro-console { margin-block-start: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--accent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent-soft) 60%, var(--panel-2)); }
+.view-rollouts .ro-console-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); margin-block-end: var(--sp-3); }
+.view-rollouts .ro-console-head h3 { font-size: var(--fs-base); margin: 0; }
+.view-rollouts .ro-console-sub { font-size: var(--fs-sm); color: var(--ink-3); }
+.view-rollouts .ro-console-rings { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.view-rollouts .ro-ring2 { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--panel); }
+.view-rollouts .ro-ring2.is-current { border-color: var(--accent); }
+.view-rollouts .ro-ring2-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin-block-end: var(--sp-1); }
+.view-rollouts .ro-ring2-name { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.view-rollouts .ro-ring2-sel { font-size: var(--fs-micro); color: var(--ink-3); margin-inline-start: var(--sp-1); }
+.view-rollouts .ro-ring2-pct { font-size: var(--fs-sm); color: var(--ink-2); }
+.view-rollouts .ro-ring2-track { block-size: 8px; border-radius: var(--r-pill); background: var(--void); overflow: hidden; }
+.view-rollouts .ro-ring2-fill { display: block; block-size: 100%; background: var(--accent); transition: inline-size var(--dur) var(--ease); }
+.view-rollouts .ro-ring2-fill[data-failed] { background: var(--bad); }
+.view-rollouts .ro-ring2-failed { display: inline-block; margin-block-start: var(--sp-1); font-size: var(--fs-micro); color: var(--bad); font-weight: 650; }
+
+.view-rollouts .ro-console-block { margin-block-start: var(--sp-3); }
+.view-rollouts .ro-console-block-head { display: flex; align-items: center; gap: var(--sp-2); margin-block-end: var(--sp-2); }
+.view-rollouts .ro-console-block-head h4 { font-size: var(--fs-sm); margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); }
+.view-rollouts .ro-phases { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.view-rollouts .ro-phase { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--ink-3); }
+.view-rollouts .ro-phase[data-done] { color: var(--ink); }
+.view-rollouts .ro-phase-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--hairline-2); }
+.view-rollouts .ro-phase[data-done] .ro-phase-dot { background: var(--ok); }
+.view-rollouts .ro-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); color: var(--ink-2); }
+.view-rollouts .ro-tl-time { color: var(--ink-3); margin-inline-end: var(--sp-2); }
+.view-rollouts .ro-terminal { padding: var(--sp-3); border-radius: var(--r-md); background: var(--void); color: var(--ink-2); font-size: var(--fs-sm); border: 1px solid var(--hairline); min-block-size: 44px; }
+.view-rollouts .ro-terminal-line { color: var(--sec-5); }
+.view-rollouts .ro-console-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-block-start: var(--sp-4); }
+.view-rollouts .ro-confirm { display: inline-flex; gap: var(--sp-1); }
+.view-rollouts .ro-action-note { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); }
+
+@media (max-width: 720px) {
+  .view-rollouts .ro-ring { grid-template-columns: 60px 1fr; grid-auto-rows: auto; }
+  .view-rollouts .ro-staged-body > div { grid-template-columns: 1fr; }
+}
