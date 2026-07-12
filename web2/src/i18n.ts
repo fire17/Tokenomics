@@ -615,6 +615,9 @@ export const en: Catalog = {
   'chrome.notif.now': 'now',
   'chrome.notif.approvalExpiring': 'Approval expiring: {kind}',
   'chrome.notif.expiresMin': 'co-sign window closes in ~{n} min',
+
+  // pulse — expanded-bar read hint (fix wave A #10)
+  'pulse.barReadHint': 'Column height is remaining spend — a shorter column means more saved.',
 };
 
 let active: Catalog = en;

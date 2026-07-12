@@ -209,6 +209,7 @@ export default function Pulse() {
             <PreviewPill surface="pulse.spine" />
           </div>
           <ExpandedBar />
+          <p class="xbar-hint">{t('pulse.barReadHint')}</p>
         </section>
 
         <section class="panel vitals" aria-label={t('pulse.vitals')}>
