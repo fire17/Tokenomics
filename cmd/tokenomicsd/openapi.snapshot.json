@@ -270,6 +270,17 @@
         "summary": "Admin fleet-events SSE stream."
       }
     },
+    "/v1/fleet/usage/timeseries": {
+      "get": {
+        "operationId": "get_v1_fleet_usage_timeseries",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Fleet usage/cost time series over ?from/?to/?bucket, with coverage metadata."
+      }
+    },
     "/v1/fleet/versions": {
       "get": {
         "operationId": "get_v1_fleet_versions",

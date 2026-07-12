@@ -118,6 +118,10 @@ func (s *Server) routes() http.Handler {
 	// Fleet usage/cost — cost is server-DERIVED from consented usage tokens via
 	// config.CostUSD, never a consented ReportField (PRIV-001, RES-8).
 	mux.HandleFunc("GET /v1/fleet/usage", s.handleFleetUsage)
+	// Fleet usage TIME SERIES — per-bucket roll-up derived from retained report
+	// history (DevReports), with honest coverage metadata + ETag/304. Aggregate-only
+	// (no per-dev rows), so auditor-safe; cost stays server-DERIVED (PRIV-001).
+	mux.HandleFunc("GET /v1/fleet/usage/timeseries", s.handleFleetUsageTimeseries)
 
 	// Consent lifecycle (RES-8 §9, ADR-S10, P18): admin plane may ONLY revoke
 	// (forced opt-out, never grant-on-behalf); the dev-agent plane self-services its

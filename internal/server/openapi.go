@@ -22,6 +22,7 @@ var adminRoutePaths = []openAPIPath{
 	{"/v1/openapi.json", "get", "This OpenAPI document (RES-22)."},
 	{"/v1/fleet/events", "get", "Admin fleet-events SSE stream."},
 	{"/v1/fleet/versions", "get", "Pre-aggregated version-drift histogram."},
+	{"/v1/fleet/usage/timeseries", "get", "Fleet usage/cost time series over ?from/?to/?bucket, with coverage metadata."},
 	{"/v1/inventory/{dev}", "get", "Per-device consented inventory subset."},
 	{"/v1/inbox", "get", "Agent inbox pull (mTLS)."},
 	{"/v1/outbox", "post", "Agent outbox send (mTLS); dedupes on client_uuid."},

@@ -26,6 +26,7 @@ export type ApiOperationId =
   'get_v1_devs_id_skills' |
   'get_v1_enroll_tokens' |
   'get_v1_fleet_events' |
+  'get_v1_fleet_usage_timeseries' |
   'get_v1_fleet_versions' |
   'get_v1_friends' |
   'get_v1_healthz' |
@@ -61,6 +62,7 @@ export const API_OPERATIONS: Record<ApiOperationId, ApiOperation> = {
   'get_v1_devs_id_skills': { method: 'GET', path: '/v1/devs/{id}/skills', summary: 'Device skill roster (no blob content).' },
   'get_v1_enroll_tokens': { method: 'GET', path: '/v1/enroll/tokens', summary: 'List outstanding enrollment tokens.' },
   'get_v1_fleet_events': { method: 'GET', path: '/v1/fleet/events', summary: 'Admin fleet-events SSE stream.' },
+  'get_v1_fleet_usage_timeseries': { method: 'GET', path: '/v1/fleet/usage/timeseries', summary: 'Fleet usage/cost time series over ?from/?to/?bucket, with coverage metadata.' },
   'get_v1_fleet_versions': { method: 'GET', path: '/v1/fleet/versions', summary: 'Pre-aggregated version-drift histogram.' },
   'get_v1_friends': { method: 'GET', path: '/v1/friends', summary: 'Agent authoritative friend-edge read (mTLS).' },
   'get_v1_healthz': { method: 'GET', path: '/v1/healthz', summary: 'Liveness/readiness probe (unauthenticated).' },
