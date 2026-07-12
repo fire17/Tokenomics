@@ -1,0 +1,3 @@
+/* Org hub CSS chunk — loaded on demand (ui/cssloader.ts). The Org lane (W2) fills
+ * this with the permission matrix, SSO, branding/theming, and billing styling. */
+.view-org .es-mark { color: var(--sec-1); border-color: color-mix(in srgb, var(--sec-1) 50%, var(--hairline-2)); }

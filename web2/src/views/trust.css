@@ -1,0 +1,3 @@
+/* Trust hub CSS chunk — loaded on demand (ui/cssloader.ts). The Trust lane (W2)
+ * fills this with the approvals inbox, audit-as-story, and provenance-ledger styling. */
+.view-trust .es-mark { color: var(--sec-6); border-color: color-mix(in srgb, var(--sec-6) 50%, var(--hairline-2)); }

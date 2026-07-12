@@ -33,7 +33,7 @@ TLS_ARGS=()
 if [ -f "$CERTDIR/dev-cert.pem" ] && [ -f "$CERTDIR/dev-key.pem" ]; then
   TLS_ARGS=(--tls-cert "$CERTDIR/dev-cert.pem" --tls-key "$CERTDIR/dev-key.pem")
 fi
-WATCH_DIRS=(web/src internal/server cmd/tokenomicsd internal/store internal/core/msg internal/wire)
+WATCH_DIRS=(web/src web2/src internal/server cmd/tokenomicsd internal/store internal/core/msg internal/wire)
 NAMES=(-name '*.go' -o -name '*.tsx' -o -name '*.ts' -o -name '*.css' -o -name '*.html')
 SRV_PID=""
 PROBE_PREV=""

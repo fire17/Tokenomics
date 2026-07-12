@@ -20,13 +20,14 @@ const spaCSP = "default-src 'none'; script-src 'self'; style-src 'self'; " +
 	"connect-src 'self'; img-src 'self' data:; font-src 'self'; " +
 	"base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-// spaHandler serves the embedded SPA:
+// spaHandler serves an embedded SPA mounted at urlPrefix ("" for the v1 app at /,
+// "/v2" for the FRONTEND V2 app):
 //   - strict CSP + nosniff on every response,
-//   - /dist/* content-hashed assets are cache-forever (immutable),
-//   - index.html is no-cache (it names the current hashed bundle),
+//   - <prefix>/dist/* content-hashed assets are cache-forever (immutable),
+//   - index.html is no-cache (it names the current bundle),
 //   - any path that is not an embedded file falls back to index.html so
-//     history-API deep links (/audit, /skills/{sha}) load the app shell.
-func spaHandler(spa fs.FS) (http.Handler, error) {
+//     history-API deep links (/audit, /v2/spend) load the app shell.
+func spaHandler(spa fs.FS, urlPrefix string) (http.Handler, error) {
 	index, err := fs.ReadFile(spa, "index.html")
 	if err != nil {
 		return nil, err
@@ -37,7 +38,9 @@ func spaHandler(spa fs.FS) (http.Handler, error) {
 	sum := sha256.Sum256(index)
 	indexETag := fmt.Sprintf("%q", hex.EncodeToString(sum[:16]))
 
-	fileServer := http.FileServer(http.FS(spa))
+	// StripPrefix so the file server resolves <prefix>/dist/x against the FS root
+	// (dist/x). With an empty prefix it is a passthrough — v1 behavior is unchanged.
+	fileServer := http.StripPrefix(urlPrefix, http.FileServer(http.FS(spa)))
 	serveIndex := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("ETag", indexETag)
@@ -50,18 +53,16 @@ func spaHandler(spa fs.FS) (http.Handler, error) {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 
-		p := strings.TrimPrefix(r.URL.Path, "/")
-		if p == "" {
-			p = "index.html"
-		}
-		// The shell (GET / and GET /index.html) goes through the ETag-aware path so
-		// it supports 304 revalidation; content-hashed /dist/* assets stay immutable.
-		if p == "index.html" {
+		rel := strings.TrimPrefix(r.URL.Path, urlPrefix)
+		p := strings.TrimPrefix(rel, "/")
+		// The shell (mount root and index.html) goes through the ETag-aware path so
+		// it supports 304 revalidation; content-hashed dist/* assets stay immutable.
+		if p == "" || p == "index.html" {
 			serveIndex(w, r)
 			return
 		}
 		if info, err := fs.Stat(spa, p); err == nil && !info.IsDir() {
-			if strings.HasPrefix(r.URL.Path, "/dist/") {
+			if strings.HasPrefix(rel, "/dist/") {
 				// Content-hashed bundle: immutable, cache forever.
 				h.Set("Cache-Control", "public, max-age=31536000, immutable")
 			} else {

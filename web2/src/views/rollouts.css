@@ -1,0 +1,3 @@
+/* Rollouts hub CSS chunk — loaded on demand (ui/cssloader.ts). The Rollouts lane
+ * (W2) fills this with ring/wave console, blast-radius, and schedule styling. */
+.view-rollouts .es-mark { color: var(--sec-4); border-color: color-mix(in srgb, var(--sec-4) 50%, var(--hairline-2)); }

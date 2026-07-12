@@ -38,6 +38,9 @@ import (
 //go:embed spa
 var spaFS embed.FS
 
+//go:embed spa2
+var spa2FS embed.FS
+
 func main() {
 	os.Exit(run())
 }
@@ -336,12 +339,27 @@ func run() int {
 	}
 	// The SPA is served under the strict CSP with history-API fallback and
 	// immutable caching for the content-hashed bundle (VAL-SPA-017).
-	spaSrv, err := spaHandler(spaSub)
+	spaSrv, err := spaHandler(spaSub, "")
 	if err != nil {
 		logger.Error("spa handler", "err", err)
 		return 1
 	}
 	top.Handle("/", spaSrv)
+
+	// FRONTEND V2 (web2/, FRONTEND-V2-DESIGN.md) is served at /v2/ from its own
+	// embedded bundle under the same strict CSP + auth/session. The v1 app at / is
+	// untouched; deleting it is a later decision once v2 is blessed.
+	if spa2Sub, err := fs.Sub(spa2FS, "spa2"); err == nil {
+		if spa2Srv, err := spaHandler(spa2Sub, "/v2"); err == nil {
+			top.Handle("/v2/", spa2Srv)
+		} else {
+			logger.Error("spa2 handler", "err", err)
+			return 1
+		}
+	} else {
+		logger.Error("embed spa2", "err", err)
+		return 1
+	}
 
 	tlsCfg := &tls.Config{
 		MinVersion:   tls.VersionTLS13,           // <1.3 handshakes are refused (VAL-SEC-001)

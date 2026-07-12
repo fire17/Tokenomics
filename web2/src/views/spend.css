@@ -1,0 +1,3 @@
+/* Spend hub CSS chunk — loaded on demand (ui/cssloader.ts). The Spend lane (W2)
+ * fills this with time-series, sankey, Pareto, and unit-economics styling. */
+.view-spend .es-mark { color: var(--sec-2); border-color: color-mix(in srgb, var(--sec-2) 50%, var(--hairline-2)); }

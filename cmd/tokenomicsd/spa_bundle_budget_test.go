@@ -151,7 +151,7 @@ func TestSPAWarmCacheRevalidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sub spa fs: %v", err)
 	}
-	h, err := spaHandler(sub)
+	h, err := spaHandler(sub, "")
 	if err != nil {
 		t.Fatalf("spaHandler: %v", err)
 	}

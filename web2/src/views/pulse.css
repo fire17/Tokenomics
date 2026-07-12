@@ -1,0 +1,93 @@
+/* Pulse hub CSS — loaded on demand by ui/cssloader.ts (never on another hub's
+ * first paint). This is the reference for how every hub ships its own CSS chunk. */
+
+.view-pulse { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1100px; }
+
+.pulse-bar-panel { padding-block: var(--sp-6); }
+
+/* -- the expanded Platonic bar: per-section columns with a remaining-fraction
+ *    fill (the compression the applied posture buys) ------------------------- */
+.xbar-track {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-1);
+  block-size: 180px;
+}
+.xbar-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: 0;
+  block-size: 100%;
+  padding-block-start: var(--sp-4);
+  background: color-mix(in srgb, var(--panel-2) 60%, transparent);
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  overflow: hidden;
+}
+.xbar-fill {
+  inline-size: 100%;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  transition: block-size var(--dur) var(--ease);
+}
+.xbar-label {
+  position: absolute;
+  inset-block-start: var(--sp-2);
+  inset-inline: var(--sp-1);
+  font-size: var(--fs-micro);
+  line-height: 1.25;
+  color: var(--ink-2);
+  text-align: center;
+}
+.xbar-pct {
+  position: absolute;
+  inset-block-end: var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--ink);
+}
+.xbar-cap { margin-block-start: var(--sp-3); font-size: var(--fs-sm); color: var(--ink-3); }
+
+/* -- vitals cluster: instrument readouts, not boxed KPI tiles ---------------- */
+.vitals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-4);
+}
+.vitals-head h2 { font-size: var(--fs-lg); margin: 0; }
+.claim-select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.claim-select select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--hairline-2);
+  border-radius: var(--r-sm);
+  padding: var(--sp-1) var(--sp-2);
+}
+.vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sp-3);
+}
+.vital {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  border-inline-start: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--panel-2) 40%, transparent);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.vital-label { font-size: var(--fs-sm); color: var(--ink-2); }
+.vital-value { font-size: var(--fs-readout); font-weight: 680; line-height: 1; color: var(--ink); }
+.vital-cap { font-size: var(--fs-micro); color: var(--ink-3); }
+.vitals-note { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); color: var(--ink-3); max-inline-size: 68ch; }
