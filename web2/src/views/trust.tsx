@@ -3,7 +3,7 @@
 // verify + export), the provenance ledger (every claimed number → its evidence),
 // and preview savings receipts. Toasts host here (one hub mounts at a time).
 import { useState, useEffect } from 'preact/hooks';
-import { Tabs, ToastHost } from '../ui/kit.js';
+import { Tabs } from '../ui/kit.js';
 import { registerCommands } from '../ui/palette.js';
 import { t } from '../i18n.js';
 import { ApprovalsInbox } from '../trust/approvals.js';
@@ -36,7 +36,6 @@ export default function Trust() {
           { id: 'receipts', label: t('trust.tab.receipts'), panel: <Receipts /> },
         ]} />
       </div>
-      <ToastHost />
     </main>
   );
 }

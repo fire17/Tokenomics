@@ -138,6 +138,18 @@
   }
 }
 
+/* Compact density — opt-in via the chrome density toggle (applied to <html
+ * data-density>). Tightens ONLY the spacing ladder; the type ladder and its 11px
+ * floor are untouched, so nothing drops below the readable floor. */
+:root[data-density="compact"] {
+  --sp-1: 3px;
+  --sp-2: 6px;
+  --sp-3: 9px;
+  --sp-4: 12px;
+  --sp-5: 18px;
+  --sp-6: 24px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.001ms !important;

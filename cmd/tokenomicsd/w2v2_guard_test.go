@@ -446,9 +446,10 @@ func TestV2Trust(t *testing.T) {
 	mustContain(t, "ledger.tsx", readRepoFile(t, "web2/src/trust/ledger.tsx"), "PreviewPill")
 	mustContain(t, "receipts.tsx", readRepoFile(t, "web2/src/trust/receipts.tsx"), "PreviewPill")
 	mustContain(t, "approvals.tsx", readRepoFile(t, "web2/src/trust/approvals.tsx"), "PreviewPill") // requester-cancel
-	// Kit reuse + copy through t().
+	// Kit reuse + copy through t(). (ToastHost is no longer mounted here — the shell
+	// owns the single app-wide instance; TestV2Chrome pins that.)
 	trustView := readRepoFile(t, "web2/src/views/trust.tsx")
-	for _, s := range []string{"Tabs", "ToastHost", "t("} {
+	for _, s := range []string{"Tabs", "t("} {
 		mustContain(t, "trust.tsx", trustView, s)
 	}
 }
@@ -478,4 +479,63 @@ func TestV2Org(t *testing.T) {
 		mustContain(t, "admins.tsx", admins, s)
 	}
 	mustContain(t, "org.tsx", readRepoFile(t, "web2/src/views/org.tsx"), "t(")
+}
+
+// TestV2Chrome pins the global chrome (FRONTEND-V2-DESIGN.md §2 chrome): the shell
+// mounts the app-wide ⌘K palette + toast host + notification center exactly once,
+// the theme + density toggles persist and apply, ⌘K carries baseline nav/theme/
+// signout commands, notification triggers include the LIVE approval-expiring poll,
+// and the nav collapses behind a disclosure ≤700px. Copy routes through t().
+func TestV2Chrome(t *testing.T) {
+	// The shell owns the single overlay mount + the mobile disclosure toggle.
+	shell := readRepoFile(t, "web2/src/shell.tsx")
+	for _, s := range []string{"ChromeOverlays", "ChromeControls", "nav-toggle", "aria-expanded", "t("} {
+		mustContain(t, "shell.tsx", shell, s)
+	}
+	// The single app-wide overlay instance (no per-hub ToastHost duplicates).
+	overlays := readRepoFile(t, "web2/src/chrome/overlays.tsx")
+	for _, s := range []string{"CommandPalette", "ToastHost", "NotificationCenter", "registerCommands"} {
+		mustContain(t, "chrome/overlays.tsx", overlays, s)
+	}
+	// Hubs no longer mount their own ToastHost — the shell owns it.
+	for _, f := range []string{"web2/src/views/trust.tsx", "web2/src/views/org.tsx"} {
+		if strings.Contains(readRepoFile(t, f), "ToastHost") {
+			t.Errorf("%s still mounts ToastHost — the shell owns the single instance", f)
+		}
+	}
+	// Baseline ⌘K commands: navigate-to-hub + theme + density + sign out.
+	cmds := readRepoFile(t, "web2/src/chrome/commands.ts")
+	for _, s := range []string{"navigate", "cycleTheme", "cycleDensity", "/v1/auth/logout", "HUB_ORDER"} {
+		mustContain(t, "chrome/commands.ts", cmds, s)
+	}
+	// Notification triggers: the LIVE approval-expiring poll + preview-marked others.
+	notif := readRepoFile(t, "web2/src/chrome/notifications.ts")
+	for _, s := range []string{"fetchApprovals", "expires_at", "pushNotification"} {
+		mustContain(t, "chrome/notifications.ts", notif, s)
+	}
+	// Theme + density are persisted signals; compact density is a real token override.
+	store := readRepoFile(t, "web2/src/store.tsx")
+	for _, s := range []string{"density", "setDensity", "localStorage"} {
+		mustContain(t, "store.tsx", store, s)
+	}
+	mustContain(t, "tokens.css", readRepoFile(t, "web2/src/styles/tokens.css"), `[data-density="compact"]`)
+	mustContain(t, "main.tsx", readRepoFile(t, "web2/src/main.tsx"), "dataset.density")
+}
+
+// TestV2FleetHeatAndHonesty pins two fix-wave-A guarantees on the Fleet hub: the
+// heatboard renders the viridis multiplier heat (not a flat grid), and the hub's
+// LIVE tag is gated on a successful roster load — never claimed over a failed/
+// empty/loading fetch (the honesty creed). An honesty-class fix earns a guard.
+func TestV2FleetHeatAndHonesty(t *testing.T) {
+	heat := readRepoFile(t, "web2/src/fleet/heatboard.tsx")
+	mustContain(t, "heatboard.tsx", heat, "tileColors") // viridis multiplier fill (fleetmodel.ts)
+	// A real <ul>/<li> of button tiles (regressing to <div role="list"> + <button
+	// role="listitem"> would strip the button role from the a11y tree).
+	mustContain(t, "heatboard.tsx", heat, `<ul class="heatboard"`)
+	mustContain(t, "heatboard.tsx", heat, `<li key=`)
+
+	fleet := readRepoFile(t, "web2/src/views/fleet.tsx")
+	mustContain(t, "fleet.tsx", fleet, `function Head({ live }`)       // LIVE is a prop, not hardcoded
+	mustContain(t, "fleet.tsx", fleet, `{live ? <span class="live-dot"`) // gated render
+	mustContain(t, "fleet.tsx", fleet, `<Head live />`)                // only the ok branch passes live
 }

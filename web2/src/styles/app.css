@@ -147,6 +147,20 @@ html, body {
   box-shadow: var(--shadow-panel);
 }
 
+/* -- orchestrated load reveal (§3): one staggered entrance per hub — add `reveal`
+ *    to a hub's <main> (or a grid) and its direct children settle in sequence.
+ *    prefers-reduced-motion collapses every duration to the final state (tokens.css). */
+@keyframes hub-settle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.reveal > * { animation: hub-settle 260ms var(--ease) both; }
+.reveal > *:nth-child(1) { animation-delay: 0ms; }
+.reveal > *:nth-child(2) { animation-delay: 60ms; }
+.reveal > *:nth-child(3) { animation-delay: 120ms; }
+.reveal > *:nth-child(4) { animation-delay: 170ms; }
+.reveal > *:nth-child(5) { animation-delay: 210ms; }
+.reveal > *:nth-child(6) { animation-delay: 250ms; }
+.reveal > *:nth-child(7) { animation-delay: 280ms; }
+.reveal > *:nth-child(8) { animation-delay: 300ms; }
+
 /* -- preview pill: the honesty mark on any mock surface --------------------- */
 .preview-pill {
   display: inline-flex;
@@ -193,8 +207,37 @@ html, body {
 .empty-state h2 { font-size: var(--fs-lg); margin: 0; color: var(--ink); }
 .empty-state p { margin: 0; max-inline-size: 42ch; }
 
-@media (max-width: 720px) {
+/* -- chrome controls (theme/density/palette/bell), in the spine region --------- */
+.spine-region { display: flex; align-items: stretch; }
+.spine-region > .spine { flex: 1; min-inline-size: 0; }
+.chrome-controls {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding-inline: var(--sp-4);
+  background: linear-gradient(180deg, var(--panel) 0%, var(--surface) 100%);
+  border-block-end: 1px solid var(--hairline);
+}
+.chrome-btn {
+  font: inherit; font-size: var(--fs-sm); color: var(--ink-2);
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
+  min-inline-size: 30px; block-size: 30px; padding-inline: var(--sp-2); cursor: pointer;
+  display: inline-grid; place-items: center;
+}
+.chrome-btn:hover { color: var(--ink); background: var(--panel-2); border-color: var(--hairline-2); }
+
+/* -- mobile nav disclosure (≤700px): the nav rail collapses behind a toggle ---- */
+.nav-toggle {
+  display: none; /* desktop: the rail is always visible, no toggle needed */
+  font: inherit; color: var(--ink); background: transparent; border: 0;
+  inline-size: 44px; cursor: pointer; place-items: center; font-size: var(--fs-lg);
+}
+@media (max-width: 700px) {
   .app-frame { grid-template-columns: 1fr; grid-template-areas: "spine" "nav" "hub"; }
-  .nav-rail { flex-direction: row; flex-wrap: wrap; border-inline-end: none; border-block-end: 1px solid var(--hairline); }
+  .nav-toggle { display: inline-grid; }
+  .nav-rail { display: none; }
+  .app-frame.nav-open .nav-rail {
+    display: flex; flex-direction: row; flex-wrap: wrap;
+    border-inline-end: none; border-block-end: 1px solid var(--hairline);
+  }
   .nav-sub { display: none; }
+  .chrome-controls { padding-inline: var(--sp-2); }
 }

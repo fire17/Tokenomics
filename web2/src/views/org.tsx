@@ -2,7 +2,7 @@
 // (LIVE, Owner-gated) and the preview settings cluster (SSO, branding multi-tenant
 // seam, retention, defaults). Toasts host here (one hub mounts at a time).
 import { useState, useEffect } from 'preact/hooks';
-import { Tabs, ToastHost } from '../ui/kit.js';
+import { Tabs } from '../ui/kit.js';
 import { registerCommands } from '../ui/palette.js';
 import { t } from '../i18n.js';
 import { AdminsRoles } from '../org/admins.js';
@@ -29,7 +29,6 @@ export default function Org() {
           { id: 'settings', label: t('org.tab.settings'), panel: <OrgSettings /> },
         ]} />
       </div>
-      <ToastHost />
     </main>
   );
 }

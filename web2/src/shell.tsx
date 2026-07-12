@@ -1,10 +1,16 @@
 // The app chrome (FRONTEND-V2-DESIGN.md §1/§3): the Platonic Bar spine across the
-// top, the loop-ordered nav rail, and the hub outlet. Present on every hub.
+// top, the control cluster (theme/density/⌘K/bell), the loop-ordered nav rail, the
+// hub outlet, and the single app-wide overlay mount (palette + toasts + notification
+// center). The nav rail collapses behind a disclosure ≤700px (Esc / outside click
+// dismiss). Present on every hub.
+import { useState, useEffect } from 'preact/hooks';
 import { SpineBar } from './bar/spine.js';
 import { Outlet, route, navigate, HUB_ORDER } from './router.js';
 import { t } from './i18n.js';
+import { ChromeControls } from './chrome/toggles.js';
+import { ChromeOverlays } from './chrome/overlays.js';
 
-function NavLink({ hub }: { hub: string }) {
+function NavLink({ hub, onNavigate }: { hub: string; onNavigate: () => void }) {
   const current = route.value === hub;
   return (
     <a
@@ -15,6 +21,7 @@ function NavLink({ hub }: { hub: string }) {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // let the browser handle new-tab
         e.preventDefault();
         navigate(hub);
+        onNavigate();
       }}
     >
       <span class="nav-glyph" style={{ background: `var(--sec-${(HUB_ORDER.indexOf(hub as never) % 6) + 1})` }} />
@@ -24,18 +31,44 @@ function NavLink({ hub }: { hub: string }) {
 }
 
 export function Shell() {
+  const [navOpen, setNavOpen] = useState(false);
+
+  // Mobile disclosure: Escape or an outside click closes the open nav.
+  useEffect(() => {
+    if (!navOpen) return;
+    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setNavOpen(false); }
+    function onDown(e: MouseEvent) {
+      if (!(e.target as Element).closest('.nav-rail, .nav-toggle')) setNavOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
+  }, [navOpen]);
+
   return (
-    <div class="app-frame">
+    <div class={`app-frame${navOpen ? ' nav-open' : ''}`}>
       <div class="spine-region">
+        <button
+          type="button"
+          class="nav-toggle"
+          aria-expanded={navOpen}
+          aria-controls="nav-rail"
+          aria-label={t('chrome.nav.toggle')}
+          onClick={() => setNavOpen((o) => !o)}
+        >
+          <span aria-hidden="true">☰</span>
+        </button>
         <SpineBar />
+        <ChromeControls />
       </div>
-      <nav class="nav-rail" aria-label={t('brand')}>
+      <nav id="nav-rail" class="nav-rail" aria-label={t('brand')}>
         {HUB_ORDER.map((h) => (
-          <NavLink key={h} hub={h} />
+          <NavLink key={h} hub={h} onNavigate={() => setNavOpen(false)} />
         ))}
         <p class="nav-sub">{t('nav.loopHint')}</p>
       </nav>
       <Outlet />
+      <ChromeOverlays />
     </div>
   );
 }

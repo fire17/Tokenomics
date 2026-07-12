@@ -30,6 +30,26 @@ export function setTheme(v: 'dark' | 'light' | null): void {
   }
 }
 
+/** Density override: 'comfortable' (default) | 'compact'. Persisted; applied to
+ *  <html data-density> by main.tsx (compact tightens the spacing ladder in tokens). */
+export const density = signal<'comfortable' | 'compact'>(readDensity());
+
+function readDensity(): 'comfortable' | 'compact' {
+  try {
+    return localStorage.getItem('tok2.density') === 'compact' ? 'compact' : 'comfortable';
+  } catch {
+    return 'comfortable';
+  }
+}
+export function setDensity(v: 'comfortable' | 'compact'): void {
+  density.value = v;
+  try {
+    localStorage.setItem('tok2.density', v);
+  } catch {
+    /* storage unavailable — density still applies for the session */
+  }
+}
+
 /** The population-default sectioned bar (mock; per-user weights are future work). */
 export const sections = defaultSections;
 

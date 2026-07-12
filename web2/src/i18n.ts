@@ -591,6 +591,30 @@ export const en: Catalog = {
   'org.def.role': 'Default role',
   'org.def.policy': 'Default policy',
   'org.def.consent': 'Usage sharing',
+
+  // global chrome (W3)
+  'chrome.palette.open': 'Open command palette',
+  'chrome.nav.toggle': 'Toggle navigation',
+  'chrome.theme.toggle': 'Theme: {mode} — activate to change',
+  'chrome.theme.dark': 'dark',
+  'chrome.theme.light': 'light',
+  'chrome.theme.auto': 'auto',
+  'chrome.density.toggle': 'Density: {mode} — activate to change',
+  'chrome.density.comfortable': 'comfortable',
+  'chrome.density.compact': 'compact',
+  'chrome.cmd.navigate': 'Navigate',
+  'chrome.cmd.view': 'View',
+  'chrome.cmd.session': 'Session',
+  'chrome.cmd.goto': 'Go to {hub}',
+  'chrome.cmd.theme': 'Toggle theme (dark / light / auto)',
+  'chrome.cmd.density': 'Toggle density (comfortable / compact)',
+  'chrome.cmd.signout': 'Sign out',
+  'chrome.notif.rolloutHalted': 'Rollout halted',
+  'chrome.notif.anomaly': 'Spend anomaly detected',
+  'chrome.notif.preview': '(preview — mock trigger; the live channel wires in a later wave)',
+  'chrome.notif.now': 'now',
+  'chrome.notif.approvalExpiring': 'Approval expiring: {kind}',
+  'chrome.notif.expiresMin': 'co-sign window closes in ~{n} min',
 };
 
 let active: Catalog = en;
