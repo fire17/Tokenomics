@@ -1,0 +1,54 @@
+/* ui-kit 'chart' chunk — hand-rolled SVG charts + StatInstrument. Loaded on demand.
+ * Structure from --hairline, data from the section ramp, readouts tabular. */
+
+.kit-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.kit-chart { inline-size: 100%; }
+.kit-chart-box { position: relative; inline-size: 100%; }
+.kit-svg { display: block; inline-size: 100%; overflow: visible; }
+
+.kit-grid { stroke: var(--hairline); stroke-width: 1; }
+.kit-tick { fill: var(--ink-3); font-size: var(--fs-micro); font-family: var(--font-mono); }
+.kit-cursor { stroke: var(--hairline-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.kit-ref { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; }
+.kit-cum { stroke: var(--accent); stroke-width: 2; }
+.kit-cum-dot { fill: var(--accent); }
+.kit-bar-seg { transition: opacity var(--dur) var(--ease); }
+.kit-bar-seg:hover { opacity: 0.82; cursor: default; }
+
+/* HTML tooltip floating over the SVG. */
+.kit-tip {
+  position: absolute; z-index: 3; transform: translateX(-50%);
+  pointer-events: none; min-inline-size: 120px;
+  background: var(--panel-2); border: 1px solid var(--hairline-2);
+  border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3);
+  box-shadow: var(--shadow-panel); font-size: var(--fs-sm);
+}
+.kit-tip-head { font-size: var(--fs-micro); color: var(--ink-3); margin-block-end: var(--sp-1); }
+.kit-tip-row { display: flex; align-items: center; gap: var(--sp-2); }
+.kit-tip-label { color: var(--ink-2); flex: 1; }
+.kit-tip-val { color: var(--ink); font-weight: 650; }
+.kit-swatch { inline-size: 9px; block-size: 9px; border-radius: 2px; flex: none; }
+
+.kit-spark { display: inline-block; vertical-align: middle; }
+.kit-spark-empty { display: inline-block; inline-size: 96px; block-size: 28px; }
+
+/* StatInstrument — a hairline instrument, not a boxed KPI tile. */
+.kit-stat {
+  display: flex; flex-direction: column; gap: var(--sp-1);
+  padding-inline-start: var(--sp-3);
+  border-inline-start: 2px solid var(--accent);
+}
+.kit-stat-head { display: flex; align-items: center; gap: var(--sp-2); }
+.kit-stat-label { font-size: var(--fs-sm); color: var(--ink-2); }
+.kit-stat-row { display: flex; align-items: baseline; gap: var(--sp-3); }
+.kit-stat-value { font-size: var(--fs-readout); font-weight: 680; line-height: 1; color: var(--ink); }
+.kit-stat-delta { font-size: var(--fs-sm); font-weight: 600; display: inline-flex; align-items: baseline; gap: 2px; }
+.kit-stat-delta.tone-good { color: var(--ok); }
+.kit-stat-delta.tone-bad { color: var(--bad); }
+.kit-stat-delta.tone-neutral { color: var(--ink-2); }
+.kit-stat-spark { margin-block-start: var(--sp-1); }
+.kit-stat-cap { font-size: var(--fs-micro); color: var(--ink-3); }

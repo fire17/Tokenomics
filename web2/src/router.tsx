@@ -18,6 +18,9 @@ const HUBS: Record<string, () => Promise<{ default: ComponentType }>> = {
   fleet: () => import('./views/fleet.js'),
   trust: () => import('./views/trust.js'),
   org: () => import('./views/org.js'),
+  // Dev-only ui-kit gallery (W1). A real route so /v2/kit resolves, but kept OUT
+  // of HUB_ORDER below so it never appears in the loop nav.
+  kit: () => import('./views/kit.js'),
 };
 
 export const HUB_ORDER = ['pulse', 'spend', 'levers', 'rollouts', 'fleet', 'trust', 'org'] as const;

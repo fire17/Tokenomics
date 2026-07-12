@@ -1,0 +1,92 @@
+/* ui-kit 'controls' chunk — inline form controls (Tabs, Combobox, DatePicker /
+ * RangePicker, EmptyState). Loaded on demand. Tokens only; RTL-safe. */
+
+.kit-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.kit-input {
+  inline-size: 100%; font: inherit; font-size: var(--fs-sm);
+  color: var(--ink); background: var(--panel-2);
+  border: 1px solid var(--hairline-2); border-radius: var(--r-sm);
+  padding: var(--sp-2) var(--sp-3);
+}
+.kit-input::placeholder { color: var(--ink-3); }
+.kit-select {
+  font: inherit; font-size: var(--fs-sm); color: var(--ink);
+  background: var(--panel-2); border: 1px solid var(--hairline-2);
+  border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-2);
+}
+
+/* -- Tabs ------------------------------------------------------------------- */
+.kit-tablist { display: inline-flex; gap: 2px; padding: 3px; background: var(--panel-2); border-radius: var(--r-md); }
+.kit-tab {
+  font: inherit; font-size: var(--fs-sm); font-weight: 550; color: var(--ink-2);
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
+  padding: var(--sp-2) var(--sp-3); cursor: pointer;
+}
+.kit-tab:hover:not(:disabled) { color: var(--ink); }
+.kit-tab[aria-selected="true"] { color: var(--ink); background: var(--panel); border-color: var(--hairline-2); }
+.kit-tab:disabled { opacity: 0.45; cursor: not-allowed; }
+.kit-tabpanel { padding-block-start: var(--sp-4); }
+.kit-tabpanel:focus-visible { outline-offset: -2px; }
+
+/* -- Combobox --------------------------------------------------------------- */
+.kit-combo { position: relative; inline-size: 100%; max-inline-size: 320px; }
+.kit-combo-field { position: relative; display: flex; align-items: center; }
+.kit-combo-field .kit-input { padding-inline-end: var(--sp-6); }
+.kit-combo-toggle { position: absolute; inset-inline-end: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-3); background: transparent; border: 0; cursor: pointer; }
+.kit-combo-list {
+  position: absolute; inset-block-start: calc(100% + 4px); inset-inline: 0; z-index: 45;
+  list-style: none; margin: 0; padding: var(--sp-1);
+  max-block-size: 260px; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--hairline-2);
+  border-radius: var(--r-md); box-shadow: var(--shadow-panel);
+}
+.kit-combo-item { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--ink); cursor: pointer; }
+.kit-combo-item.is-active { background: var(--accent-soft); }
+.kit-combo-item[aria-selected="true"] { font-weight: 650; }
+.kit-combo-empty { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--ink-3); }
+
+/* -- DatePicker / RangePicker ----------------------------------------------- */
+.kit-date { position: relative; display: inline-block; }
+.kit-date-trigger {
+  font: inherit; font-size: var(--fs-sm); color: var(--ink);
+  background: var(--panel-2); border: 1px solid var(--hairline-2);
+  border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+}
+.kit-date-trigger:hover { border-color: var(--accent); }
+.kit-date-summary { color: var(--ink); }
+.kit-date-pop {
+  position: absolute; inset-block-start: calc(100% + 6px); inset-inline-start: 0; z-index: 45;
+  background: var(--panel); border: 1px solid var(--hairline-2);
+  border-radius: var(--r-md); box-shadow: var(--shadow-panel); padding: var(--sp-3);
+  animation: kit-pop var(--dur) var(--ease);
+}
+@keyframes kit-pop { from { transform: translateY(-6px); opacity: 0.5; } }
+.kit-cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-block-end: var(--sp-2); }
+.kit-cal-title { font-size: var(--fs-sm); font-weight: 650; color: var(--ink); }
+.kit-cal-grid { display: flex; flex-direction: column; gap: 2px; }
+.kit-cal-row { display: grid; grid-template-columns: repeat(7, 34px); gap: 2px; }
+.kit-cal-dowc { font-size: var(--fs-micro); color: var(--ink-3); text-align: center; padding-block: var(--sp-1); }
+.kit-cal-cell { display: grid; place-items: center; }
+.kit-cal-day {
+  font: inherit; font-size: var(--fs-sm); color: var(--ink-2);
+  inline-size: 32px; block-size: 32px; border-radius: var(--r-sm);
+  background: transparent; border: 1px solid transparent; cursor: pointer;
+}
+.kit-cal-day:hover:not(:disabled) { background: var(--panel-2); color: var(--ink); }
+.kit-cal-day.in-range { background: var(--accent-soft); color: var(--ink); border-radius: 0; }
+.kit-cal-day.is-selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+.kit-cal-day:disabled { opacity: 0.32; cursor: not-allowed; }
+.kit-date-timetz { display: flex; align-items: center; gap: var(--sp-3); margin-block-start: var(--sp-3); padding-block-start: var(--sp-3); border-block-start: 1px solid var(--hairline); }
+.kit-date-time { display: inline-flex; align-items: center; gap: 2px; }
+
+/* -- EmptyState ------------------------------------------------------------- */
+.kit-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; padding: var(--sp-6) var(--sp-5); color: var(--ink-2); }
+.kit-empty-mark { inline-size: 44px; block-size: 44px; display: grid; place-items: center; border-radius: var(--r-md); border: 1px dashed var(--hairline-2); color: var(--ink-3); font-size: var(--fs-xl); }
+.kit-empty.tone-positive .kit-empty-mark { border-style: solid; border-color: var(--accent); color: var(--accent-ink); }
+.kit-empty-title { font-size: var(--fs-lg); margin: 0; color: var(--ink); }
+.kit-empty-body { margin: 0; max-inline-size: 44ch; font-size: var(--fs-sm); }
+.kit-empty-action { margin-block-start: var(--sp-2); }

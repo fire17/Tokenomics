@@ -286,3 +286,57 @@ func TestV2I18nCheck(t *testing.T) {
 	}
 	t.Logf("node: %s", b)
 }
+
+// TestV2KitOffFirstPaint pins the W1 ui-kit split contract: every primitive group
+// ships a standalone CSS chunk, NONE of that CSS rides main.css (the first-paint
+// path) — it loads on first mount via ui/kitcss.ts — and the /v2/kit gallery is its
+// own lazy JS chunk. This is the "kit CSS stays off first paint" invariant.
+func TestV2KitOffFirstPaint(t *testing.T) {
+	sub := v2ServerFS(t)
+
+	// Each kit CSS group is a real standalone dist chunk.
+	for _, group := range []string{"table", "chart", "overlay", "controls", "kit"} {
+		if _, err := fs.Stat(sub, "dist/"+group+".css"); err != nil {
+			t.Errorf("kit CSS group %q has no dist/%s.css chunk (esbuild entry missing)", group, group)
+		}
+	}
+
+	// The first-paint sheet carries NO kit component styling — proof the kit never
+	// weighs on the shell's first paint (`.kit-` is the kit's class prefix; the
+	// unrelated `-webkit-` vendor prefix has no leading dot, so it never matches).
+	mainCSS, err := fs.ReadFile(sub, "dist/main.css")
+	if err != nil {
+		t.Fatalf("read dist/main.css: %v", err)
+	}
+	if strings.Contains(string(mainCSS), ".kit-") {
+		t.Error("main.css contains .kit- rules — kit CSS must load lazily, never on first paint")
+	}
+
+	// The gallery route is a lazy JS chunk (loads only when you open /v2/kit).
+	if m, _ := fs.Glob(sub, "dist/chunks/kit-*.js"); len(m) == 0 {
+		t.Error("no dist/chunks/kit-*.js — the /v2/kit gallery must be a lazy chunk")
+	}
+}
+
+// TestV2KitContract pins the shared kit surface the hub lanes consume: the barrel
+// re-exports the primitives, the lazy-CSS hook reuses the W0 loader, and the demo
+// route + kit primitives route their copy through t() (VAL-UI-007 — no hardcoded UI).
+func TestV2KitContract(t *testing.T) {
+	barrel := readRepoFile(t, "web2/src/ui/kit.ts")
+	for _, sym := range []string{"Table", "LineChart", "Sparkline", "StackedBars", "Pareto", "StatInstrument", "CommandPalette", "ToastHost", "NotificationCenter", "Drawer", "Tabs", "Combobox", "DatePicker", "RangePicker", "ProvenancePopover", "EmptyState"} {
+		mustContain(t, "kit.ts", barrel, sym)
+	}
+
+	// The kit's CSS loader reuses the W0 per-route injector (no second mechanism).
+	kitcss := readRepoFile(t, "web2/src/ui/kitcss.ts")
+	mustContain(t, "kitcss.ts", kitcss, "loadRouteCss")
+
+	// Copy through t(): the gallery view and the primitives that render their own
+	// copy (Table, palette, provenance) never hardcode user-facing strings.
+	for _, f := range []string{
+		"web2/src/views/kit.tsx", "web2/src/ui/table.tsx",
+		"web2/src/ui/palette.tsx", "web2/src/ui/provenance.tsx",
+	} {
+		mustContain(t, f, readRepoFile(t, f), "t(")
+	}
+}

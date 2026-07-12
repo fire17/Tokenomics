@@ -85,6 +85,16 @@ func main() {
 			OutputPath: hub,
 		})
 	}
+	// ui-kit CSS chunks (W1): each primitive group ships a standalone CSS entry
+	// injected on first mount by web2/src/ui/kitcss.ts (never on any hub's first
+	// paint). 'kit' is the /v2/kit gallery's own layout. Same standalone-entry
+	// pattern as the hub CSS above.
+	for _, group := range []string{"table", "chart", "overlay", "controls", "kit"} {
+		entries = append(entries, api.EntryPoint{
+			InputPath:  filepath.Join(src, "ui", group+".css"),
+			OutputPath: group,
+		})
+	}
 
 	fmt.Fprintf(os.Stderr, "Building SPA v2:\n  repo: %s\n  dist: %s\n", repoRoot, distDir)
 	result := api.Build(api.BuildOptions{

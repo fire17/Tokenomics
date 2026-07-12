@@ -1,0 +1,15 @@
+/* /v2/kit gallery layout — loaded on demand for the demo route only (dist/kit.css).
+ * The primitives bring their own CSS chunks; this is just the page scaffold. */
+
+.kit-demo { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
+.kit-demo-tools { display: flex; align-items: center; gap: var(--sp-3); }
+
+.kit-demo-sec { display: flex; flex-direction: column; gap: var(--sp-4); }
+.kit-demo-h2 { font-size: var(--fs-lg); margin: 0; }
+.kit-demo-h3 { font-size: var(--fs-sm); color: var(--ink-2); margin: 0 0 var(--sp-2); }
+.kit-demo-note { font-size: var(--fs-sm); color: var(--ink-2); margin: 0; }
+
+.kit-demo-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-5); }
+.kit-demo-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-5); }
+.kit-demo-controls { display: flex; flex-direction: column; gap: var(--sp-4); }
+.kit-demo-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); }

@@ -26,6 +26,7 @@ export const wired: Record<string, Wire> = {
   'fleet': 'preview',
   'trust': 'preview',
   'org': 'preview',
+  'kit': 'preview', // the /v2/kit ui-kit gallery is all mock, by definition
 };
 
 /** Is this surface bound to real server data? Unknown surfaces are preview
