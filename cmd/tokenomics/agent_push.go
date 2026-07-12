@@ -9,10 +9,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"time"
 
 	"tokenomics/internal/consent"
 	"tokenomics/internal/core/policy"
+	"tokenomics/internal/core/snapshot"
 )
 
 // runAgentPush implements `tokenomics agent push` — the device-side telemetry
@@ -39,6 +41,7 @@ func runAgentPush(args []string, stdout, stderr *os.File) int {
 		policyPath string
 		provider   string
 		fieldsFile string
+		usageFile  string
 		devID      string
 		insecure   bool
 		dryRun     bool
@@ -49,6 +52,7 @@ func runAgentPush(args []string, stdout, stderr *os.File) int {
 	fs.StringVar(&policyPath, "policy", "", "desired-tool policy path (default: ./tokenomic_choices.yml then <config>; absent → empty policy)")
 	fs.StringVar(&provider, "provider", "", "usage data provider: native (default) or ccusage")
 	fs.StringVar(&fieldsFile, "fields-file", "", "JSON map of candidate report fields (deterministic seam; default: assemble live)")
+	fs.StringVar(&usageFile, "usage-file", "", "JSON array of per-model usage rows (deterministic seam; default: assemble live)")
 	fs.StringVar(&devID, "dev-id", "", "dev id for the --dev-auth seam (real mTLS transport uses the client cert CN)")
 	fs.BoolVar(&insecure, "insecure", false, "skip TLS verification (dev/test only; real transport pins server SPKI + mTLS)")
 	fs.BoolVar(&dryRun, "dry-run", false, "build + print the exact wire submission (report + consented fields) without sending")
@@ -114,6 +118,18 @@ submission to POST /v1/report over the enrolled mTLS client. 204 = accepted.`)
 		"fields": fields,
 	}
 
+	// Per-model usage rows are `usage`-scoped structured telemetry (the fleet
+	// timeseries derives by_model + cost from them). Attach them ONLY when this
+	// device grants `usage` — the same agent-side chokepoint the field allowlist
+	// obeys (CONSENT-001; the server re-checks at ingest). Absent the grant, or
+	// with no measured per-model usage, the submission stays thin (scalar-only).
+	if rows, rerr := collectUsageRows(usageFile, provider, stderr); rerr != nil {
+		fmt.Fprintf(stderr, "tokenomics agent push: %v\n", rerr)
+		return 1
+	} else if len(rows) > 0 && local.Granted(consent.ScopeUsage) {
+		sub["usage"] = rows
+	}
+
 	if dryRun {
 		payload := map[string]any{
 			"consents_consulted": local.SortedGranted(),
@@ -153,6 +169,11 @@ func pushCentralReport(server, stateDir, consentDir, devID string, insecure bool
 	sub := map[string]any{
 		"report": json.RawMessage(reportBytes),
 		"fields": local.Collect(candidate),
+	}
+	// Same usage-scope chokepoint as runAgentPush: the resident loop attaches live
+	// per-model rows only when this device grants `usage` (CONSENT-001).
+	if rows, rerr := collectUsageRows("", "", stderr); rerr == nil && len(rows) > 0 && local.Granted(consent.ScopeUsage) {
+		sub["usage"] = rows
 	}
 	return transmitReportSubmission(server, stateDir, devID, insecure, sub, local.SortedGranted(), stdout, stderr)
 }
@@ -265,6 +286,89 @@ func buildPushReport(policyPath, provider string, stderr *os.File) ([]byte, int,
 		return nil, 1, false
 	}
 	return b, 0, true
+}
+
+// pushUsageRow is one per-model token tally carried as the submission's top-level
+// `usage` array — the structured telemetry the fleet timeseries derives by_model
+// and cost from (PRIV-001: cost is DERIVED server-side, never sent). Its JSON is a
+// byte-for-byte mirror of store.UsageRow (the shape POST /v1/report unmarshals); it
+// is duplicated here rather than importing internal/store so the CLI binary does
+// not link the server's SQLite-backed store just to name the wire shape.
+// usage_shape_test.go pins the JSON parity so the two can never drift.
+type pushUsageRow struct {
+	Model              string `json:"model"`
+	InputTokens        int64  `json:"input_tokens"`
+	OutputTokens       int64  `json:"output_tokens"`
+	CacheReadTokens    int64  `json:"cache_read_tokens,omitempty"`
+	CacheWrite5mTokens int64  `json:"cache_write_5m_tokens,omitempty"`
+	CacheWrite1hTokens int64  `json:"cache_write_1h_tokens,omitempty"`
+}
+
+// collectUsageRows returns the per-model usage rows to carry as the submission's
+// top-level `usage` array. With --usage-file it reads a JSON array (the
+// deterministic seam, mirroring --fields-file); otherwise it assembles a live
+// snapshot and aggregates its per-model usage. Assembly failure yields no rows
+// (best-effort telemetry — the report itself is built separately with its own
+// error handling), never an aborted push. The caller applies the `usage` consent
+// gate before anything crosses the wire (CONSENT-001).
+func collectUsageRows(usageFile, provider string, stderr *os.File) ([]pushUsageRow, error) {
+	if usageFile != "" {
+		b, err := os.ReadFile(usageFile)
+		if err != nil {
+			return nil, fmt.Errorf("read usage-file: %w", err)
+		}
+		var rows []pushUsageRow
+		if err := json.Unmarshal(b, &rows); err != nil {
+			return nil, fmt.Errorf("parse usage-file: %w", err)
+		}
+		return rows, nil
+	}
+	snap, _, ok := assembleSnapshot(provider, stderr)
+	if !ok {
+		return nil, nil
+	}
+	return usageRowsFromSnapshot(snap), nil
+}
+
+// usageRowsFromSnapshot aggregates the snapshot's per-harness, per-model usage into
+// one row per model (summed across harnesses AND effort levels), sorted by model
+// for a deterministic wire order. Cache-CREATION tokens are folded into the 5m
+// write tier — the exact convention the engine's own cost path applies when a
+// record carries only a combined creation count (economics/cost.go) — so a
+// server-side cost re-derivation matches the device's local figure. A model with
+// zero tokens is omitted (honest empty, never a fabricated zero row).
+func usageRowsFromSnapshot(snap snapshot.Snapshot) []pushUsageRow {
+	agg := map[string]*pushUsageRow{}
+	for _, h := range snap.Harnesses {
+		for _, m := range h.Models {
+			if m.Model == "" {
+				continue
+			}
+			row := agg[m.Model]
+			if row == nil {
+				row = &pushUsageRow{Model: m.Model}
+				agg[m.Model] = row
+			}
+			row.InputTokens += m.Tokens.InputTokens
+			row.OutputTokens += m.Tokens.OutputTokens
+			row.CacheReadTokens += m.Tokens.CacheReadTokens
+			row.CacheWrite5mTokens += m.Tokens.CacheCreationTokens
+		}
+	}
+	models := make([]string, 0, len(agg))
+	for model := range agg {
+		models = append(models, model)
+	}
+	sort.Strings(models)
+	out := make([]pushUsageRow, 0, len(models))
+	for _, model := range models {
+		r := agg[model]
+		if r.InputTokens+r.OutputTokens+r.CacheReadTokens+r.CacheWrite5mTokens+r.CacheWrite1hTokens == 0 {
+			continue
+		}
+		out = append(out, *r)
+	}
+	return out
 }
 
 // gzipBytes returns b gzip-compressed — the Content-Encoding: gzip body POST

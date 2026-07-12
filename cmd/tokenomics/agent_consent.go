@@ -200,6 +200,13 @@ func collectCandidateFields(fieldsFile string, stderr *os.File) (map[string]any,
 		cand["economics.rating.tokenomics_multiplier"] = snap.Rating.TokenomicsMultiplier
 		t := snap.Windows.Total.Tokens
 		cand["usage.records.total"] = t.InputTokens + t.OutputTokens
+		// The trailing per-day usage series (usage-scoped): the engine genuinely
+		// carries per-day grain (snapshot.DailySeries), so it is emitted honestly —
+		// never synthesized. The consent chokepoint gates it under `usage`; a device
+		// without that grant drops it (CONSENT-001).
+		if len(snap.DailySeries) > 0 {
+			cand["usage.daily_series"] = snap.DailySeries
+		}
 	}
 	return cand, nil
 }
