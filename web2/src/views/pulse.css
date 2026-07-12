@@ -22,18 +22,15 @@
 .panel-head h2 { font-size: var(--fs-lg); margin: 0; }
 .muted { color: var(--ink-3); font-size: var(--fs-sm); margin: var(--sp-2) 0 0; }
 
-/* -- orchestrated load reveal (§3): bar draws → readouts roll → panels settle,
- *    ≤400ms total. prefers-reduced-motion collapses to final state (tokens.css). */
-@keyframes settle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* -- Pulse-specific bar draw on load reveal. The shared staggered .reveal settle
+ *    now lives in app.css (lifted so every hub gets the §3 entrance). */
 @keyframes draw { from { transform: scaleY(0.001); } to { transform: scaleY(1); } }
-.reveal > * { animation: settle 260ms var(--ease) both; }
-.reveal > *:nth-child(1) { animation-delay: 0ms; }
-.reveal > *:nth-child(2) { animation-delay: 70ms; }
-.reveal > *:nth-child(3) { animation-delay: 140ms; }
-.reveal > *:nth-child(4) { animation-delay: 180ms; }
-.reveal > *:nth-child(5) { animation-delay: 220ms; }
-.reveal > *:nth-child(6) { animation-delay: 260ms; }
 .reveal .xbar-fill, .reveal .xbar-reach { animation: draw 380ms var(--ease) both; transform-origin: bottom; }
+
+/* Column height = remaining spend (taller = less saved). Mute the remaining fill
+ *  so a tall column never reads as "good"; the per-column saved-% label carries
+ *  the win, and .xbar-hint captions it. */
+.xbar-hint { margin: var(--sp-3) 0 0; font-size: var(--fs-micro); color: var(--ink-3); }
 
 /* -- the expanded Platonic bar: per-section columns w/ active-claim fill + a
  *    faint opt↔proven reach band behind it -------------------------------------- */
@@ -66,6 +63,7 @@
   position: relative;
   inline-size: 100%;
   border-radius: var(--r-sm) var(--r-sm) 0 0;
+  opacity: 0.62; /* mute remaining spend — a tall column must not read as a win */
   transition: block-size var(--dur) var(--ease);
 }
 .xbar-label {
@@ -182,7 +180,7 @@
   padding: 1px var(--sp-2);
   border-radius: var(--r-sm);
   color: var(--void);
-  background: var(--sec-6);
+  background: var(--ink-2); /* fallback kind: light slate keeps void text ≥4.5:1 */
   white-space: nowrap;
 }
 .activity-tag.k-deploy { background: var(--sec-3); }

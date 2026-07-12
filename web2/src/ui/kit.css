@@ -10,6 +10,6 @@
 .kit-demo-note { font-size: var(--fs-sm); color: var(--ink-2); margin: 0; }
 
 .kit-demo-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-5); }
-.kit-demo-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-5); }
+.kit-demo-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--sp-5); }
 .kit-demo-controls { display: flex; flex-direction: column; gap: var(--sp-4); }
 .kit-demo-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); }

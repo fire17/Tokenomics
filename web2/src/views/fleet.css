@@ -25,9 +25,11 @@
 /* summary strip: kit stat instruments in a row */
 .fleet-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-4); }
 
-/* the heatboard */
-.heatboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-2); }
+/* the heatboard — a real list of button tiles; fill = viridis multiplier heat */
+.heatboard { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-2); }
+.heatboard > li { display: flex; }
 .htile {
+  inline-size: 100%;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -46,6 +48,10 @@
 .htile.tone-bad { border-inline-start-color: var(--bad); }
 .htile-id { font-size: var(--fs-micro); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .htile-mult { font-size: var(--fs-sm); font-weight: 650; color: var(--ink); }
+.htile-nomult { color: var(--ink-3); font-weight: 500; }
+/* On a viridis fill, the tile's contrast-picked fg (inline) drives the in-tile text. */
+.htile[data-heat] .htile-id, .htile[data-heat] .htile-mult { color: inherit; }
+.htile[data-heat] .htile-id { opacity: 0.85; }
 
 /* filters row */
 .fleet-filters { display: flex; gap: var(--sp-3); align-items: end; flex-wrap: wrap; }
@@ -78,7 +84,6 @@
 .dev-fact dt { color: var(--ink-2); font-size: var(--fs-sm); }
 .dev-fact dd { margin: 0; color: var(--ink); font-size: var(--fs-sm); text-align: end; word-break: break-all; }
 .dev-section { margin-block-start: var(--sp-5); }
-.dev-chat { inline-size: 100%; font: inherit; color: var(--ink-3); background: var(--panel-2); border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
 
 /* live-activity strip (shared SSE channel) */
 .view-fleet .activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }

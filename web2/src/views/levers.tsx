@@ -83,7 +83,7 @@ export default function Levers() {
   const armedMethod = armed ? methods.find((m) => m.id === armed) : null;
 
   return (
-    <main class="hub view-levers">
+    <main class="hub view-levers reveal">
       <header class="hub-head">
         <div>
           <h1>{t('levers.title')}</h1>

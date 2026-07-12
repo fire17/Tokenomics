@@ -3,7 +3,7 @@
 // look/feel and this lane feel-tests its own work. Not in the nav (router registers
 // it out of HUB_ORDER); reachable by URL. Everything here is preview (mock).
 import type { ComponentChildren } from 'preact';
-import { useState, useEffect, useMemo } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import { PreviewPill } from '../wired.js';
 import { t } from '../i18n.js';
 import { loadRouteCss } from '../ui/cssloader.js';
@@ -55,7 +55,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export default function KitDemo() {
-  useMemo(() => void loadRouteCss('kit'), []);
+  useEffect(() => { void loadRouteCss('kit'); }, []);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState('overview');
   const [team, setTeam] = useState<string | null>('core');

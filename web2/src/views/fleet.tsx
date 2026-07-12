@@ -127,7 +127,7 @@ function DeviceDrawer({ dev, onClose }: { dev: DevState; onClose: () => void }) 
 
       <div class="dev-section">
         <div class="panel-head"><h3>{t('fleet.chat')}</h3><PreviewPill surface="fleet.chat" /></div>
-        <input class="dev-chat" disabled placeholder={t('fleet.chatPlaceholder')} aria-label={t('fleet.chat')} />
+        <p class="muted">{t('fleet.chatPlaceholder')}</p>
       </div>
     </Drawer>
   );
@@ -150,7 +150,7 @@ export default function Fleet() {
 
   if (st.kind === 'loading') {
     return (
-      <main class="hub view-fleet">
+      <main class="hub view-fleet reveal">
         <Head />
         <p class="muted" role="status">{t('fleet.loading')}</p>
       </main>
@@ -158,7 +158,7 @@ export default function Fleet() {
   }
   if (st.kind === 'error') {
     return (
-      <main class="hub view-fleet">
+      <main class="hub view-fleet reveal">
         <Head />
         <EmptyState live icon="⚠" title={t('fleet.unavailTitle')} body={t('fleet.unavailBody')}
           action={<button type="button" class="btn-quiet" onClick={() => setNonce((n) => n + 1)}>{t('fleet.retry')}</button>} />
@@ -167,7 +167,7 @@ export default function Fleet() {
   }
   if (st.kind === 'empty') {
     return (
-      <main class="hub view-fleet">
+      <main class="hub view-fleet reveal">
         <Head />
         <EmptyState live tone="positive" icon="◎" title={t('fleet.emptyTitle')} body={t('fleet.emptyBody')} />
       </main>
@@ -211,8 +211,8 @@ export default function Fleet() {
   ];
 
   return (
-    <main class="hub view-fleet">
-      <Head />
+    <main class="hub view-fleet reveal">
+      <Head live />
       <SummaryStrip st={st} />
 
       <section class="panel">
@@ -278,14 +278,16 @@ export default function Fleet() {
   );
 }
 
-function Head() {
+// LIVE tag only when the roster actually loaded (st.kind==='ok'); claiming LIVE
+// over a failed/empty/loading fetch is a false live-claim (honesty creed).
+function Head({ live }: { live?: boolean }) {
   return (
     <header class="hub-head">
       <div>
         <h1>{t('fleet.title')}</h1>
         <p>{t('fleet.sub')}</p>
       </div>
-      <span class="live-dot">{t('fleet.liveTag')}</span>
+      {live ? <span class="live-dot">{t('fleet.liveTag')}</span> : null}
     </header>
   );
 }

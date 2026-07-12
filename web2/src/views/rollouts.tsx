@@ -22,7 +22,7 @@ export default function Rollouts() {
   const [claim, setClaim] = useState<Claim>('realistic');
 
   return (
-    <main class="hub view-rollouts">
+    <main class="hub view-rollouts reveal">
       <header class="hub-head">
         <div>
           <h1>{t('rollouts.title')}</h1>

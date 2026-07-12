@@ -219,7 +219,11 @@ export default function Pulse() {
           <div class="vitals-grid">
             <Vital label={t('pulse.mult')} value={`×${rolledMult.toFixed(2)}`} cap={t('pulse.multCap')} />
             <Vital label={t('pulse.savings')} value={fmtPercent(Math.round(rolledSav))} />
-            <Vital label={t('pulse.effEff')} value={`×${ev.effectiveEfficiency.toFixed(2)}`} />
+            {/* E = q/R only adds information when a quality lever lifts q>1; with q=1
+                it equals the multiplier, so showing both reads as a duplicate. */}
+            {ev.quality > 1.001 && (
+              <Vital label={t('pulse.effEff')} value={`×${ev.effectiveEfficiency.toFixed(2)}`} />
+            )}
             <Vital label={t('pulse.horizon')} value={t('pulse.horizonValue', { n: horizon })} />
             <Vital
               label={t('pulse.burn')}

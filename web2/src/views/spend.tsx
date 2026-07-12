@@ -89,7 +89,7 @@ export default function Spend() {
   const ue = windowUnitEcon(i0, i1);
 
   return (
-    <main class="hub view-spend">
+    <main class="hub view-spend reveal">
       <header class="hub-head">
         <div>
           <h1>{t('spend.title')}</h1>
