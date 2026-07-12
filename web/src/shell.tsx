@@ -111,6 +111,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
         >
           <span class="nav-cluster">
             <RouteLink href="/">{t('nav.home')}</RouteLink>
+            <RouteLink href="/simulator">{t('nav.simulator')}</RouteLink>
           </span>
           {/* Fleet: the read-side fleet surfaces. /fleet is ungated; usage +
               rollout need read_fleet (the spine enforces it too). */}

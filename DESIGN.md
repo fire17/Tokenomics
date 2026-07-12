@@ -386,3 +386,64 @@ hand-rolled, CSP-clean):
 - **Don't** use physical `left`/`right` in layout — use logical properties
   (`inline-size`, `margin-inline`, `inset-inline`) so the console mirrors under
   `dir=rtl` (`styles.css:1388-1392`).
+
+## 7. Signature: the Platonic Context Bar & What-if Simulator (endgame)
+
+The taste-defining hero of the redesign (route `/simulator`, `web/src/views/simulator.tsx`,
+styles under the `/* === endgame: simulator/instrument === */` marker in
+`web/src/styles.css`). Language = **instrument / observatory**: calm at rest, deep on
+demand. The bar is the one memorable object; everything around it stays quiet.
+
+### 7.1 The Section Ramp (data-viz color, not chrome)
+The bar's weighted sections carry a **stable per-section hue** drawn from an analogous,
+luminance-stepped ramp through the viz-teal family — legitimate under **The Teal-Is-Data
+Rule** (these are measurement marks, never status). It is deliberately **not a rainbow**:
+each token steps luminance/hue by a small amount so sections are distinguishable yet read
+as one harmonious family, `--sim-3` being the canonical viz teal (`#3fc0a2`).
+
+- Tokens `--sim-1 … --sim-6` (dark) + a light-theme override block (dark hues that clear
+  ≥3:1 on the white card). Used **only as graphic fills / an 8px section dot** — never as
+  body text — so the looser WCAG graphic floor (3:1) applies, with generous headroom.
+- `--sim-track` = the emptied/saved rail (a quiet neutral); `--sim-reach` = the veil over
+  the opt↔proven uncertainty band.
+
+### 7.2 The numeric-readout (instrument) treatment
+The personality lives in the figures. The hero multiplier is a large, tight, tabular
+readout — `clamp(34–52px)`, weight 660, `letter-spacing:-0.035em`, `.tnum` — with a muted
+`×` prefix; supporting instruments (`Savings`, `Effective-efficiency E=q/R`, `Runway`) sit
+beside it as smaller tabular readouts with uppercase micro-labels — a **car dash, not boxed
+KPI tiles**. Numbers **roll** to their new value (easeOutCubic, `useRoll`) on every
+re-flow; under `prefers-reduced-motion` they snap to the final state.
+
+### 7.3 New component base classes
+- **`.sim-bar` / `.sim-cell` / `.sim-track` / `.sim-seg-{solid,reach,saved}`** — the bar.
+  Each section cell width ∝ its weight; within it three left-to-right segments read the
+  opt/real/proven **band** honestly: `solid` = always-consumed (optimistic remaining),
+  `reach` = the opt↔proven uncertainty (same hue, veiled + a diagonal hatch so it is
+  distinguished by **texture**, not tint alone — Never-Color-Alone), `saved` = guaranteed
+  saved (track). A 1px tick marks the realistic edge. Re-flow animates via a CSS
+  `inline-size` transition (like the rollout rail), so the global reduced-motion rule
+  neutralizes it for free.
+- **`.sim-divider`** — a draggable weight boundary (`role="separator"`, pointer-drag +
+  arrow-key, `aria-valuenow`), renormalizing via `normalizeWeights`.
+- **`.sim-vitals` / `.sim-hero` / `.sim-instrument`** — the instrument cluster.
+- **`.sim-chip`** — a draggable recommendation card (native HTML5 DnD + a keyboard/click
+  arm→apply path; never mouse-only). **`.sim-applied-pill`** — a removable applied mark;
+  `[data-suppressed]` strikes through a non-compounding routing lever.
+- **`.sim-preview`** — the amber **projection** pill (see honesty).
+
+### 7.4 Honesty (the projection creed)
+The simulator is explicitly a **projection**, never measured fleet data — nothing is read
+from the server. The permanent `projection` pill says so, and the **opt/real/proven bands
+ARE the honesty** (the floor you can bank vs. the reach you might get). Non-compounding
+routing levers (`overlapPairs`, mirroring `catalog.go` IncompatibleWith) are **suppressed**
+before evaluation and struck through, so the projection never multiplies two ×3-ish routing
+levers into a fabricated ×6 — it keeps only the stronger, and says so.
+
+### 7.5 Budget note
+Section-ramp tokens + the bar/instrument rules add ~1.4 KB gz to the entry stylesheet. The
+simulator's *view* is code-split (its own JS chunk, off the initial-route budget), but
+`styles.css` ships whole in the first paint — so its CSS is on the `spa_first_paint` cap.
+The redesign should revisit that cap or adopt per-route CSS splitting as more signature
+surfaces land (esbuild's built-in CSS splitting duplicates here, so it needs a
+manifest + link-injection loader — a build-side follow-up).

@@ -2863,3 +2863,258 @@ input.audit-filter[type='date'] {
   }
   .app-nav.app-nav-open a { padding: var(--sp-2) var(--sp-3); }
 }
+
+/* === endgame: simulator/instrument (LANE-HERO) ============================
+   The signature hero — the Platonic Context Bar + what-if simulator (view
+   /simulator, web/src/views/simulator.tsx). Append-only; touches no home/aurora
+   surface (rule 9). Everything below is token-driven so light theme + the global
+   prefers-reduced-motion / focus-visible rules above apply for free. The one new
+   family is the SECTION RAMP — an analogous, luminance-stepped set through the
+   viz-teal family (legitimate data-viz color under Teal-Is-Data), never a
+   rainbow; each section keeps a STABLE hue, used only as a graphic fill/dot
+   (≥3:1 against the bar surface in both themes, with generous headroom). */
+:root {
+  --sim-1: #2ea88a;
+  --sim-2: #34b89a;
+  --sim-3: #3fc0a2; /* == viz teal, the canonical anchor */
+  --sim-4: #46c7b6;
+  --sim-5: #57cdc9;
+  --sim-6: #6fd4d0;
+  --sim-track: #212a39;   /* emptied/saved portion — a quiet neutral rail */
+  --sim-reach: rgba(255, 255, 255, 0.06); /* reach-band veil over the hue */
+}
+
+.view-sim { max-inline-size: 1100px; }
+.sim-head { margin-block-end: var(--sp-5); }
+.sim-title { display: flex; align-items: center; gap: var(--sp-3); }
+.sim-title h2 { margin: 0; }
+.sim-preview {
+  font-size: var(--fs-1);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--warn);
+  background: var(--warn-weak);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-pill);
+  padding: 2px 9px;
+}
+.sim-sub { margin: var(--sp-2) 0 0; max-inline-size: 68ch; }
+
+/* ---- vitals: the instrument cluster (car dash, not boxed KPI tiles) -------- */
+.sim-vitals {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.9fr) 2fr auto;
+  align-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-4) var(--sp-5);
+  margin-block-end: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--accent-weak), transparent 42%),
+    var(--card);
+  box-shadow: var(--shadow);
+}
+.sim-hero { display: flex; flex-direction: column; gap: 2px; }
+.sim-hero-num {
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 660;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--text);
+  display: flex;
+  align-items: baseline;
+}
+.sim-hero-x { font-size: 0.5em; color: var(--muted); margin-inline-end: 0.06em; font-weight: 600; }
+.sim-hero-cap { font-size: var(--fs-1); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.sim-instruments { display: flex; gap: var(--sp-6); flex-wrap: wrap; }
+.sim-instrument { display: flex; flex-direction: column; gap: 1px; min-inline-size: 96px; }
+.sim-instrument-val { font-size: 22px; font-weight: 640; letter-spacing: -0.02em; line-height: 1.1; color: var(--text); }
+.sim-instrument-label { font-size: var(--fs-1); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.sim-instrument-sub { font-size: var(--fs-1); color: var(--muted); }
+
+.sim-claimseg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-pill); overflow: hidden; }
+.sim-claim {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2);
+  font-weight: 600;
+  padding: 5px 12px;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+.sim-claim + .sim-claim { border-inline-start: 1px solid var(--border); }
+.sim-claim:hover { background: var(--card-2); }
+.sim-claim[data-on] { background: var(--accent); color: #fff; }
+
+/* ---- the bar ------------------------------------------------------------- */
+.sim-bar {
+  display: flex;
+  align-items: stretch;
+  inline-size: 100%;
+  block-size: 118px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  padding: 3px;
+  overflow: hidden;
+}
+.sim-bar.sim-arming { outline: 2px dashed var(--accent-line); outline-offset: 3px; }
+.sim-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 34px;
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+  cursor: default;
+  transition: inline-size 0.35s cubic-bezier(0.22, 0.61, 0.36, 1), background 0.15s;
+}
+.sim-cell + .sim-cell { margin-inline-start: 0; }
+.sim-cell[data-droppable] { background: var(--accent-weak); cursor: copy; }
+.sim-arming .sim-cell[data-droppable] { outline: 1px solid var(--accent-line); outline-offset: -1px; }
+.sim-track {
+  position: relative;
+  display: flex;
+  block-size: 46px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--sim-track);
+}
+.sim-seg { block-size: 100%; transition: inline-size 0.35s cubic-bezier(0.22, 0.61, 0.36, 1); }
+.sim-seg-solid { border-start-start-radius: var(--r-sm); border-end-start-radius: var(--r-sm); }
+/* reach = opt↔proven uncertainty: same hue, veiled + a diagonal hatch so it is
+   distinguishable by TEXTURE, not tint alone (Never-Color-Alone). */
+.sim-seg-reach { position: relative; opacity: 0.55; }
+.sim-seg-reach::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(-45deg, var(--sim-reach) 0 3px, transparent 3px 6px);
+}
+.sim-seg-saved { background: transparent; }
+.sim-realistic-tick { position: absolute; inset-block: 0; inline-size: 2px; background: var(--text); opacity: 0.8; }
+.sim-cell[data-over] .sim-track { box-shadow: inset 0 0 0 1px var(--warn); }
+.sim-cell-cap { display: flex; align-items: center; gap: 6px; margin-block-start: var(--sp-2); min-block-size: 16px; }
+.sim-cell-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; flex: 0 0 auto; }
+.sim-cell-name { font-size: var(--fs-1); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-cell-pct { font-size: var(--fs-1); color: var(--muted); margin-inline-start: auto; }
+.sim-over { font-size: var(--fs-1); color: var(--warn); font-weight: 650; margin-block-start: 2px; }
+.sim-cell-applied { display: flex; flex-wrap: wrap; gap: 3px; margin-block-start: 4px; }
+
+/* draggable weight divider */
+.sim-divider {
+  flex: 0 0 auto;
+  inline-size: 12px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sim-divider-grip { inline-size: 2px; block-size: 40px; border-radius: var(--r-pill); background: var(--border); transition: background 0.15s; }
+.sim-divider:hover .sim-divider-grip, .sim-divider:focus-visible .sim-divider-grip { background: var(--accent); block-size: 54px; }
+
+/* whole-bar drop zone */
+.sim-bardrop {
+  margin-block-start: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: var(--fs-2);
+  text-align: center;
+  cursor: default;
+}
+.sim-bardrop[data-droppable] { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-weak); cursor: copy; }
+
+.sim-barapplied { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-block-start: var(--sp-3); }
+.sim-legend-label { font-size: var(--fs-1); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; }
+.sim-applied-pill {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-1);
+  border-radius: var(--r-pill);
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.sim-applied-pill:hover { border-color: var(--crit); color: var(--crit); }
+.sim-applied-pill[data-suppressed] { opacity: 0.5; text-decoration: line-through; }
+.sim-suppressed {
+  margin-block-start: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: 3px solid var(--warn);
+  background: var(--warn-weak);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-2);
+  color: var(--text-2);
+  max-inline-size: 72ch;
+}
+
+/* legend */
+.sim-legend { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-block-start: var(--sp-4); font-size: var(--fs-1); color: var(--muted); }
+.sim-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.sim-key { inline-size: 16px; block-size: 10px; border-radius: var(--r-sm); }
+.sim-key-solid { background: var(--sim-3); }
+.sim-key-reach { background: var(--sim-3); opacity: 0.55; background-image: repeating-linear-gradient(-45deg, rgba(255,255,255,0.14) 0 3px, transparent 3px 6px); }
+.sim-key-saved { background: var(--sim-track); }
+.sim-key-tick { position: static; inline-size: 2px; block-size: 12px; opacity: 0.8; }
+
+/* recommendation tray */
+.sim-tray { margin-block-start: var(--sp-6); }
+.sim-tray-head { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; }
+.sim-tray-head h3 { margin: 0; }
+.sim-arm-hint { font-size: var(--fs-2); color: var(--text-2); }
+.sim-chips { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sim-chip {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: start;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  border-radius: var(--r-md);
+  padding: 7px 11px;
+  cursor: grab;
+  box-shadow: var(--shadow);
+}
+.sim-chip:hover { border-color: var(--accent-line); background: var(--card-2); }
+.sim-chip:active { cursor: grabbing; }
+.sim-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-weak); box-shadow: 0 0 0 1px var(--accent) inset; }
+.sim-chip-name { font-size: var(--fs-3); font-weight: 600; }
+.sim-chip-meta { display: flex; gap: 8px; font-size: var(--fs-1); color: var(--muted); }
+.sim-chip-plane { text-transform: uppercase; letter-spacing: 0.05em; font-weight: 650; }
+.sim-chip-prov { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sim-actions { display: flex; gap: var(--sp-2); margin-block-start: var(--sp-4); }
+.sim-foot { margin-block-start: var(--sp-3); max-inline-size: 72ch; font-size: var(--fs-2); }
+
+@media (max-width: 820px) {
+  .sim-vitals { grid-template-columns: 1fr; gap: var(--sp-4); }
+  .sim-claimseg { justify-self: start; }
+  .sim-bar { block-size: 132px; }
+}
+
+/* section-ramp light-theme override (dark hues clear ≥3:1 on the white card) */
+@media (prefers-color-scheme: light) {
+  :root {
+    --sim-1: #0b6b45;
+    --sim-2: #0d7358;
+    --sim-3: #0f7a6b;
+    --sim-4: #10727a;
+    --sim-5: #0e667f;
+    --sim-6: #285e57;
+    --sim-track: #dfe4ec;
+    --sim-reach: rgba(0, 0, 0, 0.08);
+  }
+}

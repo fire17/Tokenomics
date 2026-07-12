@@ -26,6 +26,7 @@ import {
   DeployView,
   DevDetailView,
   DevSkillsView,
+  SimulatorView,
   SkillView,
 } from './lazyviews.jsx';
 
@@ -45,6 +46,7 @@ function routeTitle(path: string): string {
   const label = (() => {
     switch (path) {
       case '/': return t('nav.home');
+      case '/simulator': return t('nav.simulator');
       case '/fleet': return t('nav.fleet');
       case '/usage': return t('nav.usage');
       case '/configs': return t('nav.configs');
@@ -105,6 +107,9 @@ export function Router() {
 
   if (path === '/') {
     return <HomeView />;
+  }
+  if (path === '/simulator') {
+    return <SimulatorView />;
   }
   if (path === '/fleet') {
     return <FleetView />;

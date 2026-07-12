@@ -65,6 +65,7 @@ function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string)
 // Names + prop shapes mirror the real views so router.tsx only swaps the import
 // source. `.jsx` specifiers resolve to the `.tsx` sources (repo convention).
 
+export const SimulatorView = lazyView<Record<never, never>>(() => import('./views/simulator.jsx'), 'SimulatorView');
 export const ConfigsView = lazyView<Record<never, never>>(() => import('./views/configs.jsx'), 'ConfigsView');
 export const DeployView = lazyView<Record<never, never>>(() => import('./views/deploy.jsx'), 'DeployView');
 export const AuditView = lazyView<Record<never, never>>(() => import('./views/audit.jsx'), 'AuditView');
