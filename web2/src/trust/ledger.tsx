@@ -24,7 +24,7 @@ export function ProvenanceLedger() {
           <span class="readout">{fx(r.mult)}</span>
           <ProvenancePopover
             label={r.label} value={fx(r.mult)} provenance={r.provenance}
-            formula="E = q / R  (realistic band, population-default bar)"
+            formula={t('trust.ledger.formula')}
             inputs={r.sections.length ? [{ label: t('trust.ledger.colTouches'), value: r.sections.join(', ') }] : [{ label: t('trust.ledger.colTouches'), value: t('levers.card.wholeBar') }]}
             band={{ proven: fx(r.band.proven), realistic: fx(r.band.realistic), optimistic: fx(r.band.optimistic) }}
           />

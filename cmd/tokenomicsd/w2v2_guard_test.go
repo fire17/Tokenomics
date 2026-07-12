@@ -399,7 +399,7 @@ func TestV2KitOffFirstPaint(t *testing.T) {
 // route + kit primitives route their copy through t() (VAL-UI-007 — no hardcoded UI).
 func TestV2KitContract(t *testing.T) {
 	barrel := readRepoFile(t, "web2/src/ui/kit.ts")
-	for _, sym := range []string{"Table", "LineChart", "Sparkline", "StackedBars", "Pareto", "StatInstrument", "CommandPalette", "ToastHost", "NotificationCenter", "Drawer", "Tabs", "Combobox", "DatePicker", "RangePicker", "ProvenancePopover", "EmptyState"} {
+	for _, sym := range []string{"Table", "LineChart", "Sparkline", "StackedBars", "Pareto", "StatInstrument", "CommandPalette", "ToastHost", "NotificationCenter", "Drawer", "Tabs", "SegmentedControl", "Combobox", "DatePicker", "RangePicker", "ProvenancePopover", "EmptyState"} {
 		mustContain(t, "kit.ts", barrel, sym)
 	}
 
@@ -452,6 +452,16 @@ func TestV2Trust(t *testing.T) {
 	for _, s := range []string{"Tabs", "t("} {
 		mustContain(t, "trust.tsx", trustView, s)
 	}
+	// Every selector in the hub CSS is scoped under .view-trust (no cross-hub bleed),
+	// and text-bearing accent buttons use the AA-contrast --accent-strong token.
+	trustCSS := readRepoFile(t, "web2/src/views/trust.css")
+	for _, ln := range strings.Split(trustCSS, "\n") {
+		s := strings.TrimSpace(ln)
+		if strings.HasPrefix(s, ".") && !strings.HasPrefix(s, ".view-trust") {
+			t.Errorf("trust.css: unscoped selector %q — must be under .view-trust", s)
+		}
+	}
+	mustContain(t, "trust.css", trustCSS, "--accent-strong")
 }
 
 // TestV2Org pins the Org hub (FRONTEND-V2-DESIGN.md §2.7): the LIVE admin plane
@@ -479,6 +489,17 @@ func TestV2Org(t *testing.T) {
 		mustContain(t, "admins.tsx", admins, s)
 	}
 	mustContain(t, "org.tsx", readRepoFile(t, "web2/src/views/org.tsx"), "t(")
+	// The tenant picker is the keyboard-correct kit SegmentedControl.
+	mustContain(t, "settings.tsx", readRepoFile(t, "web2/src/org/settings.tsx"), "SegmentedControl")
+	// Every selector in the hub CSS is scoped under .view-org (no cross-hub bleed).
+	orgCSS := readRepoFile(t, "web2/src/views/org.css")
+	for _, ln := range strings.Split(orgCSS, "\n") {
+		s := strings.TrimSpace(ln)
+		if strings.HasPrefix(s, ".") && !strings.HasPrefix(s, ".view-org") {
+			t.Errorf("org.css: unscoped selector %q — must be under .view-org", s)
+		}
+	}
+	mustContain(t, "org.css", orgCSS, "--accent-strong")
 }
 
 // TestV2Chrome pins the global chrome (FRONTEND-V2-DESIGN.md §2 chrome): the shell

@@ -58,8 +58,8 @@ export function ApprovalsInbox() {
     if (state.kind === 'error') {
       const msg = state.status === 403 ? t('trust.appr.forbidden') : state.status === 401 ? t('trust.signin') : t('trust.appr.error');
       return (
-        <EmptyState icon="⚠" title={msg} live
-          action={state.status !== 403 ? <button type="button" class="kit-btn-ghost" onClick={() => setNonce((n) => n + 1)}>{t('trust.retry')}</button> : undefined} />
+        <EmptyState icon="⚠" title={msg} variant="error"
+          action={state.status !== 403 ? <button type="button" class="tt-btn" onClick={() => setNonce((n) => n + 1)}>{t('trust.retry')}</button> : undefined} />
       );
     }
     const pending = state.items.filter((a) => a.state === 'pending');
@@ -82,7 +82,7 @@ export function ApprovalsInbox() {
                 </div>
                 <div class="trust-appr-meta">
                   {a.expires_at ? <Countdown to={a.expires_at} /> : <span class="trust-muted">{t('trust.appr.noExpiry')}</span>}
-                  <button type="button" class="kit-btn-ghost" onClick={() => setDetail(a)}>{t('trust.appr.detail')}</button>
+                  <button type="button" class="tt-btn" onClick={() => setDetail(a)}>{t('trust.appr.detail')}</button>
                   <button type="button" class="trust-btn-ok" disabled={mine || expired || busy === a.id}
                     title={mine ? t('trust.appr.self') : expired ? t('trust.appr.expiredNote') : undefined}
                     onClick={() => act(a, 'approve')}>{t('trust.appr.approve')}</button>

@@ -27,6 +27,9 @@ export type { DrawerProps } from './drawer.js';
 export { Tabs } from './tabs.js';
 export type { TabItem, TabsProps } from './tabs.js';
 
+export { SegmentedControl } from './segmented.js';
+export type { SegmentedOption, SegmentedControlProps } from './segmented.js';
+
 export { Combobox } from './combobox.js';
 export type { Option, ComboboxProps } from './combobox.js';
 

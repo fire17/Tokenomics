@@ -25,13 +25,17 @@
   /* -- ink: body ≥4.5:1 on --surface --------------------------------------- */
   --ink: #e7edf7;       /* primary text */
   --ink-2: #a7b4cd;     /* secondary */
-  --ink-3: #6b7899;     /* tertiary / captions (≥4.5:1 on surface) */
+  --ink-3: #8592b4;     /* tertiary / captions — 5.58:1 on --panel, ≥4.5 AA (was #6b7899 @ 3.94) */
 
   /* -- the one accent: electric violet, for ACTION only -------------------- */
   --accent: #7c5cff;
   --accent-hi: #9a80ff; /* hover */
   --accent-ink: #c9bcff;/* accent-colored text (raised contrast for AA) */
   --accent-soft: #7c5cff26; /* 15% wash for selected/active fills */
+  /* text-bearing accent surfaces: neither white nor black clears 4.5 on the raw
+   * #7c5cff (4.35), so buttons use --accent-strong as their background. */
+  --accent-strong: #6a45e8;      /* white text = 5.79:1 AA */
+  --accent-contrast-ink: #ffffff; /* the readable ink on --accent-strong */
 
   /* -- section ramp: 6 stable DATA hues (cool teal→blue→green family, held
    *    clear of the violet accent so data never reads as an action) -------- */
@@ -98,6 +102,8 @@
   --accent-hi: #4a25c9;
   --accent-ink: #4a25c9;
   --accent-soft: #5b34e01a;
+  --accent-strong: #5b34e0;       /* white text = 6.97:1 AA */
+  --accent-contrast-ink: #ffffff;
   --sec-1: #0d9488;
   --sec-2: #0891b2;
   --sec-3: #0284c7;
@@ -126,6 +132,8 @@
     --accent-hi: #4a25c9;
     --accent-ink: #4a25c9;
     --accent-soft: #5b34e01a;
+  --accent-strong: #5b34e0;       /* white text = 6.97:1 AA */
+  --accent-contrast-ink: #ffffff;
     --sec-1: #0d9488;
     --sec-2: #0891b2;
     --sec-3: #0284c7;

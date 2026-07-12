@@ -59,8 +59,8 @@ export function AdminsRoles() {
     { id: 'teams', header: t('org.admins.colTeams'),
       cell: (a) => (
         <span class="org-teams">
-          {(a.teams && a.teams.length) ? a.teams.map((tm) => <span key={tm} class="org-team-chip">{tm === '*' ? t('org.admins.fleet') : tm}</span>) : <span class="trust-muted">{t('org.admins.fleet')}</span>}
-          {canManage ? <button type="button" class="kit-btn-ghost" disabled={busy === a.sub} onClick={() => setTeamsFor(a)}>{t('org.admins.editTeams')}</button> : null}
+          {(a.teams && a.teams.length) ? a.teams.map((tm) => <span key={tm} class="org-team-chip">{tm === '*' ? t('org.admins.fleet') : tm}</span>) : <span class="og-muted">{t('org.admins.fleet')}</span>}
+          {canManage ? <button type="button" class="og-btn" disabled={busy === a.sub} onClick={() => setTeamsFor(a)}>{t('org.admins.editTeams')}</button> : null}
         </span>
       ) },
     { id: 'created', header: t('org.admins.colCreated'), sortValue: (a) => a.created_at, cell: (a) => fmtDate(a.created_at) },
@@ -71,14 +71,14 @@ export function AdminsRoles() {
       <section class="panel org-admins" aria-labelledby="org-admins-h">
         <div class="panel-head">
           <h2 id="org-admins-h">{t('org.admins.title')}</h2>
-          <span class="trust-live-dot">{t('trust.live')}</span>
+          <span class="og-live-dot">{t('trust.live')}</span>
         </div>
-        {state.kind === 'loading' && <p class="trust-muted" role="status">{t('org.admins.loading')}</p>}
+        {state.kind === 'loading' && <p class="og-muted" role="status">{t('org.admins.loading')}</p>}
         {state.kind === 'error' && (
-          <EmptyState icon="⚠" live
+          <EmptyState icon="⚠" variant="error"
             title={state.status === 403 ? t('org.admins.forbidden') : state.status === 401 ? t('trust.signin') : t('org.admins.error')}
             body={state.status === 403 ? t('org.admins.forbiddenBody') : undefined}
-            action={state.status !== 403 ? <button type="button" class="kit-btn-ghost" onClick={() => setNonce((n) => n + 1)}>{t('trust.retry')}</button> : undefined} />
+            action={state.status !== 403 ? <button type="button" class="og-btn" onClick={() => setNonce((n) => n + 1)}>{t('trust.retry')}</button> : undefined} />
         )}
         {state.kind === 'ok' && (
           state.items.length === 0
@@ -86,7 +86,7 @@ export function AdminsRoles() {
             : <Table columns={columns} rows={state.items} rowKey={(a) => a.sub} caption={t('org.admins.title')}
                 searchText={(a) => `${a.sub} ${a.email ?? ''} ${a.role}`} filterPlaceholder={t('org.admins.filter')} initialSort={{ col: 'role', dir: 'asc' }} />
         )}
-        {!canManage && me ? <p class="trust-note">{t('org.admins.readonly')}</p> : null}
+        {!canManage && me ? <p class="og-note">{t('org.admins.readonly')}</p> : null}
       </section>
 
       <PermissionMatrix />
@@ -104,20 +104,20 @@ function TeamsEditor({ admin, busy, onSave }: { admin: Admin; busy: boolean; onS
   const add = () => { const v = draft.trim(); if (v && !teams.includes(v)) setTeams([...teams, v]); setDraft(''); };
   return (
     <div class="org-teams-editor">
-      <p class="trust-note">{t('org.admins.teamsHint', { sub: admin.sub })}</p>
+      <p class="og-note">{t('org.admins.teamsHint', { sub: admin.sub })}</p>
       <ul class="org-team-list">
-        {teams.length === 0 ? <li class="trust-muted">{t('org.admins.fleet')}</li> : teams.map((tm) => (
-          <li key={tm} class="org-team-chip">{tm}<button type="button" class="kit-icon-btn" aria-label={t('org.admins.removeTeam', { team: tm })} onClick={() => setTeams(teams.filter((x) => x !== tm))}>✕</button></li>
+        {teams.length === 0 ? <li class="og-muted">{t('org.admins.fleet')}</li> : teams.map((tm) => (
+          <li key={tm} class="org-team-chip">{tm}<button type="button" class="og-iconbtn" aria-label={t('org.admins.removeTeam', { team: tm })} onClick={() => setTeams(teams.filter((x) => x !== tm))}>✕</button></li>
         ))}
       </ul>
       <div class="org-team-add">
         <input class="kit-input" value={draft} placeholder={t('org.admins.addTeam')} aria-label={t('org.admins.addTeam')}
           onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-        <button type="button" class="kit-btn-ghost" onClick={add}>{t('org.admins.add')}</button>
+        <button type="button" class="og-btn" onClick={add}>{t('org.admins.add')}</button>
       </div>
       <div class="org-teams-save">
-        <button type="button" class="trust-btn-ok" disabled={busy} onClick={() => onSave(teams)}>{t('org.admins.saveTeams')}</button>
+        <button type="button" class="og-btn-ok" disabled={busy} onClick={() => onSave(teams)}>{t('org.admins.saveTeams')}</button>
       </div>
     </div>
   );
@@ -129,7 +129,7 @@ function PermissionMatrix() {
       <div class="panel-head">
         <h2 id="org-matrix-h">{t('org.matrix.title')}</h2>
       </div>
-      <p class="trust-note">{t('org.matrix.sub')}</p>
+      <p class="og-note">{t('org.matrix.sub')}</p>
       <div class="org-matrix-scroll">
         <table class="org-matrix">
           <thead>

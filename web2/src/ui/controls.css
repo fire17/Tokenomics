@@ -31,6 +31,17 @@
 .kit-tabpanel { padding-block-start: var(--sp-4); }
 .kit-tabpanel:focus-visible { outline-offset: -2px; }
 
+/* -- SegmentedControl ------------------------------------------------------- */
+.kit-seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--panel-2); border-radius: var(--r-md); }
+.kit-seg-opt {
+  font: inherit; font-size: var(--fs-sm); font-weight: 550; color: var(--ink-2);
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
+  padding: var(--sp-1) var(--sp-3); cursor: pointer;
+}
+.kit-seg-opt:hover:not(:disabled) { color: var(--ink); }
+.kit-seg-opt[aria-checked="true"] { color: var(--ink); background: var(--panel); border-color: var(--hairline-2); }
+.kit-seg-opt:disabled { opacity: 0.45; cursor: not-allowed; }
+
 /* -- Combobox --------------------------------------------------------------- */
 .kit-combo { position: relative; inline-size: 100%; max-inline-size: 320px; }
 .kit-combo-field { position: relative; display: flex; align-items: center; }
@@ -78,7 +89,7 @@
 }
 .kit-cal-day:hover:not(:disabled) { background: var(--panel-2); color: var(--ink); }
 .kit-cal-day.in-range { background: var(--accent-soft); color: var(--ink); border-radius: 0; }
-.kit-cal-day.is-selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+.kit-cal-day.is-selected { background: var(--accent-strong); color: var(--accent-contrast-ink); border-color: var(--accent-strong); }
 .kit-cal-day:disabled { opacity: 0.32; cursor: not-allowed; }
 .kit-date-timetz { display: flex; align-items: center; gap: var(--sp-3); margin-block-start: var(--sp-3); padding-block-start: var(--sp-3); border-block-start: 1px solid var(--hairline); }
 .kit-date-time { display: inline-flex; align-items: center; gap: 2px; }
@@ -87,6 +98,8 @@
 .kit-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; padding: var(--sp-6) var(--sp-5); color: var(--ink-2); }
 .kit-empty-mark { inline-size: 44px; block-size: 44px; display: grid; place-items: center; border-radius: var(--r-md); border: 1px dashed var(--hairline-2); color: var(--ink-3); font-size: var(--fs-xl); }
 .kit-empty.tone-positive .kit-empty-mark { border-style: solid; border-color: var(--accent); color: var(--accent-ink); }
+.kit-empty.is-error .kit-empty-mark { border-style: solid; border-color: var(--bad); color: var(--bad); }
+.kit-empty.is-error .kit-empty-title { color: var(--bad); }
 .kit-empty-title { font-size: var(--fs-lg); margin: 0; color: var(--ink); }
 .kit-empty-body { margin: 0; max-inline-size: 44ch; font-size: var(--fs-sm); }
 .kit-empty-action { margin-block-start: var(--sp-2); }

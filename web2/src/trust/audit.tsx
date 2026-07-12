@@ -55,7 +55,7 @@ export function AuditStory() {
     const msg = state.status === 403 ? t('trust.audit.forbidden') : state.status === 401 ? t('trust.signin') : t('trust.audit.error');
     return (
       <section class="panel trust-audit"><Head />
-        <EmptyState icon="⚠" title={msg} live action={state.status !== 403 ? <button type="button" class="kit-btn-ghost" onClick={() => setNonce((n) => n + 1)}>{t('trust.retry')}</button> : undefined} />
+        <EmptyState icon="⚠" title={msg} variant="error" action={state.status !== 403 ? <button type="button" class="tt-btn" onClick={() => setNonce((n) => n + 1)}>{t('trust.retry')}</button> : undefined} />
       </section>
     );
   }
@@ -68,7 +68,10 @@ export function AuditStory() {
     { id: 'at', header: t('trust.audit.colAt'), sortValue: (e) => e.at, cell: (e) => fmtDate(e.at) },
     { id: 'actor', header: t('trust.audit.colActor'), sortValue: (e) => e.actor, cell: (e) => <span class="mono">{e.actor || '—'}</span> },
     { id: 'role', header: t('trust.audit.colRole'), sortValue: (e) => e.role, cell: (e) => <span class="trust-role-chip">{e.role || '—'}</span> },
-    { id: 'action', header: t('trust.audit.colAction'), sortValue: (e) => e.action, cell: (e) => <span class={e.detail?.alert ? 'trust-audit-alert' : ''}>{e.action}</span> },
+    { id: 'action', header: t('trust.audit.colAction'), sortValue: (e) => e.action,
+      cell: (e) => e.detail?.alert
+        ? <span class="trust-audit-alert" aria-label={t('trust.audit.alertRow', { action: e.action })}><span class="trust-audit-alert-mark" aria-hidden="true">▲ </span>{e.action}</span>
+        : <span>{e.action}</span> },
     { id: 'target', header: t('trust.audit.colTarget'), cell: (e) => <span class="mono">{e.target || '—'}</span> },
     { id: 'hash', header: t('trust.audit.colHash'), cell: (e) => <span class="mono trust-hash" title={e.entry_hash}>{short(e.entry_hash)}</span> },
   ];
@@ -89,9 +92,9 @@ export function AuditStory() {
         ) : null}
       </div>
       <div class="trust-audit-actions">
-        <button type="button" class="kit-btn-ghost" disabled={verifying} onClick={runVerify}>{verifying ? t('trust.audit.verifying') : t('trust.audit.verify')}</button>
-        <a class="kit-btn-ghost" href={AUDIT_EXPORT_URL} download>{t('trust.audit.ndjson')}</a>
-        <button type="button" class="kit-btn-ghost" onClick={() => downloadCsv(entries)}>{t('trust.audit.csv')}</button>
+        <button type="button" class="tt-btn" disabled={verifying} onClick={runVerify}>{verifying ? t('trust.audit.verifying') : t('trust.audit.verify')}</button>
+        <a class="tt-btn" href={AUDIT_EXPORT_URL} download>{t('trust.audit.ndjson')}</a>
+        <button type="button" class="tt-btn" onClick={() => downloadCsv(entries)}>{t('trust.audit.csv')}</button>
       </div>
       {entries.length === 0 ? (
         <EmptyState icon="◫" title={t('trust.audit.empty')} body={t('trust.audit.emptyBody')} live />

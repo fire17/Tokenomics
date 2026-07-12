@@ -19,12 +19,16 @@ export interface EmptyStateProps {
   /** Announce to assistive tech when this appears as a live result (e.g. a search
    *  that returned nothing). Default false: a static section is not a status. */
   live?: boolean;
+  /** 'error' turns the empty into an assertive error region (role="alert") and
+   *  tints it — for a failed load, not just a genuine-empty result. */
+  variant?: 'default' | 'error';
 }
 
-export function EmptyState({ icon, title, body, action, tone = 'neutral', live = false }: EmptyStateProps) {
+export function EmptyState({ icon, title, body, action, tone = 'neutral', live = false, variant = 'default' }: EmptyStateProps) {
   useKitCss('controls');
+  const role = variant === 'error' ? 'alert' : live ? 'status' : undefined;
   return (
-    <div class={`kit-empty tone-${tone}`} role={live ? 'status' : undefined}>
+    <div class={`kit-empty tone-${tone}${variant === 'error' ? ' is-error' : ''}`} role={role}>
       <span class="kit-empty-mark" aria-hidden="true">{icon ?? '◫'}</span>
       <h3 class="kit-empty-title">{title}</h3>
       {body ? <p class="kit-empty-body">{body}</p> : null}

@@ -2,12 +2,15 @@
  * toasts, NotificationCenter, ProvenancePopover). Loaded on demand. */
 
 .kit-icon-btn {
+  position: relative;
   font: inherit; color: var(--ink-2); background: transparent;
   border: 1px solid transparent; border-radius: var(--r-sm);
   inline-size: 28px; block-size: 28px; line-height: 1; cursor: pointer;
   display: inline-grid; place-items: center;
 }
 .kit-icon-btn:hover { color: var(--ink); background: var(--panel-2); }
+/* Invisible ≥44px hit target (WCAG 2.5.5) without visual bloat. */
+.kit-icon-btn::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; inline-size: 44px; block-size: 44px; transform: translate(-50%, -50%); }
 
 .kit-scrim {
   position: fixed; inset: 0; z-index: 40;

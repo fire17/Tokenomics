@@ -25,7 +25,7 @@ export function Receipts() {
     { id: 'pct', header: t('trust.rcpt.colSavings'), align: 'end', sortValue: (r) => r.savingsPct, cell: (r) => <span class="readout">{fmtPercent(Math.round(r.savingsPct * 100))}</span> },
     { id: 'usd', header: t('trust.rcpt.colUsd'), align: 'end', sortValue: (r) => r.savingsUsd, cell: (r) => <span class="readout">{fmtCurrency(r.savingsUsd)}</span> },
     { id: 'methods', header: t('trust.rcpt.colMethods'), align: 'end', sortValue: (r) => r.methods, cell: (r) => <span class="readout">{r.methods}</span> },
-    { id: 'export', header: '', cell: (r) => <button type="button" class="kit-btn-ghost" onClick={() => exportReceipt(r)}>{t('trust.rcpt.export')}</button> },
+    { id: 'export', header: '', cell: (r) => <button type="button" class="tt-btn" onClick={() => exportReceipt(r)}>{t('trust.rcpt.export')}</button> },
   ];
   return (
     <section class="panel trust-receipts" aria-labelledby="trust-rcpt-h">
