@@ -29,4 +29,11 @@ assert(fmtNumber(1234567) === '1,234,567', 'en-US grouping via Intl.NumberFormat
 assert(fmtPercent(42) === '42%', 'percent via Intl');
 setLocale('en-US');
 
-console.log('v2 i18n OK: t() catalog swap + fallback, Intl.* reused from v1 (VAL-UI-007/008)');
+// Levers hub copy resolves + interpolates (VAL-UI-007) — the migrated simulator +
+// catalog/plans/goal panels route ALL copy through t().
+assert(t('levers.title') === 'Levers', 'levers hub key resolves');
+assert(t('sim.heroCap').length > 0, 'migrated simulator copy resolves through t()');
+assert(t('plane.price') === 'price', 'lever plane enum resolves through t()');
+assert(t('levers.plans.stackSize', { n: 3, w: 1 }) === '3 applied · 1 weight edits', 'levers copy interpolates {params}');
+
+console.log('v2 i18n OK: t() catalog swap + fallback, Intl.* reused from v1, levers copy (VAL-UI-007/008)');
