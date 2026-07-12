@@ -130,6 +130,18 @@ type Profile struct {
 	// (#2) — it is set the first time the user dismisses the card so the onboarding
 	// card shows once, not on every launch. Off by default so new users see it.
 	FirstRunCardSeen bool `json:"first_run_card_seen,omitempty"`
+
+	// UsageMix is the per-user activity-mix vector: section id → dollar-share weight
+	// of the Platonic Context Bar (the sections in econ.DefaultSections). It is the
+	// DATA HOME for the three-tier weighting (population default → per-user → manual):
+	// empty/unset means "use the population default", a populated map re-weights the
+	// bar via econ.SectionsFromMix. Forward-tolerant + omitempty, so an older
+	// profile.json without it loads unchanged and needs no migration.
+	//
+	// ponytail: populated today only by a manual edit; the background-analysis writer
+	// that derives these weights from real usage traces is a later hook that writes
+	// this same map — no schema change when it lands.
+	UsageMix map[string]float64 `json:"usage_mix,omitempty"`
 }
 
 // Path returns the profile's absolute path inside the tool config dir
