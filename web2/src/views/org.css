@@ -1,3 +1,58 @@
-/* Org hub CSS chunk — loaded on demand (ui/cssloader.ts). The Org lane (W2) fills
- * this with the permission matrix, SSO, branding/theming, and billing styling. */
-.view-org .es-mark { color: var(--sec-1); border-color: color-mix(in srgb, var(--sec-1) 50%, var(--hairline-2)); }
+/* Org hub CSS — loaded on demand (dist/org.css). Tokens only; 11px floor; RTL-safe. */
+
+.view-org { display: flex; flex-direction: column; gap: var(--sp-4); max-inline-size: 1180px; }
+.settle { animation: org-settle 260ms var(--ease) both; }
+@keyframes org-settle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block-end: var(--sp-4); }
+.panel-head h2, .panel-head h3 { margin: 0; font-size: var(--fs-lg); }
+
+/* shared helpers (duplicated per-chunk so the hub is self-contained) */
+.trust-muted { color: var(--ink-3); font-size: var(--fs-sm); }
+.trust-note { margin: var(--sp-2) 0 0; color: var(--ink-3); font-size: var(--fs-sm); max-inline-size: 72ch; }
+.trust-live-dot { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-micro); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ok); }
+.trust-live-dot::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: var(--r-pill); background: var(--ok); }
+.trust-btn-ok { font: inherit; font-size: var(--fs-sm); font-weight: 600; border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); cursor: pointer; border: 1px solid transparent; color: #fff; background: var(--accent); }
+.trust-btn-ok:hover:not(:disabled) { background: var(--accent-hi); }
+.trust-btn-ok:disabled { opacity: 0.45; cursor: not-allowed; }
+.kit-btn-ghost { font: inherit; font-size: var(--fs-sm); color: var(--ink-2); background: transparent; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.kit-btn-ghost:hover { color: var(--ink); border-color: var(--accent); }
+.kit-icon-btn { font: inherit; color: var(--ink-2); background: transparent; border: 0; border-radius: var(--r-sm); inline-size: 22px; block-size: 22px; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; }
+.kit-icon-btn:hover { color: var(--ink); background: var(--panel-2); }
+.kit-input { inline-size: 100%; font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--panel-2); border: 1px solid var(--hairline-2); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
+
+.org-adminsroles { display: flex; flex-direction: column; gap: var(--sp-4); }
+
+/* -- admins & roles --------------------------------------------------------- */
+.org-role-chip { font-size: var(--fs-sm); color: var(--ink); background: var(--panel-2); border-radius: var(--r-sm); padding: 1px var(--sp-2); }
+.org-teams { display: inline-flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+.org-team-chip { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-micro); color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--hairline-2); border-radius: var(--r-pill); padding: 1px var(--sp-2); }
+.org-teams-editor { display: flex; flex-direction: column; gap: var(--sp-3); }
+.org-team-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.org-team-add { display: flex; gap: var(--sp-2); }
+.org-teams-save { display: flex; justify-content: flex-end; }
+
+/* -- permission matrix ------------------------------------------------------ */
+.org-matrix-scroll { overflow-x: auto; }
+.org-matrix { border-collapse: collapse; font-size: var(--fs-sm); }
+.org-matrix th, .org-matrix td { border: 1px solid var(--hairline); padding: var(--sp-1) var(--sp-2); text-align: center; }
+.org-matrix thead th { background: var(--panel); color: var(--ink-2); font-size: var(--fs-micro); font-weight: 600; position: sticky; inset-block-start: 0; }
+.org-matrix-cap { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; block-size: 92px; font-family: var(--font-mono); }
+.org-matrix-rolecell { text-align: start; font-weight: 650; color: var(--ink); background: var(--panel); white-space: nowrap; }
+.org-matrix td.has { color: var(--ok); }
+.org-matrix td.no { color: var(--ink-3); }
+
+/* -- settings cluster ------------------------------------------------------- */
+.org-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-4); }
+.org-set { display: flex; flex-direction: column; gap: var(--sp-2); }
+.org-field { display: flex; flex-direction: column; gap: var(--sp-1); margin-block-start: var(--sp-2); }
+.org-field-label { font-size: var(--fs-sm); color: var(--ink-2); }
+.org-field input[readonly] { color: var(--ink-2); }
+
+.org-tenants { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-block: var(--sp-2); }
+.org-tenant { display: inline-flex; align-items: center; gap: var(--sp-2); font: inherit; font-size: var(--fs-sm); color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--hairline-2); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); cursor: pointer; }
+.org-tenant.is-active { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+.org-tenant-swatch { inline-size: 14px; block-size: 14px; border-radius: var(--r-sm); }
+.org-brand-preview { display: flex; align-items: center; gap: var(--sp-3); margin-block-start: var(--sp-2); padding: var(--sp-3); background: var(--panel-2); border-radius: var(--r-md); }
+.org-brand-chip { color: #fff; font-weight: 650; font-size: var(--fs-sm); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); }
+.org-brand-cta { color: #fff; font: inherit; font-size: var(--fs-sm); font-weight: 600; border: 0; border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); cursor: pointer; }

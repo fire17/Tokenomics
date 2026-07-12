@@ -18,3 +18,58 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${path}`);
   return res.json() as Promise<T>;
 }
+
+/** The authenticated principal (GET /v1/me): identity, role, its capability set,
+ *  and the double-submit CSRF token every mutation must echo. */
+export interface Me {
+  sub: string;
+  email?: string;
+  role: string;
+  capabilities: string[];
+  csrf_token?: string;
+  break_glass?: boolean;
+}
+
+let cachedMe: Me | null = null;
+
+/** Fetch (and cache) the current principal. Pass force to bypass the cache after a
+ *  login/role change. Throws on 401 so a caller can gate to a signed-out state. */
+export async function getMe(force = false): Promise<Me> {
+  if (cachedMe && !force) return cachedMe;
+  cachedMe = await apiGet<Me>('/v1/me');
+  return cachedMe;
+}
+
+export function can(me: Me | null, cap: string): boolean {
+  return !!me && me.capabilities.includes(cap);
+}
+
+/** POST/PUT/DELETE a same-origin JSON endpoint with the admin-plane mutation
+ *  headers: the double-submit X-CSRF-Token (from /v1/me) plus a unique
+ *  Idempotency-Key. A stale-token 403 refreshes the CSRF once and retries.
+ *  ponytail: Idempotency-Key uses crypto.randomUUID() — the server only requires a
+ *  unique non-empty key (idempotency.go), so no ULID lib is pulled in. */
+export async function apiMutate<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const send = async () => {
+    const me = await getMe();
+    return fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'X-CSRF-Token': me.csrf_token ?? '',
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  };
+  let res = await send();
+  if (res.status === 403) {
+    await getMe(true); // refresh a possibly-stale CSRF token, then retry once
+    res = await send();
+  }
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${method} ${path}`);
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
