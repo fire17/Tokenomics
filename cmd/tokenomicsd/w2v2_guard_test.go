@@ -417,14 +417,14 @@ func TestV2KitContract(t *testing.T) {
 	}
 }
 
-// TestV2TrustOrg pins the Trust + Org hubs (FRONTEND-V2-DESIGN.md §2.6/§2.7): the
-// LIVE approvals/audit/admin wires, the tamper-evident hash-chain (verify + export),
-// the CSRF mutation seam, the RBAC matrix mirror, and the preview honesty pills on
-// the mock surfaces (receipts / provenance / settings). Copy routes through t().
-func TestV2TrustOrg(t *testing.T) {
-	// Trust LIVE wires: approvals + the hash-chained audit log + its NDJSON export.
+// TestV2Trust pins the Trust hub (FRONTEND-V2-DESIGN.md §2.6): the LIVE approvals +
+// hash-chained audit wires (by path), the CSRF mutation seam, the tamper-evident
+// verify/export, and the PreviewPill honesty seam on every mock surface (ledger,
+// receipts, requester-cancel). Copy routes through t(). Owns its honesty pin.
+func TestV2Trust(t *testing.T) {
+	// LIVE wires by path: approvals list + approve/reject, audit read + NDJSON export.
 	live := readRepoFile(t, "web2/src/trust/live.ts")
-	for _, s := range []string{"/v1/approvals", "/v1/audit", "/v1/audit/export", "prev_hash", "entry_hash", "verify"} {
+	for _, s := range []string{"/v1/approvals", "/approve", "/reject", "/v1/audit", "/v1/audit/export", "prev_hash", "entry_hash", "verify"} {
 		mustContain(t, "trust/live.ts", live, s)
 	}
 	// Approve/reject go through the CSRF+Idempotency mutation seam (never a raw POST).
@@ -432,28 +432,50 @@ func TestV2TrustOrg(t *testing.T) {
 	for _, s := range []string{"apiMutate", "X-CSRF-Token", "Idempotency-Key", "getMe"} {
 		mustContain(t, "api.ts", api, s)
 	}
-	// Audit-as-story renders the chain (verify + export affordances) and pills preview.
+	// Audit-as-story renders the chain (verify + export affordances, client CSV).
 	audit := readRepoFile(t, "web2/src/trust/audit.tsx")
-	for _, s := range []string{"verifyChain", "AUDIT_EXPORT_URL", "download"} {
+	for _, s := range []string{"verifyChain", "AUDIT_EXPORT_URL", "downloadCsv"} {
 		mustContain(t, "audit.tsx", audit, s)
 	}
-	// Preview surfaces wear the honesty pill (ledger / receipts are derived/mock).
-	for _, f := range []string{"web2/src/trust/ledger.tsx", "web2/src/trust/receipts.tsx"} {
-		mustContain(t, f, readRepoFile(t, f), "PreviewPill")
+	// LIVE flips registered; preview surfaces wear the honesty pill.
+	wired := readRepoFile(t, "web2/src/wired.tsx")
+	for _, s := range []string{`'trust.approvals': 'live'`, `'trust.audit': 'live'`} {
+		mustContain(t, "wired.tsx", wired, s)
 	}
+	// Every mock/preview Trust panel carries a PreviewPill (honesty creed).
+	mustContain(t, "ledger.tsx", readRepoFile(t, "web2/src/trust/ledger.tsx"), "PreviewPill")
+	mustContain(t, "receipts.tsx", readRepoFile(t, "web2/src/trust/receipts.tsx"), "PreviewPill")
+	mustContain(t, "approvals.tsx", readRepoFile(t, "web2/src/trust/approvals.tsx"), "PreviewPill") // requester-cancel
+	// Kit reuse + copy through t().
+	trustView := readRepoFile(t, "web2/src/views/trust.tsx")
+	for _, s := range []string{"Tabs", "ToastHost", "t("} {
+		mustContain(t, "trust.tsx", trustView, s)
+	}
+}
 
-	// Org LIVE admin plane + the RBAC matrix mirror (six roles, thirteen caps).
+// TestV2Org pins the Org hub (FRONTEND-V2-DESIGN.md §2.7): the LIVE admin plane
+// (listAdmins + role/teams mutations by path), the RBAC matrix mirror (six roles,
+// thirteen caps), and the PreviewPill honesty seam on the preview settings cluster
+// (SSO / branding / retention / defaults). Copy routes through t().
+func TestV2Org(t *testing.T) {
+	// LIVE wires by path: listAdmins + setAdminRole + setAdminTeams through apiMutate.
 	orgLive := readRepoFile(t, "web2/src/org/live.ts")
 	for _, s := range []string{"/v1/admins", "/role", "/teams", "apiMutate"} {
 		mustContain(t, "org/live.ts", orgLive, s)
 	}
+	// The RBAC matrix mirror: six roles, and capabilities the matrix visualizes.
 	roles := readRepoFile(t, "web2/src/org/roles.ts")
-	for _, s := range []string{"Owner", "TeamAdmin", "Approver", "Auditor", "manage_admins", "read_audit"} {
+	for _, s := range []string{"Owner", "Admin", "TeamAdmin", "Approver", "Auditor", "Viewer", "manage_admins", "read_audit", "ROLE_CAPS"} {
 		mustContain(t, "org/roles.ts", roles, s)
 	}
-
-	// Copy through t() in both hubs.
-	for _, f := range []string{"web2/src/views/trust.tsx", "web2/src/views/org.tsx", "web2/src/trust/approvals.tsx", "web2/src/org/admins.tsx"} {
-		mustContain(t, f, readRepoFile(t, f), "t(")
+	// LIVE flip registered.
+	mustContain(t, "wired.tsx", readRepoFile(t, "web2/src/wired.tsx"), `'org.admins': 'live'`)
+	// The preview settings cluster wears the honesty pill (SSO/branding/retention/defaults).
+	mustContain(t, "settings.tsx", readRepoFile(t, "web2/src/org/settings.tsx"), "PreviewPill")
+	// Kit reuse + copy through t() in the admin roster.
+	admins := readRepoFile(t, "web2/src/org/admins.tsx")
+	for _, s := range []string{"Table", "Combobox", "Drawer", "t("} {
+		mustContain(t, "admins.tsx", admins, s)
 	}
+	mustContain(t, "org.tsx", readRepoFile(t, "web2/src/views/org.tsx"), "t(")
 }

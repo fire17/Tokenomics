@@ -39,7 +39,19 @@ export const wired: Record<string, Wire> = {
   'fleet.enroll': 'preview',
   'fleet.bulk': 'preview',
   'trust': 'preview',
+  // LIVE: GET /v1/approvals (CapApprove) + GET /v1/audit (CapReadAudit) + /v1/audit/export.
+  'trust.approvals': 'live',
+  'trust.audit': 'live',
+  'trust.ledger': 'preview',        // derived from the real catalog, but bands are assumed
+  'trust.receipts': 'preview',      // mock proof artifacts until the signed-receipt endpoint
+  'trust.approvals.cancel': 'preview', // requester-cancel lands in a later wave
   'org': 'preview',
+  // LIVE: GET /v1/admins (CapManageAdmins, Owner) + role/teams mutations.
+  'org.admins': 'live',
+  'org.sso': 'preview',
+  'org.branding': 'preview',
+  'org.retention': 'preview',
+  'org.defaults': 'preview',
   'kit': 'preview', // the /v2/kit ui-kit gallery is all mock, by definition
 };
 
