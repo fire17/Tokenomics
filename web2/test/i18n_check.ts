@@ -36,4 +36,8 @@ assert(t('sim.heroCap').length > 0, 'migrated simulator copy resolves through t(
 assert(t('plane.price') === 'price', 'lever plane enum resolves through t()');
 assert(t('levers.plans.stackSize', { n: 3, w: 1 }) === '3 applied · 1 weight edits', 'levers copy interpolates {params}');
 
-console.log('v2 i18n OK: t() catalog swap + fallback, Intl.* reused from v1, levers copy (VAL-UI-007/008)');
+// Rollouts hub copy resolves + interpolates (VAL-UI-007).
+assert(t('rollouts.title') === 'Rollouts', 'rollouts hub key resolves');
+assert(t('rollouts.blast.reach', { pct: '25%', n: 32 }) === '25% · 32 devices', 'rollouts copy interpolates {params}');
+
+console.log('v2 i18n OK: t() catalog swap + fallback, Intl.* reused from v1, levers + rollouts copy (VAL-UI-007/008)');
