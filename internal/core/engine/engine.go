@@ -9,6 +9,7 @@ import (
 	"tokenomics/internal/core/config"
 	"tokenomics/internal/core/data"
 	"tokenomics/internal/core/detect"
+	"tokenomics/internal/core/econ"
 	"tokenomics/internal/core/economics"
 	"tokenomics/internal/core/providers"
 	"tokenomics/internal/core/registry"
@@ -277,6 +278,10 @@ func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.Catalo
 		// Populate the savings % from the ONE derivation (snapshot.SavingsPercent),
 		// so headless JSON consumers read savings_percent without re-deriving it.
 		entry.SavingsPct = entry.SavingsPercent()
+		// Additive snapshot-v2: attach the sectioned econ decomposition for a
+		// built-in rec so the what-if frontend reads real per-section r-bands
+		// (authored/user recs have none → fields stay empty/omitempty).
+		projectSectioned(&entry, rec.ID)
 		out = append(out, entry)
 	}
 	return out
@@ -299,4 +304,29 @@ func projectSetup(in map[string]registry.HarnessSetup) map[string]snapshot.Harne
 		}
 	}
 	return out
+}
+
+// projectSectioned attaches the sectioned econ decomposition (Plane, Provenance,
+// per-section r-bands, optional Quality band) onto a snapshot entry when id names
+// a built-in rec. It is the additive snapshot-v2 seam: the authoritative model in
+// internal/core/econ mirrored into the leaf snapshot Band type. Unknown ids (an
+// authored/user rec with no decomposition) are left untouched, so the fields stay
+// empty and omitempty keeps the JSON clean.
+func projectSectioned(entry *snapshot.CatalogEntry, id string) {
+	m, ok := econ.LookupMethod(id)
+	if !ok {
+		return
+	}
+	entry.Plane = string(m.Plane)
+	entry.Provenance = string(m.Provenance)
+	if len(m.BySection) > 0 {
+		entry.Sections = make(map[string]snapshot.Band, len(m.BySection))
+		for sec, b := range m.BySection {
+			entry.Sections[sec] = snapshot.Band(b)
+		}
+	}
+	if m.Quality != nil {
+		q := snapshot.Band(*m.Quality)
+		entry.Quality = &q
+	}
 }

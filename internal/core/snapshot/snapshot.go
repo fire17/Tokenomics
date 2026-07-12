@@ -280,6 +280,30 @@ type CatalogEntry struct {
 	// sorted order — see the package doc and the richSample determinism test.
 	Setup  map[string]HarnessSetup `json:"setup,omitempty"`
 	Source string                  `json:"source,omitempty"`
+
+	// --- Sectioned economics (additive snapshot-v2, forward-tolerant) ---------
+	// The structured decomposition of a built-in rec (the authoritative econ model,
+	// internal/core/econ): Plane (consumption|price|quality), Provenance
+	// (assumed|vendor-claimed|measured), Sections (per-section remaining-fraction
+	// r-band map, the Platonic Context Bar the what-if hero renders), and an
+	// optional whole-bar Quality yield band. ALL omitempty: only built-in recs
+	// carry them, and a v1 reader ignores unknown fields (forward-tolerance), so
+	// SchemaVersion stays "1" (ADR-M2 — no bump). snapshot is a leaf, so Band is
+	// mirrored here rather than imported from econ. The point EffectiveMultiplier
+	// above and this decomposition are two views of the same rec.
+	Plane      string          `json:"plane,omitempty"`
+	Provenance string          `json:"provenance,omitempty"`
+	Sections   map[string]Band `json:"sections,omitempty"`
+	Quality    *Band           `json:"quality,omitempty"`
+}
+
+// Band mirrors econ.Band in the snapshot contract: an opt/real/proven interval of
+// remaining-fractions (or, for a Quality band, yield multipliers q≥1 stored
+// directly). Deterministic field order keeps VAL-SNAPSHOT-001 byte-determinism.
+type Band struct {
+	Optimistic float64 `json:"optimistic"`
+	Realistic  float64 `json:"realistic"`
+	Proven     float64 `json:"proven"`
 }
 
 // HarnessSetup mirrors registry.HarnessSetup in the snapshot contract: a rec's

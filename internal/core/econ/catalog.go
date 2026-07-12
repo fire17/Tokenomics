@@ -220,13 +220,24 @@ func OverlapPairs() [][2]string {
 	}
 }
 
+// LookupMethod returns the catalog Method for id and whether it is a real built-in
+// (false ⇒ no sectioned decomposition exists, e.g. an authored/user rec). Callers
+// that must NOT invent an identity band for unknown recs use this instead of
+// MethodByID.
+func LookupMethod(id string) (Method, bool) {
+	for _, m := range CatalogMethods() {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Method{}, false
+}
+
 // MethodByID looks up a catalog Method by id, returning an identity method (no
 // effect, never nil) when unknown — so a caller never has to nil-check.
 func MethodByID(id string) Method {
-	for _, m := range CatalogMethods() {
-		if m.ID == id {
-			return m
-		}
+	if m, ok := LookupMethod(id); ok {
+		return m
 	}
 	return Method{
 		ID: id, Label: id, Plane: PlaneConsumption, Provenance: ProvAssumed,

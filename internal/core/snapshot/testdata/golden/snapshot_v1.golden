@@ -275,7 +275,41 @@
       "blurb": "Run heavy non-sensitive work under a subsidized Max plan; live list-price value ≫ the flat subscription.",
       "placeholder": "Run heavy, **non-sensitive** workloads under a heavily-subsidized Max ($200) plan whose API list-price value can far exceed the flat subscription. The exact multiplier is **computed live** from your real usage (actual tokens × API list ÷ prorated plan cost) — it is defensible only as an upper bound and is **never a hardcoded 40× / $8000** claim.\n\n**Needs a multi-account router** to spread work across accounts so no single account is throttled.\n\n**Caveat:** personal accounts may be **trained on**, so gate this to **non-sensitive work**, monitor account usage, and keep sensitive/enterprise work on API or an enterprise plan.",
       "scope": "Saves on model spend (subsidized Max plan)",
-      "savings_percent": 98
+      "savings_percent": 98,
+      "plane": "price",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.025,
+          "realistic": 0.04,
+          "proven": 0.125
+        },
+        "filereads": {
+          "optimistic": 0.025,
+          "realistic": 0.04,
+          "proven": 0.125
+        },
+        "grepfind": {
+          "optimistic": 0.025,
+          "realistic": 0.04,
+          "proven": 0.125
+        },
+        "overhead": {
+          "optimistic": 0.025,
+          "realistic": 0.04,
+          "proven": 0.125
+        },
+        "reasoning": {
+          "optimistic": 0.025,
+          "realistic": 0.04,
+          "proven": 0.125
+        },
+        "toolcalls": {
+          "optimistic": 0.025,
+          "realistic": 0.04,
+          "proven": 0.125
+        }
+      }
     },
     {
       "id": "codex-utilization",
@@ -296,7 +330,26 @@
       "blurb": "Defer suitable work to Codex — Claude can spawn a Codex subagent as an efficient workhorse.",
       "placeholder": "Defer suitable work to Codex as an efficient workhorse. **Claude can spawn a Codex subagent**, so even a Claude-first stack can push token-heavy work onto Codex.\n\nCodex is roughly **2× cheaper** and, as a **configurable estimate**, about **2× more token-efficient** for comparable quality — it can reach similar results for fewer tokens, or double the task horizon at the same token count.\n\n**Caveat:** the \"cheaper / more token-efficient / similar performance\" framing is a **low-confidence, caveated estimate** (clearly cheaper vs Sonnet, less so vs Opus). It is configurable and shown with a caveat, not asserted as fact.",
       "scope": "Saves on token-heavy work (defers to Codex)",
-      "savings_percent": 70
+      "savings_percent": 70,
+      "plane": "price",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.2976190476190476,
+          "realistic": 0.4,
+          "proven": 0.6666666666666666
+        },
+        "reasoning": {
+          "optimistic": 0.2976190476190476,
+          "realistic": 0.3333333333333333,
+          "proven": 0.5555555555555556
+        }
+      },
+      "quality": {
+        "optimistic": 2,
+        "realistic": 1.4,
+        "proven": 1.15
+      }
     },
     {
       "id": "auto-compaction",
@@ -317,7 +370,31 @@
       "blurb": "Auto-compaction at ~50% context keeps long tasks lean; large savings on long-running work.",
       "placeholder": "Enable **auto-compaction at ~50% context** so long-running tasks re-send far fewer tokens each turn. For long tasks this plausibly saves a large share of cost (computed from real usage, **not asserted** as a fixed \">70%\" claim).\n\nGreen only when the compaction setting is **detectably enabled**; otherwise it shows **NA** (never falsely green).",
       "scope": "Saves on long sessions (compacts context)",
-      "savings_percent": 73
+      "savings_percent": 73,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "filereads": {
+          "optimistic": 0.35,
+          "realistic": 0.5,
+          "proven": 0.65
+        },
+        "overhead": {
+          "optimistic": 0.7,
+          "realistic": 0.8,
+          "proven": 0.9
+        },
+        "reasoning": {
+          "optimistic": 0.5,
+          "realistic": 0.65,
+          "proven": 0.8
+        },
+        "toolcalls": {
+          "optimistic": 0.35,
+          "realistic": 0.5,
+          "proven": 0.65
+        }
+      }
     },
     {
       "id": "0shot-distilation",
@@ -338,7 +415,21 @@
       "blurb": "(mock — details TBD) 0-shot distillation of Early HF Waves OPT + other patterns from creations (nexus, AutoCompact, tracks, doctrine) — mock placeholder, at the bottom of Methods.",
       "placeholder": "**(mock — placeholder, now at the bottom of the Methods section — details TBD.)**\n\n**Bestow - Auto-0Shot-Distilation** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green.",
       "scope": "Saves across all sessions (distills patterns · mock)",
-      "savings_percent": 50
+      "savings_percent": 50,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.5555555555555556,
+          "realistic": 0.7142857142857143,
+          "proven": 0.8333333333333334
+        },
+        "reasoning": {
+          "optimistic": 0.5,
+          "realistic": 0.625,
+          "proven": 0.7692307692307692
+        }
+      }
     },
     {
       "id": "nexus",
@@ -359,7 +450,26 @@
       "blurb": "Async recipe control plane — delivers compact/prompt/skill/command into a session the moment it's idle.",
       "placeholder": "**Nexus** is an async, recipe-based **control plane** for AI-coding sessions. Queue a recipe — `compact`, a prompt, a skill, or a custom command — for a session and Nexus delivers it into the **live composer the moment the session is ready** (input clear of your text + idle), via a single **non-blocking, detached, singleton** background worker.\n\nIts token leverage is mostly as an **enabler**: it makes context hygiene (**auto-compaction**) reliable and hands-free and keeps sessions unblocked so work never stalls. Because the compaction saving is already counted under the auto-compaction lever, Nexus is scored as a **modest ~10% standalone** effect (to avoid double-counting); its independent value is async delivery, no-duplication, and instant-on-ready dispatch. Multiplier is a low-confidence estimate.",
       "scope": "Saves on long sessions (reliable auto-compaction)",
-      "savings_percent": 9
+      "savings_percent": 9,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "filereads": {
+          "optimistic": 0.88,
+          "realistic": 0.94,
+          "proven": 0.97
+        },
+        "reasoning": {
+          "optimistic": 0.9,
+          "realistic": 0.95,
+          "proven": 0.98
+        },
+        "toolcalls": {
+          "optimistic": 0.88,
+          "realistic": 0.94,
+          "proven": 0.97
+        }
+      }
     },
     {
       "id": "choreo",
@@ -380,7 +490,16 @@
       "blurb": "Auto-attaches a live viewer pane beside a lead when it spawns tmux subagents; reaps on drain.",
       "placeholder": "**Choreo** makes spawned tmux subagents **appear beside their parent automatically**. When a lead spawns teammates (a `claude-swarm-<pid>` tmux server), Choreo splits the lead's pane, attaches a **live viewer**, and reaps it when the swarm drains — controlled by `/choreo` (on/off/bare-toggle), globally persisted, flock-guarded single worker.\n\nIt is primarily an **observability / DX** tool for parallel agent-team and subagent work: it changes **no tokens directly**. Its only token effect is indirect and small — seeing a subagent drift early lets you stop wasted work before it snowballs. It helps most when you run many parallel subagents you want to watch live. Multiplier is a low-confidence estimate.",
       "scope": "Saves on agent fleets (catches drift early)",
-      "savings_percent": 2
+      "savings_percent": 2,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.96,
+          "realistic": 0.985,
+          "proven": 0.995
+        }
+      }
     },
     {
       "id": "cship",
@@ -401,7 +520,41 @@
       "blurb": "Rust Claude Code statusline: live model / usage-limits / cost / context bar.",
       "placeholder": "A Rust Claude Code **statusline** that computes the active model, usage-limits, running cost, and a context-fill bar — surfacing token economics live in your prompt so you notice waste as it happens instead of after the bill. It changes no tokens directly; it is a passive, always-on nudge toward leaner habits, and the ~10% figure is a qualitative estimate. Detected present on this machine.",
       "scope": "Saves on all sessions (live cost visibility)",
-      "savings_percent": 9
+      "savings_percent": 9,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.85,
+          "realistic": 0.91,
+          "proven": 0.96
+        },
+        "filereads": {
+          "optimistic": 0.85,
+          "realistic": 0.91,
+          "proven": 0.96
+        },
+        "grepfind": {
+          "optimistic": 0.85,
+          "realistic": 0.91,
+          "proven": 0.96
+        },
+        "overhead": {
+          "optimistic": 0.85,
+          "realistic": 0.91,
+          "proven": 0.96
+        },
+        "reasoning": {
+          "optimistic": 0.85,
+          "realistic": 0.91,
+          "proven": 0.96
+        },
+        "toolcalls": {
+          "optimistic": 0.85,
+          "realistic": 0.91,
+          "proven": 0.96
+        }
+      }
     },
     {
       "id": "ponytail",
@@ -422,7 +575,16 @@
       "blurb": "No-brainer coding skill (not for testing) that trims routine token overhead.",
       "placeholder": "A no-brainer skill for **coding** (but not for testing) that steers the model to write leaner code, trimming the code fraction of output tokens. It does not shrink cache-reads, file-reads, searches, or logs and slightly adds a per-turn ruleset overhead, so it helps most in build-heavy work and is near-inert during read/debug/refactor. The headline 47–77% cost-cut was retracted by the author as a single-shot artifact; the defensible whole-session effect is ~11% because cheap cache-reads dominate total spend. Multiplier is a low-confidence estimate.",
       "scope": "Saves on building (writes leaner code)",
-      "savings_percent": 11
+      "savings_percent": 11,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.30000000000000004,
+          "realistic": 0.5,
+          "proven": 0.6
+        }
+      }
     },
     {
       "id": "caveman",
@@ -443,7 +605,16 @@
       "blurb": "Cuts verbal context without affecting code.",
       "placeholder": "A no-brainer skill that **cuts verbal context** (narration, plan/explanation prose, summaries) without affecting the code itself — it preserves code, diffs, tool-call args, error strings, URLs, and thinking/reasoning tokens verbatim. It only compresses the compressible-prose sliver of visible output, so it helps most in chatty, explanation- or review-heavy sessions and least in dense coding (independent benchmarks saw only ~13–21% blended reduction there). The ~75% marketing cut applies only to that narrow slice, so the whole-session effect is ~4%. Multiplier is a low-confidence estimate.",
       "scope": "Saves on chatty sessions (compresses prose)",
-      "savings_percent": 4
+      "savings_percent": 4,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.8,
+          "realistic": 0.865,
+          "proven": 0.9
+        }
+      }
     },
     {
       "id": "semble",
@@ -464,7 +635,21 @@
       "blurb": "Replaces find/grep with far more token-efficient search tool calls.",
       "placeholder": "Replaces multi-round **grep/find/read sweeps** with a single **indexed semantic-search query**, cutting the tokens spent locating symbols, callers, and definitions. Each lookup — the locate plus the orientation reads it triggers — is roughly **10× cheaper** (one query + a compact ranked result vs several tool rounds that dump match lists and whole file bodies), a conservative floor below semble's own ~98%-fewer-tokens benchmark (a high-recall strawman). The locate/orient loop is about **30% of a coding session's tokens** (range 25–35%), so the ~10× per-lookup drop nets a whole-session **×1.37 (~27%)**: 1/(1−0.30×0.90). It touches only the exploratory locate/navigate loop — not model output/edits, full reads of files you are about to edit, tool/build logs, or the system prompt — so it helps most on heavy monorepo exploration and least when editing already-known files. **Confidence: medium** — derived from a session-token breakdown and a 10×-per-lookup anchor, not per-user measured, and field reports are mixed (one test even showed grep winning end-to-end).",
       "scope": "Saves on all code lookups (replaces grep/find)",
-      "savings_percent": 27
+      "savings_percent": 27,
+      "plane": "consumption",
+      "provenance": "vendor-claimed",
+      "sections": {
+        "filereads": {
+          "optimistic": 0.19999999999999996,
+          "realistic": 0.4,
+          "proven": 0.7
+        },
+        "grepfind": {
+          "optimistic": 0.09999999999999998,
+          "realistic": 0.19999999999999996,
+          "proven": 0.4
+        }
+      }
     },
     {
       "id": "headroom",
@@ -485,7 +670,21 @@
       "blurb": "Summarizes tool calls, logs, and output to reclaim context.",
       "placeholder": "**Summarizes tool calls, logs, and command output** so the raw firehose does not fill the context window. Each injected chunk is cache-written once then re-read every later turn, so compressing it cuts both the write and every recurring read — a saving that compounds on long, tool- and log-heavy sessions and is small on short, pure-code work. Accuracy-preserving compression on structured/tool content is only ~19–32% (the 90%+ peaks are noisy log dumps), so on the ~27% log/tool slice at ~50% reduction the whole-session effect is ~16%. Multiplier is a low-confidence estimate.",
       "scope": "Saves on tool/log output (compresses context)",
-      "savings_percent": 14
+      "savings_percent": 14,
+      "plane": "consumption",
+      "provenance": "vendor-claimed",
+      "sections": {
+        "filereads": {
+          "optimistic": 0.5,
+          "realistic": 0.75,
+          "proven": 0.85
+        },
+        "toolcalls": {
+          "optimistic": 0.20999999999999996,
+          "realistic": 0.5,
+          "proven": 0.65
+        }
+      }
     },
     {
       "id": "codebase-memory-mcp",
@@ -506,7 +705,21 @@
       "blurb": "MCP server that caches codebase memory to avoid re-reading files.",
       "placeholder": "An **MCP server** that caches a structural map of the codebase so agents avoid re-grepping and re-reading the same files to orient turn after turn. It substitutes only for structural navigation — not expensive output/code-gen, the source an edit must actually read, or test/build logs — so it helps most on large or unfamiliar monorepos and cross-session re-orientation. The 99% / 120× headline is a hand-picked structural-query demo; the reproducible figure is ~10× fewer tokens per structural query, which on the ~12% navigation slice nets a ~10% whole-session effect. Multiplier is a low-confidence estimate.",
       "scope": "Saves on repo navigation (caches code map)",
-      "savings_percent": 9
+      "savings_percent": 9,
+      "plane": "consumption",
+      "provenance": "vendor-claimed",
+      "sections": {
+        "filereads": {
+          "optimistic": 0.7,
+          "realistic": 0.85,
+          "proven": 0.9
+        },
+        "grepfind": {
+          "optimistic": 0.5,
+          "realistic": 0.7,
+          "proven": 0.8
+        }
+      }
     },
     {
       "id": "deepwiki-rs",
@@ -527,7 +740,21 @@
       "blurb": "Generates compact repo wikis so agents read summaries, not whole trees.",
       "placeholder": "Generates a **compact, precomputed repo wiki** (a C4-style architecture digest) so agents read a concise summary instead of walking the whole source tree. It substitutes only for orientation/discovery — the grep + tree-walk + read-to-trace-call-paths done before any code is written — so it helps most on cold starts in large or unfamiliar repos and little on warm sessions. The producer's ~90–95% numbers are generation-side or single-scenario; discounted for staleness and for a digest answering where/how (not the line-level code an edit needs), the ~8% orientation slice nets ~4%. Multiplier is a low-confidence estimate.",
       "scope": "Saves on repo orientation (precomputed wiki)",
-      "savings_percent": 4
+      "savings_percent": 4,
+      "plane": "consumption",
+      "provenance": "vendor-claimed",
+      "sections": {
+        "filereads": {
+          "optimistic": 0.8,
+          "realistic": 0.9,
+          "proven": 0.95
+        },
+        "grepfind": {
+          "optimistic": 0.7,
+          "realistic": 0.85,
+          "proven": 0.9
+        }
+      }
     },
     {
       "id": "progress-report",
@@ -548,7 +775,21 @@
       "blurb": "Full session/mission dossier — progress bars, ETAs, and a fixed section battery so you always know exactly where things stand.",
       "placeholder": "**Progress-report** renders a full session/mission **dossier**: a verdict-up-front table, **enforced progress bars with ETAs** on every workstream (done, in-flight, and future), and a fixed section battery — what just happened, the overall ledger, what's next, parallelism/tokenomic opportunities, an honest retrospective, and risks/notes.\n\nIt changes **no tokens directly**; it is a **coordination / observability** lever. Its small token effect is indirect — a precise snapshot catches drift early and removes the wasted tokens of re-deriving \"where are we\" or re-explaining state across a compaction or an agent hand-off. It helps most on long, multi-track missions. Multiplier is a low-confidence estimate.",
       "scope": "Saves on long missions (cuts re-explaining state)",
-      "savings_percent": 3
+      "savings_percent": 3,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "overhead": {
+          "optimistic": 0.94,
+          "realistic": 0.97,
+          "proven": 0.99
+        },
+        "reasoning": {
+          "optimistic": 0.94,
+          "realistic": 0.97,
+          "proven": 0.99
+        }
+      }
     },
     {
       "id": "agent-reach",
@@ -569,7 +810,16 @@
       "blurb": "Seamless high-quality online search for agents; fewer round-trips.",
       "placeholder": "A super tool that lets agents do **seamless, high-quality online search**, so a single turn can find and read what it needs instead of failing and retrying. It is mostly a capability upgrade rather than a token optimizer — the token effect comes from cleaner web reads and fewer failed round-trips — and it helps most on research- or docs-heavy tasks. Because web search is a small slice of a coding-heavy dollar mix, the whole-session effect is only ~3%. Multiplier is a low-confidence estimate.",
       "scope": "Saves on web research (fewer failed round-trips)",
-      "savings_percent": 3
+      "savings_percent": 3,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "toolcalls": {
+          "optimistic": 0.75,
+          "realistic": 0.88,
+          "proven": 0.95
+        }
+      }
     },
     {
       "id": "no-mistakes-pipeline",
@@ -590,7 +840,21 @@
       "blurb": "Quality-gate that improves code shipment and cuts rework tokens.",
       "placeholder": "Improves code shipment by gating on quality, cutting the **rework tokens** spent re-fixing mistakes downstream. It helps most on error-prone, multi-step changes where a mistake would otherwise trigger expensive re-work loops, and less on simple edits. There is no single canonical product, so this is modeled as a **generic quality-gate pipeline** and flagged low-confidence; the gate itself adds per-run overhead that offsets much of the saved rework, netting only ~2% on the ~24% rework slice.",
       "scope": "Saves on risky changes (gates out rework)",
-      "savings_percent": 2
+      "savings_percent": 2,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.9,
+          "realistic": 0.95,
+          "proven": 0.98
+        },
+        "overhead": {
+          "optimistic": 1,
+          "realistic": 1.0204081632653061,
+          "proven": 1.0309278350515465
+        }
+      }
     },
     {
       "id": "babysitter",
@@ -611,7 +875,26 @@
       "blurb": "Turn-by-turn quality monitor that supervises long agent runs.",
       "placeholder": "A **turn-by-turn quality monitor** that supervises long agent runs and catches drift early, before it snowballs into expensive rework. It helps most on long, autonomous runs where an unsupervised agent can wander off-track for many turns, and adds a small per-turn monitoring overhead that offsets some of the saving. Name collision (a5c-ai vs PR-Babysitter) — **pinned to PR-Babysitter**; netting drift/rework against overhead gives ~8%. Multiplier is a low-confidence estimate.",
       "scope": "Saves on long agent runs (catches drift early)",
-      "savings_percent": 7
+      "savings_percent": 7,
+      "plane": "consumption",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.8200000000000001,
+          "realistic": 0.9,
+          "proven": 0.95
+        },
+        "reasoning": {
+          "optimistic": 0.88,
+          "realistic": 0.94,
+          "proven": 0.97
+        }
+      },
+      "quality": {
+        "optimistic": 1.08,
+        "realistic": 1.03,
+        "proven": 1.01
+      }
     },
     {
       "id": "zenith",
@@ -632,7 +915,26 @@
       "blurb": "Orchestrator harness that drives long-horizon missions to TRUE, verified completion (gap-find → verify → gate).",
       "placeholder": "**Zenith** is a continuous-improvement **harness** for long-running coding tasks (Intelligent Internet's *RALPH→Zenith* report). One **orchestrator** session drives **worker** and **validator** subagents through repeated **gap-finding, revisable planning, independent verification, adaptive orchestration, and strict stopping discipline** — its whole premise is that long-running agents fail not for lack of progress but by **stopping before the task is truly complete**.\n\nIt does **not reduce tokens** — it deliberately spends **more** (orchestration + independent validation + gates) in exchange for far higher completion and correctness, avoiding the costliest waste: shipping incomplete/wrong work that must be redone. As value-per-dollar that quality lift is modeled at a modest **~×1.15** (it earned the best mean rank at **less than half** a comparable long-horizon harness's per-task cost, and ranked **first on Frontier SWE**). Best for long-horizon, multi-file missions that must reach verified completion; overkill for one-shot edits. Multiplier is a low-confidence estimate.\n\n(This is the very harness currently building the Tokenomics enterprise phase.)",
       "scope": "Saves on long missions (avoids incomplete-work redo)",
-      "savings_percent": 13
+      "savings_percent": 13,
+      "plane": "quality",
+      "provenance": "assumed",
+      "sections": {
+        "reasoning": {
+          "optimistic": 1.1764705882352942,
+          "realistic": 1.1111111111111112,
+          "proven": 1.0526315789473684
+        },
+        "toolcalls": {
+          "optimistic": 1.1764705882352942,
+          "realistic": 1.1111111111111112,
+          "proven": 1.0526315789473684
+        }
+      },
+      "quality": {
+        "optimistic": 1.3,
+        "realistic": 1.15,
+        "proven": 1.05
+      }
     },
     {
       "id": "model-auto-select",
@@ -653,7 +955,21 @@
       "blurb": "Subagents / teams / ultracode pick the optimal model per task importance & budget.",
       "placeholder": "Have subagents, agent teams, and ultracode **automatically choose the optimal model** for each task given its importance, simplicity, and (later) budget — routing simple work off Opus (5/25) down to Sonnet (3/15) or Haiku (1/5) instead of running everything on the most expensive model. Only the **routable slice** (~40% of dollars: routine edits, boilerplate, tests/docs, simple refactors) moves, mostly to **Sonnet (0.6× Opus)** not Haiku, while the expensive Opus core (orchestration, hard reasoning, long-context cache-reads) still dominates dollars. So the honest blended effect is **~×1.3** (~23% cut), not the ×2 \"halve blended cost\" figure — which survives only as the bulk-routine-fan-out ceiling. It helps most on mixed workloads with many simple sub-tasks and little on uniformly hard work. **Low-confidence** (range ×1.1–×1.7), pending per-user calibration against real traces.",
       "scope": "Saves on model spend (right-sizes model per task)",
-      "savings_percent": 23
+      "savings_percent": 23,
+      "plane": "price",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.45454545454545453,
+          "realistic": 0.625,
+          "proven": 0.8695652173913044
+        },
+        "reasoning": {
+          "optimistic": 0.45454545454545453,
+          "realistic": 0.625,
+          "proven": 0.8695652173913044
+        }
+      }
     },
     {
       "id": "claude-codex-deferral",
@@ -678,7 +994,21 @@
       "incompatible_with": [
         "codex-utilization",
         "model-auto-select"
-      ]
+      ],
+      "plane": "price",
+      "provenance": "assumed",
+      "sections": {
+        "codegen": {
+          "optimistic": 0.2976190476190476,
+          "realistic": 0.4,
+          "proven": 0.7142857142857143
+        },
+        "reasoning": {
+          "optimistic": 0.2976190476190476,
+          "realistic": 0.4,
+          "proven": 0.7142857142857143
+        }
+      }
     }
   ],
   "next_best_action": {
