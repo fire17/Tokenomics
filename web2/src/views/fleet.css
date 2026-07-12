@@ -1,3 +1,85 @@
-/* Fleet hub CSS chunk — loaded on demand (ui/cssloader.ts). The Fleet lane (W2)
- * fills this with the heatboard, table mode, device drawer, and enrollment funnel. */
-.view-fleet .es-mark { color: var(--sec-5); border-color: color-mix(in srgb, var(--sec-5) 50%, var(--hairline-2)); }
+/* Fleet hub CSS chunk — loaded on demand (ui/cssloader.ts). Table, Drawer,
+ * Combobox, Tabs, StatInstrument, Sparkline and EmptyState carry their own styling
+ * via the ui-kit CSS chunks; this file styles the heatboard, summary strip, funnel,
+ * teams, and the device drawer facts. Commons are scoped under .view-fleet. */
+
+.view-fleet { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
+.view-fleet .panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block-end: var(--sp-4); }
+.view-fleet .panel-head h2, .view-fleet .panel-head h3 { margin: 0; }
+.view-fleet .panel-head h2 { font-size: var(--fs-lg); }
+.view-fleet .panel-head h3 { font-size: var(--fs-base); }
+.view-fleet .muted { color: var(--ink-3); font-size: var(--fs-sm); margin: var(--sp-2) 0 0; max-inline-size: 72ch; }
+.view-fleet .live-dot { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-micro); font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ok); }
+.view-fleet .live-dot::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: var(--r-pill); background: var(--ok); }
+.view-fleet .btn-quiet { font: inherit; font-size: var(--fs-sm); font-weight: 600; border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); cursor: pointer; background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--hairline-2); }
+.view-fleet .btn-quiet:hover { color: var(--ink); border-color: var(--accent); }
+.view-fleet .linklike { font: inherit; color: var(--accent-ink); background: none; border: none; padding: 0; cursor: pointer; text-align: start; }
+.view-fleet .linklike:hover { text-decoration: underline; }
+
+/* status pill (semantic triad) */
+.view-fleet .pill { font-size: var(--fs-micro); font-weight: 650; padding: 1px var(--sp-2); border-radius: var(--r-pill); text-transform: lowercase; }
+.view-fleet .pill.tone-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.view-fleet .pill.tone-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.view-fleet .pill.tone-bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+
+/* summary strip: kit stat instruments in a row */
+.fleet-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-4); }
+
+/* the heatboard */
+.heatboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-2); }
+.htile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  min-block-size: 52px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: var(--panel-2);
+  cursor: pointer;
+  text-align: start;
+  border-inline-start: 3px solid var(--ink-3);
+}
+.htile:hover { border-color: var(--accent); }
+.htile.tone-ok { border-inline-start-color: var(--ok); }
+.htile.tone-warn { border-inline-start-color: var(--warn); }
+.htile.tone-bad { border-inline-start-color: var(--bad); }
+.htile-id { font-size: var(--fs-micro); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.htile-mult { font-size: var(--fs-sm); font-weight: 650; color: var(--ink); }
+
+/* filters row */
+.fleet-filters { display: flex; gap: var(--sp-3); align-items: end; flex-wrap: wrap; }
+.bulk-actions { display: inline-flex; align-items: center; gap: var(--sp-2); }
+
+/* teams + funnel grid */
+.fleet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+.team-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.team-row { display: flex; justify-content: space-between; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
+.team-row:hover { background: var(--panel-2); }
+.team-name { color: var(--ink); font-size: var(--fs-sm); }
+.team-count { color: var(--ink-2); font-weight: 650; }
+
+.funnel { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-2); }
+.funnel-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-inline-start: 2px solid var(--accent);
+}
+.funnel-count { font-size: var(--fs-xl); font-weight: 680; color: var(--ink); }
+.funnel-label { font-size: var(--fs-micro); color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.03em; }
+
+/* device drawer facts */
+.dev-facts { margin: 0; display: grid; grid-template-columns: 1fr; gap: var(--sp-2); }
+.dev-fact { display: flex; justify-content: space-between; gap: var(--sp-3); border-block-end: 1px solid var(--hairline); padding-block-end: var(--sp-2); }
+.dev-fact dt { color: var(--ink-2); font-size: var(--fs-sm); }
+.dev-fact dd { margin: 0; color: var(--ink); font-size: var(--fs-sm); text-align: end; word-break: break-all; }
+.dev-section { margin-block-start: var(--sp-5); }
+.dev-chat { inline-size: 100%; font: inherit; color: var(--ink-3); background: var(--panel-2); border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
+
+@media (max-width: 860px) {
+  .fleet-grid { grid-template-columns: 1fr; }
+}

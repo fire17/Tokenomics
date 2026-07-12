@@ -30,6 +30,14 @@ export const wired: Record<string, Wire> = {
   'levers': 'preview',
   'rollouts': 'preview',
   'fleet': 'preview',
+  // LIVE: GET /v1/fleet roster (devices + summary rendered verbatim).
+  'fleet.devices': 'live',
+  'fleet.trend': 'preview',
+  'fleet.compliance': 'preview',
+  'fleet.chat': 'preview',
+  'fleet.teams': 'preview',
+  'fleet.enroll': 'preview',
+  'fleet.bulk': 'preview',
   'trust': 'preview',
   'org': 'preview',
   'kit': 'preview', // the /v2/kit ui-kit gallery is all mock, by definition

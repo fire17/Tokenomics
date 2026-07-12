@@ -1,2 +1,257 @@
-import { HubStub } from '../ui/empty.js';
-export default () => <HubStub hub="fleet" />;
+// Fleet — the who (FRONTEND-V2-DESIGN.md §2.5). The device roster is LIVE
+// (GET /v1/fleet): a summary strip, a heatboard, and a full sortable/filterable/
+// bulk-selectable table (the W1 kit Table), a device drawer, live-derived team
+// segments + an enrollment funnel. Per-device trend/compliance/chat and batch/QR
+// enroll are preview seams (pilled) until their routes wire.
+import { useEffect, useState } from 'preact/hooks';
+import { Table, type Column } from '../ui/table.js';
+import { Drawer } from '../ui/drawer.js';
+import { Combobox } from '../ui/combobox.js';
+import { Tabs } from '../ui/tabs.js';
+import { StatInstrument } from '../ui/stat.js';
+import { Sparkline } from '../ui/chart.js';
+import { EmptyState } from '../ui/emptystate.js';
+import { PreviewPill } from '../wired.js';
+import { Heatboard } from '../fleet/heatboard.js';
+import {
+  fetchFleet,
+  funnel,
+  teamSegments,
+  statusTone,
+  trendPreview,
+  type FleetState,
+  type DevState,
+} from '../fleet/data.js';
+import { t, fmtNumber, fmtDate } from '../i18n.js';
+
+function SummaryStrip({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
+  const s = st.summary;
+  if (!s) return null;
+  return (
+    <section class="panel fleet-summary" aria-label={t('fleet.summary')}>
+      <StatInstrument label={t('fleet.mult')} value={s.aggregate_multiplier != null ? `×${s.aggregate_multiplier.toFixed(2)}` : '—'} />
+      <StatInstrument label={t('fleet.online')} value={`${fmtNumber(s.online)} / ${fmtNumber(s.aggregate_devs)}`} caption={t('fleet.onlineCap')} />
+      <StatInstrument label={t('fleet.onLatest')} value={fmtNumber(s.on_latest)} />
+      <StatInstrument label={t('fleet.drift')} value={fmtNumber(s.drift)} />
+      <StatInstrument label={t('fleet.pending')} value={fmtNumber(s.pending)} />
+    </section>
+  );
+}
+
+function Funnel({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
+  const stages = funnel(st.summary, st.minted);
+  return (
+    <section class="panel" aria-label={t('fleet.funnel')}>
+      <div class="panel-head">
+        <h2>{t('fleet.funnel')}</h2>
+        <PreviewPill surface="fleet.enroll" />
+      </div>
+      <ol class="funnel">
+        {stages.map((s) => (
+          <li key={s.key} class="funnel-stage">
+            <span class="funnel-count readout">{s.count == null ? '—' : fmtNumber(s.count)}</span>
+            <span class="funnel-label">{t(`fleet.funnel.${s.key}`)}</span>
+          </li>
+        ))}
+      </ol>
+      <p class="muted">{t('fleet.funnelNote')}</p>
+    </section>
+  );
+}
+
+function DeviceDrawer({ dev, onClose }: { dev: DevState; onClose: () => void }) {
+  const rows: Array<[string, string]> = [
+    ['fleet.f.id', dev.dev_id],
+    ['fleet.f.status', dev.status || 'active'],
+    ['fleet.f.team', dev.team_id || '—'],
+    ['fleet.f.os', [dev.os, dev.arch].filter(Boolean).join(' / ') || '—'],
+    ['fleet.f.agent', dev.agent_ver || '—'],
+    ['fleet.f.cli', dev.cli_ver || '—'],
+    ['fleet.f.enrolled', dev.enrolled_at ? fmtDate(dev.enrolled_at) : '—'],
+    ['fleet.f.lastSeen', dev.last_seen ? fmtDate(dev.last_seen) : '—'],
+    ['fleet.f.mult', dev.multiplier_effective != null ? `×${dev.multiplier_effective.toFixed(2)}` : '—'],
+    ['fleet.f.consent', dev.consents?.scopes?.join(', ') || '—'],
+  ];
+  return (
+    <Drawer open onClose={onClose} title={dev.name || dev.dev_id} idBase="dev">
+      <dl class="dev-facts">
+        {rows.map(([k, v]) => (
+          <div key={k} class="dev-fact">
+            <dt>{t(k)}</dt>
+            <dd class="mono">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div class="dev-section">
+        <div class="panel-head"><h3>{t('fleet.trend')}</h3><PreviewPill surface="fleet.trend" /></div>
+        <Sparkline data={trendPreview(dev.dev_id)} width={280} height={40} area color="var(--sec-2)" ariaLabel={t('fleet.trend')} />
+      </div>
+
+      <div class="dev-section">
+        <div class="panel-head"><h3>{t('fleet.compliance')}</h3><PreviewPill surface="fleet.compliance" /></div>
+        <p class="muted">{t('fleet.complianceBody')}</p>
+      </div>
+
+      <div class="dev-section">
+        <div class="panel-head"><h3>{t('fleet.chat')}</h3><PreviewPill surface="fleet.chat" /></div>
+        <input class="dev-chat" disabled placeholder={t('fleet.chatPlaceholder')} aria-label={t('fleet.chat')} />
+      </div>
+    </Drawer>
+  );
+}
+
+export default function Fleet() {
+  const [st, setSt] = useState<FleetState>({ kind: 'loading' });
+  const [nonce, setNonce] = useState(0);
+  const [tab, setTab] = useState('board');
+  const [team, setTeam] = useState('');
+  const [status, setStatus] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [dev, setDev] = useState<DevState | null>(null);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    fetchFleet(ac.signal).then(setSt).catch(() => {});
+    return () => ac.abort();
+  }, [nonce]);
+
+  if (st.kind === 'loading') {
+    return (
+      <main class="hub view-fleet">
+        <Head />
+        <p class="muted" role="status">{t('fleet.loading')}</p>
+      </main>
+    );
+  }
+  if (st.kind === 'error') {
+    return (
+      <main class="hub view-fleet">
+        <Head />
+        <EmptyState live icon="⚠" title={t('fleet.unavailTitle')} body={t('fleet.unavailBody')}
+          action={<button type="button" class="btn-quiet" onClick={() => setNonce((n) => n + 1)}>{t('fleet.retry')}</button>} />
+      </main>
+    );
+  }
+  if (st.kind === 'empty') {
+    return (
+      <main class="hub view-fleet">
+        <Head />
+        <EmptyState live tone="positive" icon="◎" title={t('fleet.emptyTitle')} body={t('fleet.emptyBody')} />
+      </main>
+    );
+  }
+
+  const segments = teamSegments(st.devs);
+  const teamOpts = [{ value: '', label: t('fleet.allTeams') }, ...segments.map((s) => ({ value: s.team, label: `${s.team} (${s.count})` }))];
+  const statusOpts = [
+    { value: '', label: t('fleet.allStatus') },
+    { value: 'active', label: 'active' },
+    { value: 'revoked', label: 'revoked' },
+    { value: 'deprovisioned', label: 'deprovisioned' },
+  ];
+  const rows = st.devs.filter(
+    (d) => (!team || (d.team_id || 'unassigned') === team) && (!status || (d.status || 'active') === status),
+  );
+
+  const columns: Column<DevState>[] = [
+    {
+      id: 'name', header: t('fleet.col.device'), width: '2fr',
+      sortValue: (d) => (d.name || d.dev_id).toLowerCase(),
+      cell: (d) => <button type="button" class="linklike" onClick={() => setDev(d)}>{d.name || d.dev_id}</button>,
+    },
+    {
+      id: 'status', header: t('fleet.col.status'),
+      sortValue: (d) => d.status || 'active',
+      cell: (d) => <span class={`pill tone-${statusTone(d)}`}>{d.status || 'active'}</span>,
+    },
+    { id: 'team', header: t('fleet.col.team'), sortValue: (d) => d.team_id || '', cell: (d) => d.team_id || '—' },
+    {
+      id: 'mult', header: t('fleet.col.mult'), align: 'end',
+      sortValue: (d) => d.multiplier_effective ?? 0,
+      cell: (d) => <span class="readout">{d.multiplier_effective != null ? `×${d.multiplier_effective.toFixed(2)}` : '—'}</span>,
+    },
+    {
+      id: 'seen', header: t('fleet.col.lastSeen'), align: 'end',
+      sortValue: (d) => (d.last_seen ? Date.parse(d.last_seen) : 0),
+      cell: (d) => (d.last_seen ? fmtDate(d.last_seen) : '—'),
+    },
+  ];
+
+  return (
+    <main class="hub view-fleet">
+      <Head />
+      <SummaryStrip st={st} />
+
+      <section class="panel">
+        <div class="panel-head">
+          <Tabs
+            items={[{ id: 'board', label: t('fleet.tab.board') }, { id: 'table', label: t('fleet.tab.table') }]}
+            value={tab}
+            onChange={setTab}
+            label={t('fleet.viewMode')}
+          />
+          <div class="fleet-filters">
+            <Combobox options={teamOpts} value={team} onChange={setTeam} label={t('fleet.teamFilter')} idBase="team" />
+            <Combobox options={statusOpts} value={status} onChange={setStatus} label={t('fleet.statusFilter')} idBase="status" />
+          </div>
+        </div>
+
+        {tab === 'board' ? (
+          <Heatboard devs={rows} onSelect={setDev} />
+        ) : (
+          <Table<DevState>
+            columns={columns}
+            rows={rows}
+            rowKey={(d) => d.dev_id}
+            caption={t('fleet.tableCaption')}
+            searchText={(d) => `${d.name || ''} ${d.dev_id} ${d.team_id || ''} ${d.os || ''} ${d.status || ''}`}
+            filterPlaceholder={t('fleet.search')}
+            selectable
+            selected={selected}
+            onSelectionChange={setSelected}
+            initialSort={{ col: 'seen', dir: 'desc' }}
+            bulkActions={
+              <span class="bulk-actions">
+                <PreviewPill surface="fleet.bulk" />
+                <button type="button" class="btn-quiet" onClick={() => setSelected(new Set())}>{t('fleet.bulk.deploy')}</button>
+                <button type="button" class="btn-quiet" onClick={() => setSelected(new Set())}>{t('fleet.bulk.revoke')}</button>
+              </span>
+            }
+            empty={<EmptyState live title={t('fleet.noMatch')} body={t('fleet.noMatchBody')} />}
+          />
+        )}
+      </section>
+
+      <div class="fleet-grid">
+        <section class="panel" aria-label={t('fleet.teams')}>
+          <div class="panel-head"><h2>{t('fleet.teams')}</h2><PreviewPill surface="fleet.teams" /></div>
+          <ul class="team-list">
+            {segments.map((s) => (
+              <li key={s.team} class="team-row">
+                <span class="team-name">{s.team}</span>
+                <span class="team-count readout">{fmtNumber(s.count)}</span>
+              </li>
+            ))}
+          </ul>
+          <p class="muted">{t('fleet.teamsNote')}</p>
+        </section>
+        <Funnel st={st} />
+      </div>
+
+      {dev ? <DeviceDrawer dev={dev} onClose={() => setDev(null)} /> : null}
+    </main>
+  );
+}
+
+function Head() {
+  return (
+    <header class="hub-head">
+      <div>
+        <h1>{t('fleet.title')}</h1>
+        <p>{t('fleet.sub')}</p>
+      </div>
+      <span class="live-dot">{t('fleet.liveTag')}</span>
+    </header>
+  );
+}
