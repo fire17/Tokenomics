@@ -5,7 +5,7 @@
 // shared authoritative model (web/src/econ/model.ts + mock.ts) — this component
 // only renders; it never invents numbers. On Pulse it renders `expanded` into the
 // full instrument. Everything here is preview (mock) until the snapshot feed wires.
-import { sections, evaluation, bands } from '../store.js';
+import { sections, evaluation, bands, scrubMix } from '../store.js';
 import { t } from '../i18n.js';
 import { PreviewPill } from '../wired.js';
 
@@ -20,11 +20,15 @@ const HUE: Record<string, string> = {
 };
 const hue = (id: string, i: number): string => HUE[id] ?? `var(--sec-${(i % 6) + 1})`;
 
-/** The thin chrome spine — sized by each section's share of the bar. */
+/** The thin chrome spine — sized by each section's share of the bar. When the
+ *  Spend hub scrubs its time-machine, `scrubMix` re-weights the segments so the
+ *  persistent spine replays the scrubbed window. */
 export function SpineBar() {
   const ev = evaluation.value;
+  const mix = scrubMix.value;
+  const weightOf = (id: string, def: number) => (mix ? (mix[id] ?? 0) : def);
   return (
-    <div class="spine">
+    <div class={`spine${mix ? ' spine-scrub' : ''}`}>
       <div class="spine-brand">
         <span>{t('brand')}</span>
         <span class="v2">V2</span>
@@ -32,19 +36,22 @@ export function SpineBar() {
       <div
         class="spine-bar"
         role="img"
-        aria-label={t('spine.label')}
+        aria-label={mix ? t('spine.labelScrub') : t('spine.label')}
       >
-        {sections.map((s, i) => (
-          <div
-            key={s.id}
-            class="spine-seg"
-            style={{ flexBasis: `${(s.weight * 100).toFixed(2)}%`, background: hue(s.id, i) }}
-            title={`${s.label} — ${(s.weight * 100).toFixed(0)}%`}
-          />
-        ))}
+        {sections.map((s, i) => {
+          const w = weightOf(s.id, s.weight);
+          return (
+            <div
+              key={s.id}
+              class="spine-seg"
+              style={{ flexBasis: `${(w * 100).toFixed(2)}%`, background: hue(s.id, i) }}
+              title={`${s.label} — ${(w * 100).toFixed(0)}%`}
+            />
+          );
+        })}
       </div>
       <span class="spine-cap readout">
-        {t('spine.cap', { sections: sections.length, mult: ev.multiplier.toFixed(2) })}
+        {mix ? t('spine.capScrub') : t('spine.cap', { sections: sections.length, mult: ev.multiplier.toFixed(2) })}
       </span>
       <PreviewPill surface="pulse.spine" />
     </div>

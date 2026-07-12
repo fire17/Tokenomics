@@ -253,6 +253,40 @@ func TestV2NoBannedLibs(t *testing.T) {
 	}
 }
 
+// TestV2Spend pins the Spend hub (FRONTEND-V2-DESIGN.md §2.2): reuse of the W1 kit
+// charts (no re-rolled SVG), the live tokens/day wire reused from Pulse, the
+// accessible time-machine scrubber, its re-flow of the chrome spine, and the
+// preview honesty seam on every mock panel.
+func TestV2Spend(t *testing.T) {
+	spend := readRepoFile(t, "web2/src/views/spend.tsx")
+	// Reuses the shared W1 kit charts (ponytail — not a second SVG chart impl).
+	for _, sym := range []string{"LineChart", "StackedBars", "Pareto", "StatInstrument", "EmptyState"} {
+		mustContain(t, "spend.tsx", spend, sym)
+	}
+	// The live tokens/day series reuses the Pulse timeseries client (one wire).
+	data := readRepoFile(t, "web2/src/spend/data.ts")
+	mustContain(t, "spend/data.ts", data, "fetchSpend")
+	mustContain(t, "spend/data.ts", data, "/pulse/data.js")
+
+	// The time-machine is a keyboard-complete dual slider.
+	scr := readRepoFile(t, "web2/src/spend/scrubber.tsx")
+	mustContain(t, "scrubber.tsx", scr, `role="slider"`)
+	mustContain(t, "scrubber.tsx", scr, "aria-valuenow")
+	mustContain(t, "scrubber.tsx", scr, "onKeyDown")
+
+	// Scrubbing re-flows the persistent chrome spine (store→spine seam).
+	mustContain(t, "store.tsx", readRepoFile(t, "web2/src/store.tsx"), "scrubMix")
+	mustContain(t, "spine.tsx", readRepoFile(t, "web2/src/bar/spine.tsx"), "scrubMix")
+
+	// Live series wired live; every mock panel wears a preview pill.
+	wired := readRepoFile(t, "web2/src/wired.tsx")
+	mustContain(t, "wired.tsx", wired, `'spend.live': 'live'`)
+	for _, s := range []string{"spend.perday", "spend.sections", "spend.pareto", "spend.unit"} {
+		mustContain(t, "spend.tsx", spend, `surface="`+s+`"`)
+	}
+	mustContain(t, "spend.tsx", spend, "t(")
+}
+
 // TestV2I18nCheck runs web2/test/i18n_check.ts under node (VAL-UI-007) — the t()
 // catalog swap + fallback proof for the v2 module. Skips if node is absent.
 func TestV2I18nCheck(t *testing.T) {

@@ -21,6 +21,12 @@ export const wired: Record<string, Wire> = {
   'pulse.nba': 'preview',
   'pulse.activity': 'preview', // swap to 'live' when the shared SSE channel is adopted
   'spend': 'preview',
+  // LIVE: tokens/day reuses GET /v1/fleet/usage/timeseries (verbatim + coverage).
+  'spend.live': 'live',
+  'spend.perday': 'preview',
+  'spend.sections': 'preview',
+  'spend.pareto': 'preview',
+  'spend.unit': 'preview',
   'levers': 'preview',
   'rollouts': 'preview',
   'fleet': 'preview',

@@ -1,3 +1,86 @@
-/* Spend hub CSS chunk — loaded on demand (ui/cssloader.ts). The Spend lane (W2)
- * fills this with time-series, sankey, Pareto, and unit-economics styling. */
-.view-spend .es-mark { color: var(--sec-2); border-color: color-mix(in srgb, var(--sec-2) 50%, var(--hairline-2)); }
+/* Spend hub CSS chunk — loaded on demand (ui/cssloader.ts). Charts, stat
+ * instruments and empty states carry their own styling via the ui-kit CSS chunks
+ * (chart/controls, injected on mount by ui/kitcss.ts); this file styles only the
+ * hub layout and the time-machine scrubber. Common bits are scoped under
+ * .view-spend so they never collide with another hub's chunk. */
+
+.view-spend { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
+.view-spend .panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-4);
+}
+.view-spend .panel-head h2 { font-size: var(--fs-lg); margin: 0; }
+.view-spend .muted { color: var(--ink-3); font-size: var(--fs-sm); margin: var(--sp-2) 0 0; max-inline-size: 72ch; }
+.view-spend .tm-window { font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; }
+
+.view-spend .live-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ok);
+}
+.view-spend .live-dot::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: var(--r-pill); background: var(--ok); }
+.view-spend .btn-quiet {
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--r-sm);
+  padding: var(--sp-1) var(--sp-3);
+  cursor: pointer;
+  background: var(--panel-2);
+  color: var(--ink-2);
+  border: 1px solid var(--hairline-2);
+}
+.view-spend .btn-quiet:hover { color: var(--ink); border-color: var(--accent); }
+
+.spend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+.unit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); }
+
+/* -- the time-machine scrubber ---------------------------------------------- */
+.tm { padding-block: var(--sp-2); }
+.tm-track { position: relative; block-size: 34px; touch-action: none; }
+.tm-rail {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: 4px;
+  transform: translateY(-50%);
+  background: var(--hairline);
+  border-radius: var(--r-pill);
+}
+.tm-fill {
+  position: absolute;
+  inset-block-start: 50%;
+  block-size: 6px;
+  transform: translateY(-50%);
+  background: var(--accent);
+  opacity: 0.75;
+  border-radius: var(--r-pill);
+}
+.tm-handle {
+  position: absolute;
+  inset-block-start: 50%;
+  transform: translate(-50%, -50%);
+  inline-size: 16px;
+  block-size: 16px;
+  padding: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  cursor: ew-resize;
+  box-shadow: 0 1px 4px -1px #0008;
+}
+.tm-handle:hover { background: var(--accent-hi); }
+.tm-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tm-labels { display: flex; justify-content: space-between; font-size: var(--fs-micro); color: var(--ink-3); margin-block-start: var(--sp-2); }
+
+@media (max-width: 860px) {
+  .spend-grid { grid-template-columns: 1fr; }
+}

@@ -44,3 +44,8 @@ export const evaluation = computed(() => evaluate(sections, demoPosture, claim.v
 /** All three claim bands at once (optimistic / realistic / proven) — feeds the
  *  Platonic bar's opt↔proven reach markers. */
 export const bands = computed(() => evaluateBands(sections, demoPosture));
+
+/** The Spend hub's time-machine publishes the windowed section mix here (section
+ *  id → weight, Σ=1); the chrome spine re-flows to it so the persistent bar replays
+ *  the scrubbed window. null = show the default population bar (every other hub). */
+export const scrubMix = signal<Record<string, number> | null>(null);

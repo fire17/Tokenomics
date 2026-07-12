@@ -79,6 +79,8 @@ html, body {
 }
 .spine-seg { height: 100%; opacity: 0.9; transition: flex-basis var(--dur) var(--ease); }
 .spine-seg:hover { opacity: 1; }
+/* Spend's time-machine is scrubbing — the spine is replaying a window. */
+.spine-scrub .spine-bar { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft); }
 .spine-cap {
   font-size: var(--fs-sm);
   color: var(--ink-2);
