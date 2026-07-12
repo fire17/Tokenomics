@@ -5,8 +5,7 @@
 // shared authoritative model (web/src/econ/model.ts + mock.ts) — this component
 // only renders; it never invents numbers. On Pulse it renders `expanded` into the
 // full instrument. Everything here is preview (mock) until the snapshot feed wires.
-import { evaluate } from '../../../web/src/econ/model.js';
-import { sections, evaluation, claim } from '../store.js';
+import { sections, evaluation, bands } from '../store.js';
 import { t } from '../i18n.js';
 import { PreviewPill } from '../wired.js';
 
@@ -52,33 +51,42 @@ export function SpineBar() {
   );
 }
 
-/** The expanded instrument shown on Pulse: labeled sections with the realistic
- *  remaining-fraction (post-method) drawn as a filled sub-bar — the compression
- *  the applied posture buys, per section. */
+/** The expanded instrument shown on Pulse: labeled sections with the ACTIVE-claim
+ *  remaining-fraction drawn as a filled sub-bar (the compression the applied
+ *  posture buys, per section), plus a faint opt↔proven reach band behind it — the
+ *  honesty is the spread, never a single fabricated point. */
 export function ExpandedBar() {
-  const c = claim.value;
-  const ev = evaluate(sections, [], c); // baseline (no methods) for the section frame
-  const projected = evaluation.value;   // with the demo posture applied
+  const active = evaluation.value; // active claim (store.claim)
+  const bnd = bands.value;         // all three claim bands for the reach markers
   return (
     <figure class="xbar" aria-label={t('pulse.barLabel')} style={{ margin: 0 }}>
       <div class="xbar-track">
         {sections.map((s, i) => {
-          const remaining = projected.perSection[s.id] ?? 1;
+          const rem = active.perSection[s.id] ?? 1;
+          const rProv = bnd.proven.perSection[s.id] ?? 1;
+          const rOpt = bnd.optimistic.perSection[s.id] ?? 1;
+          const lo = Math.min(rProv, rOpt);
+          const hi = Math.max(rProv, rOpt);
           return (
             <div
               key={s.id}
               class="xbar-cell"
               style={{ flexBasis: `${(s.weight * 100).toFixed(2)}%` }}
             >
-              <div class="xbar-fill" style={{ height: `${(remaining * 100).toFixed(1)}%`, background: hue(s.id, i) }} />
+              <div
+                class="xbar-reach"
+                style={{ bottom: `${(lo * 100).toFixed(1)}%`, height: `${((hi - lo) * 100).toFixed(1)}%`, background: hue(s.id, i) }}
+                title={t('pulse.bandReach')}
+              />
+              <div class="xbar-fill" style={{ height: `${(rem * 100).toFixed(1)}%`, background: hue(s.id, i) }} />
               <span class="xbar-label">{s.label}</span>
-              <span class="xbar-pct readout mono">{Math.round((1 - remaining) * 100)}%</span>
+              <span class="xbar-pct readout mono">{Math.round((1 - rem) * 100)}%</span>
             </div>
           );
         })}
       </div>
       <figcaption class="xbar-cap">
-        {t('spine.cap', { sections: sections.length, mult: ev.multiplier.toFixed(2) })}
+        {t('spine.cap', { sections: sections.length, mult: active.multiplier.toFixed(2) })}
       </figcaption>
     </figure>
   );

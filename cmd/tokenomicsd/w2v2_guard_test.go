@@ -135,11 +135,15 @@ func TestV2Honesty(t *testing.T) {
 	mustContain(t, "wired.tsx", wired, "export const wired")
 	mustContain(t, "wired.tsx", wired, "isLive")
 
-	// Every stub hub renders the shared honest empty state (which carries a pill);
-	// Pulse carries the pill directly.
+	// Every non-Pulse hub is honest: either still a shared stub (HubStub, which
+	// renders a pill) OR a real hub a lane has landed with the preview honesty seam
+	// (PreviewPill). This tolerates lanes replacing their stub without this cross-
+	// hub guard policing another lane's hub content.
 	for _, hub := range []string{"spend", "levers", "rollouts", "fleet", "trust", "org"} {
 		src := readRepoFile(t, "web2/src/views/"+hub+".tsx")
-		mustContain(t, hub+".tsx", src, "HubStub")
+		if !strings.Contains(src, "HubStub") && !strings.Contains(src, "PreviewPill") {
+			t.Errorf("%s.tsx: neither a HubStub nor a PreviewPill honesty seam — a hub must not fabricate", hub)
+		}
 	}
 	pulse := readRepoFile(t, "web2/src/views/pulse.tsx")
 	mustContain(t, "pulse.tsx", pulse, "PreviewPill")
@@ -168,6 +172,78 @@ func TestV2TypeFloor(t *testing.T) {
 			px, _ := strconv.ParseFloat(m[1], 64)
 			if px < 11 {
 				t.Errorf("%s: font-size %spx is below the 11px floor", filepath.Base(path), m[1])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestV2Pulse pins the full command deck (FRONTEND-V2-DESIGN.md §2.1): the LIVE
+// spend wire + coverage stamp, hand-rolled SVG sparkline (no chart lib), the
+// preview-pilled anomaly/NBA/activity surfaces, keyboard-reachable drill/CTA
+// actions, and the orchestrated load reveal with a reduced-motion path.
+func TestV2Pulse(t *testing.T) {
+	// The spend surface is wired LIVE to the real timeseries route.
+	wired := readRepoFile(t, "web2/src/wired.tsx")
+	mustContain(t, "wired.tsx", wired, `'pulse.spend': 'live'`)
+	data := readRepoFile(t, "web2/src/pulse/data.ts")
+	mustContain(t, "data.ts", data, "/v1/fleet/usage/timeseries")
+	mustContain(t, "data.ts", data, "coverage") // honest freshness stamp
+	mustContain(t, "data.ts", data, "kind: 'empty'")
+	mustContain(t, "data.ts", data, "kind: 'error'")
+
+	// Sparkline is hand-rolled inline SVG (VAL-UI-012 — no charting library).
+	spark := readRepoFile(t, "web2/src/pulse/sparkline.tsx")
+	mustContain(t, "sparkline.tsx", spark, "<svg")
+	mustContain(t, "sparkline.tsx", spark, "<polyline")
+
+	// Preview honesty on every mock surface + copy through t().
+	pulse := readRepoFile(t, "web2/src/views/pulse.tsx")
+	for _, surface := range []string{"pulse.anomalies", "pulse.nba", "pulse.activity", "pulse.vitals"} {
+		mustContain(t, "pulse.tsx", pulse, `surface="`+surface+`"`)
+	}
+	// Drill + NBA CTA are real <button>s (keyboard-reachable), not click-divs.
+	mustContain(t, "pulse.tsx", pulse, "<button")
+	mustContain(t, "pulse.tsx", pulse, "navigate(")
+
+	// The orchestrated reveal + a reduced-motion path exist.
+	css := readRepoFile(t, "web2/src/views/pulse.css")
+	mustContain(t, "pulse.css", css, ".reveal")
+	tokens := readRepoFile(t, "web2/src/styles/tokens.css")
+	mustContain(t, "tokens.css", tokens, "prefers-reduced-motion")
+}
+
+// TestV2NoBannedLibs proves the v2 app ships no charting/formatting library
+// (VAL-UI-012 / VAL-UI-008) — all data-viz is hand-rolled SVG, all formatting is
+// Intl.* reused from v1. The v1 scan covers web/src; this is the web2 twin.
+func TestV2NoBannedLibs(t *testing.T) {
+	banned := []string{
+		"d3", "chart.js", "chartjs", "recharts", "victory", "nivo", "echarts",
+		"highcharts", "plotly", "apexcharts", "visx", "uplot", "chartist",
+		"moment", "dayjs", "date-fns", "luxon", "numeral", "numbro", "accounting",
+	}
+	importRe := regexp.MustCompile(`(?:from|import)\s+['"]([^'"]+)['"]`)
+	root := repoPath(t, "web2/src")
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		if !strings.HasSuffix(path, ".ts") && !strings.HasSuffix(path, ".tsx") {
+			return nil
+		}
+		b, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return rerr
+		}
+		for _, m := range importRe.FindAllStringSubmatch(string(b), -1) {
+			spec := m[1]
+			for _, lib := range banned {
+				if spec == lib || strings.HasPrefix(spec, lib+"/") {
+					t.Errorf("%s imports banned library %q (VAL-UI-012/008)", filepath.Base(path), spec)
+				}
 			}
 		}
 		return nil

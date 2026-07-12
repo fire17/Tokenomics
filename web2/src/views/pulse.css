@@ -1,17 +1,47 @@
 /* Pulse hub CSS — loaded on demand by ui/cssloader.ts (never on another hub's
  * first paint). This is the reference for how every hub ships its own CSS chunk. */
 
-.view-pulse { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1100px; }
+.view-pulse { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
 
-.pulse-bar-panel { padding-block: var(--sp-6); }
+/* -- the deck grid: bar + vitals span full width; the rest is a 2-up rhythm ---- */
+.pulse-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+}
+.pulse-bar-panel, .vitals { grid-column: 1 / -1; }
+.pulse-bar-panel { padding-block: var(--sp-5); }
 
-/* -- the expanded Platonic bar: per-section columns with a remaining-fraction
- *    fill (the compression the applied posture buys) ------------------------- */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-4);
+}
+.panel-head h2 { font-size: var(--fs-lg); margin: 0; }
+.muted { color: var(--ink-3); font-size: var(--fs-sm); margin: var(--sp-2) 0 0; }
+
+/* -- orchestrated load reveal (§3): bar draws → readouts roll → panels settle,
+ *    ≤400ms total. prefers-reduced-motion collapses to final state (tokens.css). */
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes draw { from { transform: scaleY(0.001); } to { transform: scaleY(1); } }
+.reveal > * { animation: settle 260ms var(--ease) both; }
+.reveal > *:nth-child(1) { animation-delay: 0ms; }
+.reveal > *:nth-child(2) { animation-delay: 70ms; }
+.reveal > *:nth-child(3) { animation-delay: 140ms; }
+.reveal > *:nth-child(4) { animation-delay: 180ms; }
+.reveal > *:nth-child(5) { animation-delay: 220ms; }
+.reveal > *:nth-child(6) { animation-delay: 260ms; }
+.reveal .xbar-fill, .reveal .xbar-reach { animation: draw 380ms var(--ease) both; transform-origin: bottom; }
+
+/* -- the expanded Platonic bar: per-section columns w/ active-claim fill + a
+ *    faint opt↔proven reach band behind it -------------------------------------- */
 .xbar-track {
   display: flex;
   align-items: flex-end;
   gap: var(--sp-1);
-  block-size: 180px;
+  block-size: 190px;
 }
 .xbar-cell {
   position: relative;
@@ -26,7 +56,14 @@
   border-radius: var(--r-sm) var(--r-sm) 0 0;
   overflow: hidden;
 }
+.xbar-reach {
+  position: absolute;
+  inset-inline: 0;
+  opacity: 0.22;
+  border-block: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent);
+}
 .xbar-fill {
+  position: relative;
   inline-size: 100%;
   border-radius: var(--r-sm) var(--r-sm) 0 0;
   transition: block-size var(--dur) var(--ease);
@@ -49,22 +86,8 @@
 }
 .xbar-cap { margin-block-start: var(--sp-3); font-size: var(--fs-sm); color: var(--ink-3); }
 
-/* -- vitals cluster: instrument readouts, not boxed KPI tiles ---------------- */
-.vitals-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  margin-block-end: var(--sp-4);
-}
-.vitals-head h2 { font-size: var(--fs-lg); margin: 0; }
-.claim-select {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-sm);
-  color: var(--ink-2);
-}
+/* -- claim toggle ----------------------------------------------------------- */
+.claim-select { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); }
 .claim-select select {
   font: inherit;
   color: var(--ink);
@@ -73,9 +96,11 @@
   border-radius: var(--r-sm);
   padding: var(--sp-1) var(--sp-2);
 }
+
+/* -- vitals cluster: instrument readouts, not boxed KPI tiles ---------------- */
 .vitals-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--sp-3);
 }
 .vital {
@@ -90,4 +115,85 @@
 .vital-label { font-size: var(--fs-sm); color: var(--ink-2); }
 .vital-value { font-size: var(--fs-readout); font-weight: 680; line-height: 1; color: var(--ink); }
 .vital-cap { font-size: var(--fs-micro); color: var(--ink-3); }
-.vitals-note { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); color: var(--ink-3); max-inline-size: 68ch; }
+.vitals-note { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); color: var(--ink-3); max-inline-size: 72ch; }
+
+/* -- live fleet-spend sparkline (LIVE — no preview pill) --------------------- */
+.live-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ok);
+}
+.live-dot::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: var(--r-pill); background: var(--ok); }
+.spark { display: block; inline-size: 100%; block-size: auto; }
+.empty-inline { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--ink-2); }
+.empty-inline strong { color: var(--ink); }
+
+/* -- buttons ---------------------------------------------------------------- */
+.btn-quiet, .btn-accent {
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--r-sm);
+  padding: var(--sp-1) var(--sp-3);
+  cursor: pointer;
+  border: 1px solid var(--hairline-2);
+}
+.btn-quiet { background: var(--panel-2); color: var(--ink-2); }
+.btn-quiet:hover { color: var(--ink); border-color: var(--accent); }
+.btn-accent {
+  align-self: flex-start;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-accent:hover { background: var(--accent-hi); border-color: var(--accent-hi); }
+
+/* -- anomaly rail ----------------------------------------------------------- */
+.anomaly-list, .activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.anomaly {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+}
+.anomaly-z { font-size: var(--fs-sm); color: var(--warn); font-weight: 650; white-space: nowrap; }
+.anomaly-msg { font-size: var(--fs-sm); color: var(--ink); min-inline-size: 0; }
+.anomaly-usd { font-size: var(--fs-sm); color: var(--ink-2); font-weight: 650; }
+
+/* -- next-best-action ------------------------------------------------------- */
+.nba-card { display: flex; flex-direction: column; gap: var(--sp-3); }
+.nba-body { margin: 0; color: var(--ink); font-size: var(--fs-base); }
+
+/* -- fleet activity feed ---------------------------------------------------- */
+.activity { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); }
+.activity-tag {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-sm);
+  color: var(--void);
+  background: var(--sec-6);
+  white-space: nowrap;
+}
+.activity-tag.k-deploy { background: var(--sec-3); }
+.activity-tag.k-approve { background: var(--ok); }
+.activity-tag.k-enroll { background: var(--sec-1); }
+.activity-tag.k-mult { background: var(--sec-4); color: #fff; }
+.activity-tag.k-alert { background: var(--warn); }
+.activity-msg { color: var(--ink); min-inline-size: 0; }
+.activity-ago { color: var(--ink-3); font-size: var(--fs-micro); white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .pulse-grid { grid-template-columns: 1fr; }
+  .pulse-bar-panel, .vitals { grid-column: auto; }
+}

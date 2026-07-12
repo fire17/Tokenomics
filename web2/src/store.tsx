@@ -2,7 +2,7 @@
 // @preact/signals; views read computed values and never recompute economics —
 // all math is the shared authoritative model (web/src/econ/model.ts).
 import { signal, computed } from '@preact/signals';
-import { type Claim, evaluate } from '../../web/src/econ/model.js';
+import { type Claim, evaluate, evaluateBands } from '../../web/src/econ/model.js';
 import { defaultSections, methodById } from '../../web/src/econ/mock.js';
 
 /** The active claim band the readouts show (proven / realistic / optimistic). */
@@ -40,3 +40,7 @@ const demoPosture = ['semble', 'cship', 'ponytail'].map(methodById);
 
 /** Projected economics of the demo posture at the active claim band. */
 export const evaluation = computed(() => evaluate(sections, demoPosture, claim.value));
+
+/** All three claim bands at once (optimistic / realistic / proven) — feeds the
+ *  Platonic bar's opt↔proven reach markers. */
+export const bands = computed(() => evaluateBands(sections, demoPosture));

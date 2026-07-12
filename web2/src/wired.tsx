@@ -15,6 +15,11 @@ export const wired: Record<string, Wire> = {
   'pulse': 'preview',
   'pulse.vitals': 'preview',
   'pulse.spine': 'preview',
+  // LIVE: GET /v1/fleet/usage/timeseries — verbatim server data + coverage stamp.
+  'pulse.spend': 'live',
+  'pulse.anomalies': 'preview',
+  'pulse.nba': 'preview',
+  'pulse.activity': 'preview', // swap to 'live' when the shared SSE channel is adopted
   'spend': 'preview',
   'levers': 'preview',
   'rollouts': 'preview',
