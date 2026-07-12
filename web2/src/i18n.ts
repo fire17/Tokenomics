@@ -618,6 +618,19 @@ export const en: Catalog = {
 
   // pulse — expanded-bar read hint (fix wave A #10)
   'pulse.barReadHint': 'Column height is remaining spend — a shorter column means more saved.',
+
+  // trust/org field values + formulas routed through t() (W3-B1)
+  'trust.ledger.formula': 'E = q / R  (realistic band, population-default bar)',
+  'trust.audit.alertRow': 'Alert: {action}',
+  'org.sso.providerVal': 'OIDC (Auth-Code + PKCE)',
+  'org.sso.issuerVal': 'https://sso.example.com',
+  'org.sso.clientIdVal': 'tokenomics-console',
+  'org.ret.auditVal': '365 days',
+  'org.ret.messagesVal': '90 days',
+  'org.ret.usageVal': '180 days',
+  'org.def.roleVal': 'Viewer',
+  'org.def.policyVal': 'org-default (four-eyes to change)',
+  'org.def.consentVal': 'usage-sharing: opt-in',
 };
 
 let active: Catalog = en;
