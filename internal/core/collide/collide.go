@@ -14,6 +14,27 @@
 //	                 exactly one statusLine), the same collection KEY, the same binary
 //	                 name, or an authored IncompatibleWith in the catalog.
 //
+// TWO DISTINCT HAZARDS HIDE UNDER "needs-ordering", and only one of them is a race:
+//
+//	lost-update race — two concurrent read-modify-writes interleave and one is dropped.
+//	  LOCALLY THIS IS ALREADY PREVENTED, and not by anything here: `apply --execute`
+//	  holds a per-machine advisory flock (cmd/tokenomics/apply_exec.go:208), so two
+//	  tokenomics installs cannot interleave on one box. The race matters where that lock
+//	  does not reach: FLEET/REMOTE installs (P3b), and any third-party writer (the user
+//	  running `claude mcp add`, or a rec's own installer) — the flock is advisory and
+//	  only tokenomics takes it.
+//
+//	non-merging write — an install that OVERWRITES the shared file instead of merging
+//	  into it. No lock helps: serialize such a writer perfectly and the second install
+//	  still destroys the first rec's entry. Ordering does not save you; only merge
+//	  semantics do. This hazard is fully live locally, today, and it is what the P2b
+//	  coexist case actually tests.
+//
+// So the verdict is NOT "these recs are incompatible" — it is "these recs share a mutable
+// surface, so their installs must be serialized AND must merge". Refusing such a pair
+// would block a perfectly good install; the finding is real, the remedy is ordering plus
+// read-modify-write.
+//
 // The output is the P2b sandbox TEST MATRIX: the pairs worth actually installing
 // together, ranked. A pair the engine calls compatible needs no pair test; a pair it
 // calls needs-ordering is exactly the case a sandbox must prove.
