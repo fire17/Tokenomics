@@ -3,7 +3,8 @@
 // instrument cluster, a LIVE fleet-spend sparkline (verbatim server data +
 // coverage stamp), the anomaly rail, the Next-Best-Action card, and the fleet
 // activity feed. Live figures render verbatim; every mock surface wears a pill.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { useRoll } from '../ui/tween.js';
 import { evaluation, claim } from '../store.js';
 import { ExpandedBar } from '../bar/spine.js';
 import { PreviewPill } from '../wired.js';
@@ -13,35 +14,6 @@ import { fetchSpend, burn, anomalyRail, nextBestAction, recentActivity, type Spe
 import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import { t, fmtNumber, fmtPercent, fmtCurrency, fmtDate } from '../i18n.js';
 
-const reducedMotion = () =>
-  typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Roll a readout from its previous value to `target` over ~400ms (the spec's
- *  "number rolls"). Honors prefers-reduced-motion → jumps to the final value. */
-function useCountUp(target: number, ms = 420): number {
-  const [v, setV] = useState(0);
-  const from = useRef(0);
-  useEffect(() => {
-    const start = from.current;
-    if (reducedMotion()) {
-      setV(target);
-      from.current = target;
-      return;
-    }
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const k = Math.min(1, (now - t0) / ms);
-      const e = k * k * (3 - 2 * k); // smoothstep
-      setV(start + (target - start) * e);
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else from.current = target;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return v;
-}
 
 function Vital({ label, value, cap }: { label: string; value: string; cap?: string }) {
   return (
@@ -175,8 +147,8 @@ function ActivityFeed() {
 export default function Pulse() {
   const ev = evaluation.value;
   const b = burn();
-  const rolledMult = useCountUp(ev.multiplier);
-  const rolledSav = useCountUp(ev.savingsPct * 100);
+  const rolledMult = useRoll(ev.multiplier, 420, true);
+  const rolledSav = useRoll(ev.savingsPct * 100, 420, true);
   const horizon = Math.round(40 * ev.quality);
 
   return (

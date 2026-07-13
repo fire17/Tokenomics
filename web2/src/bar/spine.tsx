@@ -5,30 +5,22 @@
 // shared authoritative model (web/src/econ/model.ts + mock.ts) — this component
 // only renders; it never invents numbers. On Pulse it renders `expanded` into the
 // full instrument. Everything here is preview (mock) until the snapshot feed wires.
-import { sections, evaluation, bands, scrubMix } from '../store.js';
+import { sections, evaluation, bands, spineMix } from '../store.js';
+import { hueOf as hue } from '../ui/hues.js';
 import { t } from '../i18n.js';
 import { PreviewPill } from '../wired.js';
 
-// Section id → the data-hue token (stable order matches defaultSections).
-const HUE: Record<string, string> = {
-  grepfind: 'var(--sec-1)',
-  filereads: 'var(--sec-2)',
-  codegen: 'var(--sec-3)',
-  reasoning: 'var(--sec-4)',
-  toolcalls: 'var(--sec-5)',
-  overhead: 'var(--sec-6)',
-};
-const hue = (id: string, i: number): string => HUE[id] ?? `var(--sec-${(i % 6) + 1})`;
-
-/** The thin chrome spine — sized by each section's share of the bar. When the
- *  Spend hub scrubs its time-machine, `scrubMix` re-weights the segments so the
- *  persistent spine replays the scrubbed window. */
+/** The thin chrome spine — sized by each section's share of the bar. A hub can take
+ *  it over by publishing a `spineMix`: Spend replays its scrubbed window, and Levers
+ *  makes the spine FOLLOW THE APPLIED STACK — arm a lever on the bar and the section
+ *  it compresses shrinks up here too, on every hub the chrome is visible. */
 export function SpineBar() {
   const ev = evaluation.value;
-  const mix = scrubMix.value;
+  const pub = spineMix.value;
+  const mix = pub?.mix ?? null;
   const weightOf = (id: string, def: number) => (mix ? (mix[id] ?? 0) : def);
   return (
-    <div class={`spine${mix ? ' spine-scrub' : ''}`}>
+    <div class={`spine${pub ? ' spine-scrub' : ''}`} data-spine-src={pub?.src}>
       <div class="spine-brand">
         <span>{t('brand')}</span>
         <span class="v2">V2</span>
@@ -36,7 +28,7 @@ export function SpineBar() {
       <div
         class="spine-bar"
         role="img"
-        aria-label={mix ? t('spine.labelScrub') : t('spine.label')}
+        aria-label={pub ? t(`spine.label.${pub.src}`) : t('spine.label')}
       >
         {sections.map((s, i) => {
           const w = weightOf(s.id, s.weight);
@@ -51,7 +43,7 @@ export function SpineBar() {
         })}
       </div>
       <span class="spine-cap readout">
-        {mix ? t('spine.capScrub') : t('spine.cap', { sections: sections.length, mult: ev.multiplier.toFixed(2) })}
+        {pub ? t(`spine.cap.${pub.src}`) : t('spine.cap', { sections: sections.length, mult: ev.multiplier.toFixed(2) })}
       </span>
       <PreviewPill surface="pulse.spine" />
     </div>

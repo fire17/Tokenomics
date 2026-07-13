@@ -277,9 +277,12 @@ func TestV2Spend(t *testing.T) {
 	mustContain(t, "scrubber.tsx", scr, "aria-valuenow")
 	mustContain(t, "scrubber.tsx", scr, "onKeyDown")
 
-	// Scrubbing re-flows the persistent chrome spine (store→spine seam).
-	mustContain(t, "store.tsx", readRepoFile(t, "web2/src/store.tsx"), "scrubMix")
-	mustContain(t, "spine.tsx", readRepoFile(t, "web2/src/bar/spine.tsx"), "scrubMix")
+	// Scrubbing re-flows the persistent chrome spine (store→spine seam). The signal
+	// generalized in B2 (spineMix, tagged by source) so Levers can drive it too —
+	// the contract pinned here is unchanged: Spend publishes, the spine follows.
+	mustContain(t, "store.tsx", readRepoFile(t, "web2/src/store.tsx"), "spineMix")
+	mustContain(t, "spine.tsx", readRepoFile(t, "web2/src/bar/spine.tsx"), "spineMix")
+	mustContain(t, "spend.tsx", readRepoFile(t, "web2/src/views/spend.tsx"), "spineMix.value = { src: 'spend'")
 
 	// Live series wired live; every mock panel wears a preview pill.
 	wired := readRepoFile(t, "web2/src/wired.tsx")
@@ -559,4 +562,109 @@ func TestV2FleetHeatAndHonesty(t *testing.T) {
 	mustContain(t, "fleet.tsx", fleet, `function Head({ live }`)         // LIVE is a prop, not hardcoded
 	mustContain(t, "fleet.tsx", fleet, `{live ? <span class="live-dot"`) // gated render
 	mustContain(t, "fleet.tsx", fleet, `<Head live />`)                  // only the ok branch passes live
+}
+
+// TestV2LeversRolloutsB2 pins fix-wave-B2 on the Levers + Rollouts hubs:
+//   - the three claim/preset pickers ARE the kit SegmentedControl (a hand-rolled
+//     role=radiogroup button cluster with no arrow-key nav lies to AT — WCAG 4.1.2),
+//   - the Rollouts honesty pill is PER PANEL: no hub-level pill stamping the LIVE
+//     operate cluster as preview,
+//   - the install-console phase ticks are DERIVED from live ring state (never a
+//     hardcoded "first two are done"), and a load error reaches BOTH tables,
+//   - the chrome spine follows the applied lever stack (the §3 signature moment),
+//   - and the section-hue table + the number tween exist ONCE each.
+func TestV2LeversRolloutsB2(t *testing.T) {
+	sim := readRepoFile(t, "web2/src/levers/simulator.tsx")
+	rollouts := readRepoFile(t, "web2/src/views/rollouts.tsx")
+	stage := readRepoFile(t, "web2/src/rollouts/stage.tsx")
+	live := readRepoFile(t, "web2/src/rollouts/live.tsx")
+	logic := readRepoFile(t, "web2/src/rollouts/logic.ts")
+	catalog := readRepoFile(t, "web2/src/levers/catalog.tsx")
+	levers := readRepoFile(t, "web2/src/views/levers.tsx")
+	spine := readRepoFile(t, "web2/src/bar/spine.tsx")
+	store := readRepoFile(t, "web2/src/store.tsx")
+	wired := readRepoFile(t, "web2/src/wired.tsx")
+
+	// (1) kit SegmentedControl at all three sites; no hand-rolled radiogroup left.
+	for _, f := range []struct{ name, src string }{
+		{"levers/simulator.tsx", sim}, {"views/rollouts.tsx", rollouts}, {"rollouts/stage.tsx", stage},
+	} {
+		mustContain(t, f.name, f.src, "SegmentedControl")
+		if strings.Contains(f.src, `role="radiogroup"`) {
+			t.Errorf("%s still hand-rolls role=radiogroup — the kit SegmentedControl owns the roving-tabindex keyboard contract", f.name)
+		}
+	}
+
+	// (2) the hero × carries its own honesty inline + an explain-this-number surface.
+	mustContain(t, "simulator.tsx", sim, `<PreviewPill surface="levers" />`)
+	mustContain(t, "simulator.tsx", sim, "ProvenancePopover")
+	mustContain(t, "stage.tsx", stage, "ProvenancePopover")
+
+	// (3) granular Rollouts pills — the hub-level pill is GONE (it stamped the LIVE
+	// operate cluster as preview), each mock panel carries its own registry key.
+	if strings.Contains(rollouts, `surface="rollouts"`) {
+		t.Error("views/rollouts.tsx still stamps a hub-level preview pill over the LIVE operate cluster")
+	}
+	mustContain(t, "wired.tsx", wired, `'rollouts.stage': 'preview'`)
+	mustContain(t, "wired.tsx", wired, `'rollouts.console': 'preview'`)
+	mustContain(t, "stage.tsx", stage, `surface="rollouts.stage"`)
+	mustContain(t, "live.tsx", live, `surface="rollouts.console"`)
+
+	// (4) derived phase ticks + one error region covering BOTH tables.
+	mustContain(t, "rollouts/logic.ts", logic, "export function phasesDone")
+	mustContain(t, "live.tsx", live, "phasesDone(ro)")
+	if strings.Contains(live, "data-done={i < 2") {
+		t.Error("live.tsx still hardcodes data-done={i < 2} — phase ticks must derive from the live ring state")
+	}
+	if strings.Count(live, `t('rollouts.live.error')`) != 1 || strings.Count(live, "<Table") != 2 {
+		t.Error("live.tsx must render ONE error region that replaces BOTH tables (a failed load is not an empty history)")
+	}
+
+	// (5) blast-radius readout announces; the no-plan state teaches (kit EmptyState).
+	mustContain(t, "stage.tsx", stage, `role="status"`)
+	mustContain(t, "stage.tsx", stage, "EmptyState")
+
+	// (6) the catalog is searchable + grouped by plane.
+	mustContain(t, "catalog.tsx", catalog, "type=\"search\"")
+	mustContain(t, "catalog.tsx", catalog, "lev-group")
+	mustContain(t, "catalog.tsx", catalog, "EmptyState")
+
+	// (7) THE SPINE FOLLOWS THE STACK: Levers publishes its mix, the spine reads it,
+	// and it is cleared on unmount so no other hub inherits a stale bar.
+	mustContain(t, "store.tsx", store, "export const spineMix")
+	mustContain(t, "levers.tsx", levers, "spineMix.value = { src: 'levers', mix }")
+	mustContain(t, "levers.tsx", levers, "spineMix.value = null")
+	mustContain(t, "spine.tsx", spine, "spineMix.value")
+
+	// (8) ONE hue table + ONE tween: no view re-declares them.
+	mustContain(t, "ui/hues.ts", readRepoFile(t, "web2/src/ui/hues.ts"), "export const SECTION_HUES")
+	mustContain(t, "ui/tween.ts", readRepoFile(t, "web2/src/ui/tween.ts"), "export function useRoll")
+	root := repoPath(t, "web2/src")
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		base := filepath.Base(path)
+		if base == "hues.ts" || (!strings.HasSuffix(path, ".ts") && !strings.HasSuffix(path, ".tsx")) {
+			return nil
+		}
+		b, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return rerr
+		}
+		if strings.Contains(string(b), `'var(--sec-1)'`) {
+			t.Errorf("%s re-declares the section-hue table — import it from ui/hues.ts (one table, one truth)", base)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// (9) no raw white on an accent fill: the contrast-token pair owns that seam.
+	for _, css := range []string{"web2/src/views/levers.css", "web2/src/views/rollouts.css"} {
+		if strings.Contains(readRepoFile(t, css), "#fff") {
+			t.Errorf("%s hardcodes #fff — use var(--accent-contrast-ink) on var(--accent-strong)", filepath.Base(css))
+		}
+	}
 }

@@ -63,6 +63,29 @@ export function ringProgress(r: RingState): number {
   return n > 0 ? Math.min(1, r.applied.length / n) : (r.state === 'passed' ? 1 : 0);
 }
 
+// ---- install phases (derived from LIVE ring state, never hardcoded) ----------
+
+/** The install lifecycle every device walks. Fixed and honest. */
+export const INSTALL_PHASES = ['queued', 'verifying', 'downloading', 'applying', 'converged'] as const;
+
+/** How many phases the LIVE rollout state PROVES complete (the rest render as
+ *  not-yet-reached). The server reports ring membership + applied/failed tallies,
+ *  not per-phase checkpoints, so this derives only what those tallies actually
+ *  support — and never claims 'converged' before the rollout is complete:
+ *    terminal-complete             → all phases
+ *    every member of the ring applied → through 'applying'
+ *    some members applied            → those devices verified + downloaded
+ *    ring active, none applied yet   → 'verifying'
+ *    ring pending / no ring          → 'queued' only  */
+export function phasesDone(ro: RolloutStatus): number {
+  if (/^(complete|passed)$/i.test(ro.state)) return INSTALL_PHASES.length;
+  const ring = ro.rings[ro.current_ring];
+  if (!ring || ring.state === 'pending') return 1;
+  if (ring.members.length > 0 && ring.applied.length >= ring.members.length) return 4;
+  if (ring.applied.length > 0) return 3;
+  return 2;
+}
+
 // ---- plan intake -------------------------------------------------------------
 
 /** Read the ?plan=<id> hand-off from Levers against the saved plan store. Pure:

@@ -6,7 +6,7 @@
 import { useState } from 'preact/hooks';
 import type { Method, Claim } from '../../../web/src/econ/model.js';
 import { navigate } from '../router.js';
-import { StatInstrument, DatePicker } from '../ui/kit.js';
+import { StatInstrument, DatePicker, SegmentedControl, EmptyState, ProvenancePopover } from '../ui/kit.js';
 import type { DateTimeValue } from '../ui/kit.js';
 import { PreviewPill } from '../wired.js';
 import { t, fmtNumber, fmtPercent } from '../i18n.js';
@@ -39,9 +39,18 @@ function PlanPicker({ onPlan }: { onPlan: (p: Plan) => void }) {
   };
   return (
     <div class="ro-planpick">
-      <p class="ro-empty">{t('rollouts.stage.noPlanBody')}</p>
+      <EmptyState
+        icon="◫"
+        title={t('rollouts.stage.noPlanTitle')}
+        body={t('rollouts.stage.noPlanBody')}
+        action={
+          <a class="ro-btn" href="/v2/levers" onClick={(e) => { e.preventDefault(); navigate('levers'); }}>
+            {t('rollouts.stage.openLevers')}
+          </a>
+        }
+      />
       {plans.length > 0 && (
-        <ul class="ro-planpick-list">
+        <ul class="ro-planpick-list" aria-label={t('rollouts.stage.planHeading')}>
           {plans.map((p) => (
             <li key={p.id}>
               <a class="ro-btn ro-btn-quiet" href={`/v2/rollouts?plan=${encodeURIComponent(p.id)}`}
@@ -52,9 +61,6 @@ function PlanPicker({ onPlan }: { onPlan: (p: Plan) => void }) {
           ))}
         </ul>
       )}
-      <a class="ro-btn" href="/v2/levers" onClick={(e) => { e.preventDefault(); navigate('levers'); }}>
-        {t('rollouts.stage.openLevers')}
-      </a>
     </div>
   );
 }
@@ -65,6 +71,19 @@ function StageForPlan({ plan, methods, claim }: { plan: Plan; methods: Method[];
   const [staged, setStaged] = useState(false);
 
   const ev = planProjection(plan, methods, claim);
+  // The three claim bands of THIS plan — the honest spread behind every impact
+  // figure, shown in each instrument's explain-this-number popover.
+  const bandOf = (pick: (e: ReturnType<typeof planProjection>) => number) => {
+    const b = (c: Claim) => pick(planProjection(plan, methods, c));
+    return { proven: b('proven'), realistic: b('realistic'), optimistic: b('optimistic') };
+  };
+  const multB = bandOf((e) => e.multiplier);
+  const saveB = bandOf((e) => e.savingsPct);
+  const effB = bandOf((e) => e.effectiveEfficiency);
+  const provInputs = [
+    { label: t('sim.explain.stack'), value: String(plan.applied.length) },
+    { label: t('sim.explain.claimInput'), value: t('claim.' + claim) },
+  ];
   const rings = blastRadius(preset, MOCK_FLEET_SIZE);
   const target = '*'; // whole-fleet by default; a team/dev scope selector is future work
   const fourEyes = target === '*';
@@ -80,10 +99,25 @@ function StageForPlan({ plan, methods, claim }: { plan: Plan; methods: Method[];
         <span class="ro-plan-count readout">{t('rollouts.impact.levers', { n: plan.applied.length })}</span>
       </div>
       <div class="ro-impact">
-        <StatInstrument label={t('rollouts.impact.mult')} value={`×${fx(ev.multiplier)}`} />
-        <StatInstrument label={t('rollouts.impact.savings')} value={fmtPercent(ev.savingsPct * 100, 1)} />
-        <StatInstrument label={t('rollouts.impact.eff')} value={`×${fx(ev.effectiveEfficiency)}`} />
-        <span class="ro-impact-pill"><PreviewPill /></span>
+        <StatInstrument
+          label={t('rollouts.impact.mult')} value={`×${fx(ev.multiplier)}`}
+          explain={<ProvenancePopover label={t('rollouts.impact.mult')} value={`×${fx(ev.multiplier)}`} provenance="assumed"
+            formula={t('sim.explain.formula')} inputs={provInputs} idBase="ro-prov"
+            band={{ proven: `×${fx(multB.proven)}`, realistic: `×${fx(multB.realistic)}`, optimistic: `×${fx(multB.optimistic)}` }} />}
+        />
+        <StatInstrument
+          label={t('rollouts.impact.savings')} value={fmtPercent(ev.savingsPct * 100, 1)}
+          explain={<ProvenancePopover label={t('rollouts.impact.savings')} value={fmtPercent(ev.savingsPct * 100, 1)} provenance="assumed"
+            formula={t('sim.explain.savingsFormula')} inputs={provInputs} idBase="ro-prov"
+            band={{ proven: fmtPercent(saveB.proven * 100, 1), realistic: fmtPercent(saveB.realistic * 100, 1), optimistic: fmtPercent(saveB.optimistic * 100, 1) }} />}
+        />
+        <StatInstrument
+          label={t('rollouts.impact.eff')} value={`×${fx(ev.effectiveEfficiency)}`}
+          explain={<ProvenancePopover label={t('rollouts.impact.eff')} value={`×${fx(ev.effectiveEfficiency)}`} provenance="assumed"
+            formula={t('sim.explain.effFormula')} inputs={provInputs} idBase="ro-prov"
+            band={{ proven: fx(effB.proven), realistic: fx(effB.realistic), optimistic: fx(effB.optimistic) }} />}
+        />
+        <span class="ro-impact-pill"><PreviewPill surface="rollouts.stage" /></span>
       </div>
 
       {/* ring-aware blast radius (dry-run) */}
@@ -92,15 +126,16 @@ function StageForPlan({ plan, methods, claim }: { plan: Plan; methods: Method[];
           <h3>{t('rollouts.blast.heading')}</h3>
           <p>{t('rollouts.blast.sub')}</p>
         </div>
-        <div class="ro-preset" role="radiogroup" aria-label={t('rollouts.blast.heading')}>
-          {RING_PRESETS.map((p) => (
-            <button key={p.id} type="button" class="ro-preset-btn" role="radio" aria-checked={preset.id === p.id}
-              data-on={preset.id === p.id ? '1' : undefined} onClick={() => setPreset(p)}>
-              {t('rollouts.preset.' + p.id)}
-            </button>
-          ))}
+        <div class="ro-preset">
+          <SegmentedControl
+            options={RING_PRESETS.map((p) => ({ value: p.id, label: t('rollouts.preset.' + p.id) }))}
+            value={preset.id}
+            onChange={(v) => setPreset(RING_PRESETS.find((p) => p.id === v) ?? RING_PRESETS[0])}
+            label={t('rollouts.blast.heading')}
+            idBase="ro-preset"
+          />
         </div>
-        <ol class="ro-rings">
+        <ol class="ro-rings" role="status" aria-live="polite">
           {rings.map((r) => (
             <li key={r.index} class="ro-ring">
               <span class="ro-ring-num">{t('rollouts.blast.ring', { n: r.index + 1 })}</span>
@@ -125,7 +160,7 @@ function StageForPlan({ plan, methods, claim }: { plan: Plan; methods: Method[];
           <div class="ro-staged" role="status">
             <div class="ro-staged-head">
               <strong>{t('rollouts.execute.staged')}</strong>
-              <PreviewPill />
+              <PreviewPill surface="rollouts.stage" />
             </div>
             <dl class="ro-staged-body">
               <div><dt>POST</dt><dd class="mono">/v1/rollouts</dd></div>

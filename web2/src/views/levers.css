@@ -80,19 +80,12 @@
 .view-levers .sim-hero-cap { font-size: var(--fs-micro); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); font-weight: 650; }
 .view-levers .sim-instruments { display: flex; gap: var(--sp-6); flex-wrap: wrap; }
 .view-levers .sim-instrument { display: flex; flex-direction: column; gap: 1px; min-inline-size: 96px; }
-.view-levers .sim-instrument-val { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); }
-.view-levers .sim-instrument-label { font-size: var(--fs-micro); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); font-weight: 650; }
+.view-levers .sim-instrument-val { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); }
+.view-levers .sim-instrument-label { display: flex; align-items: center; gap: 4px; font-size: var(--fs-micro); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); font-weight: 650; }
+.view-levers .sim-hero-cap { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .view-levers .sim-instrument-sub { font-size: var(--fs-micro); color: var(--ink-3); }
 
-.view-levers .sim-claimseg { display: inline-flex; border: 1px solid var(--hairline-2); border-radius: var(--r-pill); overflow: hidden; }
-.view-levers .sim-claim {
-  appearance: none; border: 0; background: transparent; color: var(--ink-2);
-  font: inherit; font-size: var(--fs-sm); font-weight: 600;
-  padding: 5px var(--sp-3); cursor: pointer; text-transform: capitalize;
-}
-.view-levers .sim-claim + .sim-claim { border-inline-start: 1px solid var(--hairline-2); }
-.view-levers .sim-claim:hover { background: var(--panel); }
-.view-levers .sim-claim[data-on] { background: var(--accent); color: #fff; }
+/* claim control is the kit SegmentedControl (roving-keyboard radiogroup, own CSS). */
 
 /* the bar */
 .view-levers .sim-bar {
@@ -114,7 +107,7 @@
 .view-levers .sim-seg-reach { position: relative; opacity: 0.55; }
 .view-levers .sim-seg-reach::after {
   content: ""; position: absolute; inset: 0;
-  background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.12) 0 3px, transparent 3px 6px);
+  background-image: repeating-linear-gradient(-45deg, var(--hatch-ink) 0 3px, transparent 3px 6px);
 }
 .view-levers .sim-seg-saved { background: transparent; }
 .view-levers .sim-realistic-tick { position: absolute; inset-block: 0; inline-size: 2px; background: var(--ink); opacity: 0.8; }
@@ -159,7 +152,7 @@
 .view-levers .sim-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .view-levers .sim-key { inline-size: 16px; block-size: 10px; border-radius: var(--r-sm); }
 .view-levers .sim-key-solid { background: var(--sec-3); }
-.view-levers .sim-key-reach { background: var(--sec-3); opacity: 0.55; background-image: repeating-linear-gradient(-45deg, rgba(255,255,255,0.16) 0 3px, transparent 3px 6px); }
+.view-levers .sim-key-reach { background: var(--sec-3); opacity: 0.55; background-image: repeating-linear-gradient(-45deg, var(--hatch-ink) 0 3px, transparent 3px 6px); }
 .view-levers .sim-key-saved { background: var(--panel-2); }
 .view-levers .sim-key-tick { position: static; inline-size: 2px; block-size: 12px; opacity: 0.8; }
 
@@ -168,6 +161,25 @@
 .view-levers .sim-arm-hint { font-size: var(--fs-sm); color: var(--ink-2); }
 
 /* ==== the catalog (lever cards = the interaction tray) =================== */
+.view-levers .lev-cat-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-block-end: var(--sp-4); }
+.view-levers .lev-cat-search { display: flex; align-items: center; gap: var(--sp-2); }
+.view-levers .lev-cat-search-label { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); font-weight: 650; }
+.view-levers .lev-cat-input {
+  appearance: none; min-inline-size: 220px; padding: 5px var(--sp-3);
+  border: 1px solid var(--hairline-2); border-radius: var(--r-pill);
+  background: var(--panel-2); color: var(--ink); font: inherit; font-size: var(--fs-sm);
+}
+.view-levers .lev-cat-input::placeholder { color: var(--ink-3); }
+.view-levers .lev-cat-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.view-levers .lev-cat-count { font-size: var(--fs-sm); color: var(--ink-3); }
+.view-levers .lev-group + .lev-group { margin-block-start: var(--sp-5); }
+.view-levers .lev-group-head {
+  display: flex; align-items: baseline; gap: var(--sp-2); margin: 0 0 var(--sp-2);
+  font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; color: var(--ink-2);
+}
+.view-levers .lev-group-head::after { content: ""; flex: 1; block-size: 1px; background: var(--hairline); }
+.view-levers .lev-group-count { font-size: var(--fs-micro); color: var(--ink-3); font-weight: 600; letter-spacing: 0; }
+
 .view-levers .lev-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-3); }
 .view-levers .lev-card {
   appearance: none; inline-size: 100%; text-align: start;
@@ -229,6 +241,6 @@
 @media (max-width: 900px) {
   .view-levers .lev-cols { grid-template-columns: 1fr; }
   .view-levers .sim-vitals { grid-template-columns: 1fr; gap: var(--sp-4); }
-  .view-levers .sim-claimseg { justify-self: start; }
+  .view-levers .kit-seg { justify-self: start; }
   .view-levers .sim-bar { block-size: 132px; }
 }

@@ -17,6 +17,7 @@ import {
   effectiveMethods, activeApplications, type Applied,
 } from '../../../web/src/econ/sim.js';
 import { PreviewPill } from '../wired.js';
+import { spineMix } from '../store.js';
 import { registerCommands } from '../ui/palette.js';
 import { t } from '../i18n.js';
 import { SimulatorPanel } from '../levers/simulator.js';
@@ -38,6 +39,22 @@ export default function Levers() {
   const suppressedIds = useMemo(() => new Set(suppressed.map((s) => s.methodId)), [suppressed]);
   const eff = useMemo(() => effectiveMethods(active, methods, sections), [active, methods, sections]);
   const bands = useMemo(() => evaluateBands(sections, eff), [sections, eff]);
+
+  // THE SPINE FOLLOWS THE STACK (FRONTEND-V2-DESIGN.md §3). Publish the projected
+  // section mix — each section's weight times what the applied levers leave of it,
+  // renormalized — so the chrome bar above visibly compresses as levers land. It is
+  // the SAME shared model that draws the simulator bar: no second economics.
+  // Cleared on unmount, so every other hub shows the default population bar.
+  useEffect(() => {
+    const ev = bands[claim];
+    const parts = sections.map((s) => s.weight * (ev.perSection[s.id] ?? 1));
+    const total = parts.reduce((a, b) => a + b, 0);
+    if (total <= 0) { spineMix.value = null; return; }
+    const mix: Record<string, number> = {};
+    sections.forEach((s, i) => { mix[s.id] = parts[i] / total; });
+    spineMix.value = { src: 'levers', mix };
+  }, [sections, bands, claim]);
+  useEffect(() => () => { spineMix.value = null; }, []);
 
   const pending = () => dragId ?? armed;
   function targetCanApply(scope: string): boolean {

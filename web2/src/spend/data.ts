@@ -27,7 +27,7 @@ const clampWin = (i0: number, i1: number): [number, number] => {
 };
 
 /** Windowed section token totals → normalized weights (Σ=1). Drives the chrome
- *  spine re-flow (store.scrubMix) and the stacked view. */
+ *  spine re-flow (store.spineMix) and the stacked view. */
 export function windowMix(i0: number, i1: number): Record<string, number> {
   const [a, b] = clampWin(i0, i1);
   const totals: Record<string, number> = {};

@@ -26,8 +26,10 @@ export const en: Catalog = {
   // the spine
   'spine.label': 'Fleet context bar — sectioned token consumption',
   'spine.cap': '{sections} sections · ×{mult} projected',
-  'spine.labelScrub': 'Fleet context bar — replaying the scrubbed window',
-  'spine.capScrub': 'replaying window',
+  'spine.label.spend': 'Fleet context bar — replaying the scrubbed window',
+  'spine.cap.spend': 'replaying window',
+  'spine.label.levers': 'Fleet context bar — following the applied lever stack',
+  'spine.cap.levers': 'following your lever stack',
 
   // spend hub
   'spend.title': 'Spend',
@@ -197,6 +199,11 @@ export const en: Catalog = {
 
   // levers — catalog
   'levers.catalog.heading': 'Catalog',
+  'levers.catalog.filter': 'Filter',
+  'levers.catalog.filterPlaceholder': 'name, plane, provenance…',
+  'levers.catalog.noneTitle': 'No lever matches that filter',
+  'levers.catalog.noneBody': 'Search by name, plane (consumption / price / quality), or provenance.',
+  'levers.catalog.clear': 'Clear filter',
   'levers.catalog.sub': '{n} methods. Each card shows the bar sections it touches, its proven→optimistic band, plane, and provenance. Arm one, then apply it on the bar above.',
   'levers.card.aria': '{label}: {plane} lever, {prov}. Realistic ×{mult}. Activate to arm.',
   'levers.card.touches': 'Touches',
@@ -278,6 +285,14 @@ export const en: Catalog = {
   'sim.vitalsLabel': 'Projected economics',
   'sim.heroAria': 'Efficiency multiplier {mult} times',
   'sim.heroCap': 'efficiency multiplier · your budget stretches this far',
+  // explain-this-number (the enterprise trust weapon): every projected figure
+  // opens its formula, inputs, band, and honesty mark.
+  'sim.explain.multLabel': 'Efficiency multiplier',
+  'sim.explain.formula': '× = baseline tokens ÷ Σ(section weight × remaining fraction after the stack)',
+  'sim.explain.savingsFormula': 'savings = 1 − Σ(section weight × remaining fraction after the stack)',
+  'sim.explain.effFormula': 'E = q / R — quality held, per remaining token',
+  'sim.explain.stack': 'Applied levers',
+  'sim.explain.claimInput': 'Claim band',
   'sim.savings': 'Savings',
   'sim.effEff': 'Effective-efficiency E=q/R',
   'sim.runway': 'Runway',
@@ -378,6 +393,7 @@ export const en: Catalog = {
   'rollouts.stage.heading': 'Stage a rollout',
   'rollouts.operate.heading': 'Operate',
   'rollouts.stage.planHeading': 'Plan',
+  'rollouts.stage.noPlanTitle': 'No plan staged yet',
   'rollouts.stage.noPlanBody': 'No plan handed in. Pick a saved plan or build one in Levers.',
   'rollouts.stage.openLevers': 'Open Levers →',
   'rollouts.impact.levers': '{n} levers',

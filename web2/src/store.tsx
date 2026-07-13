@@ -65,7 +65,13 @@ export const evaluation = computed(() => evaluate(sections, demoPosture, claim.v
  *  Platonic bar's opt↔proven reach markers. */
 export const bands = computed(() => evaluateBands(sections, demoPosture));
 
-/** The Spend hub's time-machine publishes the windowed section mix here (section
- *  id → weight, Σ=1); the chrome spine re-flows to it so the persistent bar replays
- *  the scrubbed window. null = show the default population bar (every other hub). */
-export const scrubMix = signal<Record<string, number> | null>(null);
+/** What a hub is currently making the chrome spine show. `mix` is a section id →
+ *  weight map (Σ=1); `src` says WHY, so the spine can caption it honestly:
+ *   - 'spend'  — the time-machine's windowed mix (the spine replays that window)
+ *   - 'levers' — the applied lever stack's projected mix (the spine follows the
+ *     stack live: apply a lever and the section it compresses visibly shrinks). */
+export type SpineMix = { src: 'spend' | 'levers'; mix: Record<string, number> };
+
+/** The published spine mix. null = the default population bar (every other hub).
+ *  A hub sets it on mount/change and MUST clear it on unmount. */
+export const spineMix = signal<SpineMix | null>(null);

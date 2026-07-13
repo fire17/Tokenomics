@@ -4,11 +4,12 @@
 // mini-bar glyph), its proven→optimistic multiplier band, plane, provenance, and a
 // lifecycle status. Numbers come only from the shared model (evaluate); provenance
 // is verbatim from the catalog — nothing here claims a measured fleet figure.
+import { useState } from 'preact/hooks';
 import type { Section, Method } from '../../../web/src/econ/model.js';
 import { evaluate } from '../../../web/src/econ/model.js';
+import { EmptyState } from '../ui/kit.js';
+import { SECTION_HUES as HUES } from '../ui/hues.js';
 import { t, fmtNumber } from '../i18n.js';
-
-const HUES = ['var(--sec-1)', 'var(--sec-2)', 'var(--sec-3)', 'var(--sec-4)', 'var(--sec-5)', 'var(--sec-6)'];
 const fx = (n: number) => fmtNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Lifecycle: idea → installable → installed → measured. Every catalog method is
@@ -32,22 +33,70 @@ export interface CatalogProps {
 }
 
 export function Catalog({ methods, sections, armed, setArmed, setDragId }: CatalogProps) {
+  const [q, setQ] = useState('');
+
+  // Filter across everything a lever is findable by (name, id, plane, provenance) —
+  // a catalog you cannot search is a catalog you cannot use once it grows.
+  const needle = q.trim().toLowerCase();
+  const hits = needle
+    ? methods.filter((m) => `${m.label} ${m.id} ${m.plane} ${m.provenance}`.toLowerCase().includes(needle))
+    : methods;
+
+  // Group by PLANE (consumption / price / quality) — the three ways a lever can move
+  // the economics. Order follows first appearance in the catalog, so it is stable.
+  const planes: string[] = [];
+  for (const m of hits) if (!planes.includes(m.plane)) planes.push(m.plane);
+
   return (
     <div class="lev-catalog">
-      <ul class="lev-cards" aria-label={t('levers.catalog.heading')}>
-        {methods.map((m) => (
-          <li key={m.id}>
-            <LeverCard
-              m={m}
-              sections={sections}
-              armed={armed === m.id}
-              onArm={() => setArmed((a) => (a === m.id ? null : m.id))}
-              onDragStart={(e) => { e.dataTransfer?.setData('text/plain', m.id); setDragId(m.id); }}
-              onDragEnd={() => setDragId(null)}
-            />
-          </li>
-        ))}
-      </ul>
+      <div class="lev-cat-tools">
+        <label class="lev-cat-search">
+          <span class="lev-cat-search-label">{t('levers.catalog.filter')}</span>
+          <input
+            type="search"
+            class="lev-cat-input"
+            value={q}
+            placeholder={t('levers.catalog.filterPlaceholder')}
+            onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
+        <span class="lev-cat-count readout" role="status">{t('rollouts.impact.levers', { n: hits.length })}</span>
+      </div>
+
+      {hits.length === 0 ? (
+        <EmptyState
+          live
+          title={t('levers.catalog.noneTitle')}
+          body={t('levers.catalog.noneBody')}
+          action={<button type="button" class="lev-btn lev-btn-quiet" onClick={() => setQ('')}>{t('levers.catalog.clear')}</button>}
+        />
+      ) : (
+        planes.map((plane) => {
+          const inPlane = hits.filter((m) => m.plane === plane);
+          return (
+            <section key={plane} class="lev-group" data-plane={plane} aria-label={t('plane.' + plane)}>
+              <h3 class="lev-group-head">
+                <span class="lev-group-name">{t('plane.' + plane)}</span>
+                <span class="lev-group-count readout">{t('rollouts.impact.levers', { n: inPlane.length })}</span>
+              </h3>
+              <ul class="lev-cards">
+                {inPlane.map((m) => (
+                  <li key={m.id}>
+                    <LeverCard
+                      m={m}
+                      sections={sections}
+                      armed={armed === m.id}
+                      onArm={() => setArmed((a) => (a === m.id ? null : m.id))}
+                      onDragStart={(e) => { e.dataTransfer?.setData('text/plain', m.id); setDragId(m.id); }}
+                      onDragEnd={() => setDragId(null)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
+      )}
     </div>
   );
 }

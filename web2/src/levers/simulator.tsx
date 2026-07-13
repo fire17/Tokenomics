@@ -8,42 +8,23 @@
 // stack, the claim band — so the Catalog, Plans, and Goal panels all read/write the
 // same one stack. HONESTY: every figure is a projection; the opt/real/proven bands
 // ARE the honesty, and the preview pill lives on the hub header.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { VNode } from 'preact';
+import { useRef } from 'preact/hooks';
 import type { Section } from '../../../web/src/econ/model.js';
 import { MOCK_SECTIONS, reweight, remove as removeMethod, type Applied } from '../../../web/src/econ/sim.js';
 import type { Method, Evaluation } from '../../../web/src/econ/model.js';
+import { SegmentedControl, ProvenancePopover } from '../ui/kit.js';
+import { SECTION_HUES } from '../ui/hues.js';
+import { useRoll } from '../ui/tween.js';
+import { PreviewPill } from '../wired.js';
 import { t, fmtNumber, fmtPercent } from '../i18n.js';
 
 type Claim = 'proven' | 'realistic' | 'optimistic';
-// Stable section hues — the v2 DATA ramp (Teal-Is-Data), matching the spine.
-const HUES = ['var(--sec-1)', 'var(--sec-2)', 'var(--sec-3)', 'var(--sec-4)', 'var(--sec-5)', 'var(--sec-6)'];
+// Section hues + the number tween come from the ONE shared module each (ui/hues,
+// ui/tween) — the simulator, the spine, and the cards colour the same sections.
+const HUES = SECTION_HUES;
 const BASELINE_DAYS = 7;
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
-const reducedMotion = () =>
-  typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** useRoll tweens a displayed number toward `target` (easeOutCubic). Under
- *  prefers-reduced-motion it snaps to the final state. */
-function useRoll(target: number, ms = 420): number {
-  const [val, setVal] = useState(target);
-  const from = useRef(target);
-  useEffect(() => {
-    if (reducedMotion()) { setVal(target); from.current = target; return; }
-    const a = from.current;
-    const start = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    let raf = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / ms);
-      const e = 1 - Math.pow(1 - p, 3);
-      setVal(a + (target - a) * e);
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else from.current = target;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
-  return val;
-}
 
 export interface SimulatorProps {
   sections: Section[];
@@ -101,7 +82,10 @@ export function SimulatorPanel(p: SimulatorProps) {
 
   return (
     <div class="sim">
-      <SimVitals mult={mult} savePct={savePct} eeff={eeff} runway={runway} claim={claim} onClaim={setClaim} />
+      <SimVitals
+        mult={mult} savePct={savePct} eeff={eeff} runway={runway}
+        claim={claim} onClaim={setClaim} bands={bands} stack={applied.length}
+      />
 
       {/* ---- the bar ---- */}
       <div
@@ -257,49 +241,75 @@ export function SimulatorPanel(p: SimulatorProps) {
   );
 }
 
-// SimVitals — the instrument cluster (a dash, not boxed KPI tiles).
+// SimVitals — the instrument cluster (a dash, not boxed KPI tiles). Every claimed
+// figure carries an explain-this-number popover: the formula, its inputs, the
+// proven/realistic/optimistic band, and the honest 'assumed' provenance mark.
 function SimVitals({
-  mult, savePct, eeff, runway, claim, onClaim,
+  mult, savePct, eeff, runway, claim, onClaim, bands, stack,
 }: {
-  mult: number; savePct: number; eeff: number; runway: number; claim: Claim; onClaim: (c: Claim) => void;
+  mult: number; savePct: number; eeff: number; runway: number;
+  claim: Claim; onClaim: (c: Claim) => void;
+  bands: { optimistic: Evaluation; realistic: Evaluation; proven: Evaluation };
+  stack: number;
 }) {
   const claims: Claim[] = ['proven', 'realistic', 'optimistic'];
+  const f2 = (n: number) => fmtNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // The inputs every projected figure is derived from (same for all three).
+  const inputs = [
+    { label: t('sim.explain.stack'), value: String(stack) },
+    { label: t('sim.explain.claimInput'), value: t('claim.' + claim) },
+  ];
+  const multBand = { proven: `×${f2(bands.proven.multiplier)}`, realistic: `×${f2(bands.realistic.multiplier)}`, optimistic: `×${f2(bands.optimistic.multiplier)}` };
+  const saveBand = { proven: fmtPercent(bands.proven.savingsPct * 100, 1), realistic: fmtPercent(bands.realistic.savingsPct * 100, 1), optimistic: fmtPercent(bands.optimistic.savingsPct * 100, 1) };
+  const effBand = { proven: f2(bands.proven.effectiveEfficiency), realistic: f2(bands.realistic.effectiveEfficiency), optimistic: f2(bands.optimistic.effectiveEfficiency) };
   return (
     <div class="sim-vitals" role="group" aria-label={t('sim.vitalsLabel')}>
       <div class="sim-hero">
         <div class="sim-hero-num readout" aria-label={t('sim.heroAria', { mult: fmtNumber(mult, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}>
           <span class="sim-hero-x">×</span>{fmtNumber(mult, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </div>
-        <div class="sim-hero-cap">{t('sim.heroCap')}</div>
+        {/* Inline pill + explain: the hero × carries its own honesty even when the
+            hub header has scrolled off. */}
+        <div class="sim-hero-cap">
+          {t('sim.heroCap')}
+          <ProvenancePopover
+            label={t('sim.explain.multLabel')} value={`×${f2(mult)}`} provenance="assumed"
+            formula={t('sim.explain.formula')} inputs={inputs} band={multBand} idBase="sim-prov"
+          />
+          <PreviewPill surface="levers" />
+        </div>
       </div>
       <div class="sim-instruments">
-        <Instrument label={t('sim.savings')} value={fmtPercent(savePct, 1)} />
-        <Instrument label={t('sim.effEff')} value={fmtNumber(eeff, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
+        <Instrument
+          label={t('sim.savings')} value={fmtPercent(savePct, 1)}
+          explain={<ProvenancePopover label={t('sim.savings')} value={fmtPercent(savePct, 1)} provenance="assumed"
+            formula={t('sim.explain.savingsFormula')} inputs={inputs} band={saveBand} idBase="sim-prov" />}
+        />
+        <Instrument
+          label={t('sim.effEff')} value={f2(eeff)}
+          explain={<ProvenancePopover label={t('sim.effEff')} value={f2(eeff)} provenance="assumed"
+            formula={t('sim.explain.effFormula')} inputs={inputs} band={effBand} idBase="sim-prov" />}
+        />
         <Instrument label={t('sim.runway')} value={t('sim.runwayValue', { n: fmtNumber(runway, { maximumFractionDigits: 0 }) })} sub={t('sim.runwaySub', { n: BASELINE_DAYS })} />
       </div>
-      <div class="sim-claimseg" role="radiogroup" aria-label={t('sim.claimLevel')}>
-        {claims.map((c) => (
-          <button
-            key={c}
-            class="sim-claim"
-            role="radio"
-            aria-checked={claim === c}
-            data-on={claim === c ? '1' : undefined}
-            onClick={() => onClaim(c)}
-          >
-            {t('claim.' + c)}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        options={claims.map((c) => ({ value: c, label: t('claim.' + c) }))}
+        value={claim}
+        onChange={(v) => onClaim(v as Claim)}
+        label={t('sim.claimLevel')}
+        idBase="sim-claim"
+      />
     </div>
   );
 }
 
-function Instrument({ label, value, sub }: { label: string; value: string; sub?: string }) {
+// The levers instrument keeps its own (smaller) scale than the kit StatInstrument's
+// 40px readout, but carries the same explain slot — drop a ProvenancePopover in it.
+function Instrument({ label, value, sub, explain }: { label: string; value: string; sub?: string; explain?: VNode }) {
   return (
     <div class="sim-instrument">
       <div class="sim-instrument-val readout">{value}</div>
-      <div class="sim-instrument-label">{label}</div>
+      <div class="sim-instrument-label">{label}{explain ?? null}</div>
       {sub && <div class="sim-instrument-sub">{sub}</div>}
     </div>
   );

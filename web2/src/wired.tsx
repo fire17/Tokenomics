@@ -28,7 +28,13 @@ export const wired: Record<string, Wire> = {
   'spend.pareto': 'preview',
   'spend.unit': 'preview',
   'levers': 'preview',
+  // The Rollouts hub is MIXED: prepare (stage) is a projection, the install
+  // console's checkpoints/timeline/terminal are backend surfaces — but the
+  // operate cluster is LIVE (GET /v1/rollouts, verbatim ring state). So the
+  // pills are per PANEL: a hub-level pill would stamp live data as preview.
   'rollouts': 'preview',
+  'rollouts.stage': 'preview',   // projected impact + staged POST (W4 flip)
+  'rollouts.console': 'preview', // phase EVENTS / timeline / terminal (P2/P3b)
   'fleet': 'preview',
   // LIVE: GET /v1/fleet roster (devices + summary rendered verbatim).
   'fleet.devices': 'live',

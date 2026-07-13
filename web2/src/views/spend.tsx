@@ -8,7 +8,7 @@ import { LineChart, StackedBars, Pareto } from '../ui/chart.js';
 import { StatInstrument } from '../ui/stat.js';
 import { EmptyState } from '../ui/emptystate.js';
 import { PreviewPill } from '../wired.js';
-import { scrubMix } from '../store.js';
+import { spineMix } from '../store.js';
 import { TimeMachine } from '../spend/scrubber.js';
 import {
   fetchSpend,
@@ -77,9 +77,9 @@ export default function Spend() {
   // Publish the windowed section mix to the chrome spine; clear on unmount so
   // every other hub shows the default population bar.
   useEffect(() => {
-    scrubMix.value = windowMix(i0, i1);
+    spineMix.value = { src: 'spend', mix: windowMix(i0, i1) };
     return () => {
-      scrubMix.value = null;
+      spineMix.value = null;
     };
   }, [i0, i1]);
 

@@ -45,6 +45,9 @@
   --sec-4: #3b82f6;  /* reasoning / thinking */
   --sec-5: #10b981;  /* mcp / tool-call output */
   --sec-6: #64748b;  /* system / overhead */
+  /* the diagonal hatch drawn OVER a section fill (the reach band): one token, so a
+   * theme can tune it instead of every view hardcoding a raw white rgba. */
+  --hatch-ink: rgba(255, 255, 255, 0.14);
 
   /* -- status triad: semantics, not brand ---------------------------------- */
   --ok: #34d399;
@@ -110,6 +113,7 @@
   --sec-4: #2563eb;
   --sec-5: #059669;
   --sec-6: #475569;
+  --hatch-ink: rgba(255, 255, 255, 0.34);
   --ok: #059669;
   --warn: #b45309;
   --bad: #e11d48;

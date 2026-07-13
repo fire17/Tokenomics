@@ -27,11 +27,9 @@
 .view-rollouts .ro-linkbtn { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; cursor: pointer; padding: 0; text-align: start; }
 .view-rollouts .ro-linkbtn:hover { text-decoration: underline; }
 
-.view-rollouts .ro-claimseg { display: inline-flex; border: 1px solid var(--hairline-2); border-radius: var(--r-pill); overflow: hidden; }
-.view-rollouts .ro-claim { appearance: none; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 4px var(--sp-3); cursor: pointer; text-transform: capitalize; }
-.view-rollouts .ro-claim + .ro-claim { border-inline-start: 1px solid var(--hairline-2); }
-.view-rollouts .ro-claim:hover { background: var(--panel-2); }
-.view-rollouts .ro-claim[data-on] { background: var(--accent); color: #fff; }
+/* claim band + blast preset are the kit SegmentedControl (roving-keyboard
+   radiogroup) — the hand-rolled button clusters they replaced are gone, and so is
+   their CSS; the control ships its own in the lazy 'controls' chunk. */
 
 /* -- plan intake + projected impact ----------------------------------------- */
 .view-rollouts .ro-plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-block-end: var(--sp-3); }
@@ -48,9 +46,7 @@
 .view-rollouts .ro-block { margin-block-start: var(--sp-5); padding-block-start: var(--sp-4); border-block-start: 1px solid var(--hairline); }
 .view-rollouts .ro-block-head h3 { font-size: var(--fs-base); margin: 0; }
 .view-rollouts .ro-block-head p { margin: var(--sp-1) 0 var(--sp-3); color: var(--ink-2); font-size: var(--fs-sm); max-inline-size: 74ch; }
-.view-rollouts .ro-preset { display: inline-flex; gap: var(--sp-1); margin-block-end: var(--sp-3); flex-wrap: wrap; }
-.view-rollouts .ro-preset-btn { appearance: none; border: 1px solid var(--hairline-2); background: var(--panel-2); color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; border-radius: var(--r-pill); padding: 4px var(--sp-3); cursor: pointer; text-transform: capitalize; }
-.view-rollouts .ro-preset-btn[data-on] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.view-rollouts .ro-preset { display: inline-flex; margin-block-end: var(--sp-3); flex-wrap: wrap; }
 .view-rollouts .ro-rings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .view-rollouts .ro-ring { display: grid; grid-template-columns: 72px 1fr auto auto; align-items: center; gap: var(--sp-3); }
 .view-rollouts .ro-ring-num { font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); font-weight: 650; }
@@ -106,6 +102,8 @@
 .view-rollouts .ro-phase[data-done] { color: var(--ink); }
 .view-rollouts .ro-phase-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--hairline-2); }
 .view-rollouts .ro-phase[data-done] .ro-phase-dot { background: var(--ok); }
+.view-rollouts .ro-phase[data-current] { color: var(--ink); font-weight: 650; }
+.view-rollouts .ro-phase[data-current] .ro-phase-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .view-rollouts .ro-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); color: var(--ink-2); }
 .view-rollouts .ro-tl-time { color: var(--ink-3); margin-inline-end: var(--sp-2); }
 .view-rollouts .ro-terminal { padding: var(--sp-3); border-radius: var(--r-md); background: var(--void); color: var(--ink-2); font-size: var(--fs-sm); border: 1px solid var(--hairline); min-block-size: 44px; }
