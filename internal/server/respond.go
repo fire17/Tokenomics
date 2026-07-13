@@ -57,6 +57,8 @@ func codeFor(status int) string {
 		return "payload_too_large"
 	case http.StatusInternalServerError:
 		return "internal"
+	case http.StatusNotImplemented:
+		return "not_implemented"
 	default:
 		return "error"
 	}

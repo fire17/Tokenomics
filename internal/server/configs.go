@@ -195,6 +195,10 @@ func (s *Server) handleSetOrgDefault(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Fleet-wide-EFFECT gate (VAL-ROLL-010): the org default applies to EVERY
+	// device by definition, so this path is the gate's maximal case and queues
+	// four-eyes UNCONDITIONALLY (Target "*") — no fleetWideEffect resolution is
+	// needed because no scoped variant of this mutation exists.
 	appr, err := s.store.CreateApproval(r.Context(), store.Approval{
 		Kind:       store.OpOrgDefaultSet,
 		Target:     "*",

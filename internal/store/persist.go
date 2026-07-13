@@ -66,6 +66,22 @@ type persistedState struct {
 	Seq          int64                           `json:"seq,omitempty"`
 	SkillGC      map[string]int                  `json:"skill_gc,omitempty"`
 	BlobDevs     map[string]map[string]bool      `json:"blob_devs,omitempty"`
+
+	// Mission-003 fleet-plane entities (W-FOUND): teams, tags ride Devs above;
+	// segments, plans, per-admin notifications, the org-settings singleton,
+	// issued receipts, and the previously RAM-only rollout engine state
+	// (VAL-ROLL-007) all round-trip here.
+	Teams         map[string]Team            `json:"teams,omitempty"`
+	TeamOrder     []string                   `json:"team_order,omitempty"`
+	Segments      map[string]Segment         `json:"segments,omitempty"`
+	SegmentOrder  []string                   `json:"segment_order,omitempty"`
+	Plans         map[string]Plan            `json:"plans,omitempty"`
+	PlanOrder     []string                   `json:"plan_order,omitempty"`
+	Notifs        map[string][]Notification  `json:"notifications,omitempty"`
+	OrgSettings   *OrgSettings               `json:"org_settings,omitempty"`
+	Receipts      map[string]Receipt         `json:"receipts,omitempty"`
+	ReceiptOrder  []string                   `json:"receipt_order,omitempty"`
+	RolloutStates map[string]json.RawMessage `json:"rollout_states,omitempty"`
 }
 
 // persistedReport carries a stored Report plus its Raw cr2 bytes. Report.Raw is
@@ -142,6 +158,37 @@ func (m *Memory) exportLocked() persistedState {
 		tb := m.trust.bundle
 		ps.Trust = &tb
 	}
+
+	// Mission-003 entities.
+	ps.TeamOrder = m.teamOrder
+	ps.Teams = make(map[string]Team, len(m.teams))
+	for id, t := range m.teams {
+		ps.Teams[id] = *t
+	}
+	ps.SegmentOrder = m.segmentOrder
+	ps.Segments = make(map[string]Segment, len(m.segments))
+	for id, s := range m.segments {
+		ps.Segments[id] = *s
+	}
+	ps.PlanOrder = m.planOrder
+	ps.Plans = make(map[string]Plan, len(m.plans))
+	for id, p := range m.plans {
+		ps.Plans[id] = *p
+	}
+	ps.Notifs = m.notifs
+	if m.orgSettings != nil {
+		os := *m.orgSettings
+		ps.OrgSettings = &os
+	}
+	ps.ReceiptOrder = m.receiptOrder
+	ps.Receipts = make(map[string]Receipt, len(m.receipts))
+	for id, r := range m.receipts {
+		ps.Receipts[id] = *r
+	}
+	ps.RolloutStates = make(map[string]json.RawMessage, len(m.rolloutStates))
+	for id, b := range m.rolloutStates {
+		ps.RolloutStates[id] = json.RawMessage(b)
+	}
 	return ps
 }
 
@@ -211,6 +258,42 @@ func (m *Memory) importLocked(ps persistedState) {
 	if ps.Trust != nil {
 		etag, _ := contentETag(*ps.Trust)
 		m.trust = &trustEntry{bundle: *ps.Trust, etag: etag}
+	}
+
+	// Mission-003 entities (forward-tolerant: absent fields decode to empty).
+	m.teamOrder = ps.TeamOrder
+	m.teams = make(map[string]*Team, len(ps.Teams))
+	for id, t := range ps.Teams {
+		cp := t
+		m.teams[id] = &cp
+	}
+	m.segmentOrder = ps.SegmentOrder
+	m.segments = make(map[string]*Segment, len(ps.Segments))
+	for id, s := range ps.Segments {
+		cp := s
+		m.segments[id] = &cp
+	}
+	m.planOrder = ps.PlanOrder
+	m.plans = make(map[string]*Plan, len(ps.Plans))
+	for id, p := range ps.Plans {
+		cp := p
+		m.plans[id] = &cp
+	}
+	m.notifs = orEmpty(ps.Notifs, map[string][]Notification{})
+	m.orgSettings = nil
+	if ps.OrgSettings != nil {
+		os := *ps.OrgSettings
+		m.orgSettings = &os
+	}
+	m.receiptOrder = ps.ReceiptOrder
+	m.receipts = make(map[string]*Receipt, len(ps.Receipts))
+	for id, r := range ps.Receipts {
+		cp := r
+		m.receipts[id] = &cp
+	}
+	m.rolloutStates = make(map[string][]byte, len(ps.RolloutStates))
+	for id, b := range ps.RolloutStates {
+		m.rolloutStates[id] = append([]byte(nil), b...)
 	}
 }
 

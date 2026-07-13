@@ -148,6 +148,44 @@ func (s *Server) handleCreateAssignment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Fleet-wide-EFFECT gate (VAL-ROLL-010, the single chokepoint in
+	// fleetwide.go): a "dev:<id>" assignment that RESOLVES to the whole
+	// addressable fleet (a one-device fleet) is the same blast-radius op as "*"
+	// and parks pending behind a DISTINCT second approver via the identical
+	// OpAssign flow — the co-sign flips it active in applyOpLocked.
+	if devID, ok := strings.CutPrefix(body.Target, "dev:"); ok &&
+		s.fleetWideEffect(r.Context(), []string{devID}) {
+		a.State = "pending"
+		created, err := s.store.CreateAssignment(r.Context(), a)
+		if err != nil {
+			writeError(w, r, http.StatusInternalServerError, "assignment create failed")
+			return
+		}
+		appr, err := s.store.CreateApproval(r.Context(), store.Approval{
+			Kind:       store.OpAssign,
+			Target:     body.Target,
+			ApprovedBy: p.Sub,
+			Payload:    map[string]string{"assignment_id": created.ID, "config_id": a.ConfigID, "rev": a.Rev},
+		})
+		if err != nil {
+			writeError(w, r, http.StatusInternalServerError, "approval create failed")
+			return
+		}
+		if err := s.store.SetAssignmentApproval(r.Context(), created.ID, appr.ID); err != nil {
+			writeError(w, r, http.StatusInternalServerError, "assignment approval link failed")
+			return
+		}
+		created.ApprovalID = appr.ID
+		writeJSON(w, r, http.StatusAccepted, map[string]any{
+			"pending":     true,
+			"approval_id": appr.ID,
+			"op":          appr.Kind,
+			"assignment":  created,
+			"note":        fleetWideNote,
+		})
+		return
+	}
+
 	// Single dev: active immediately.
 	a.State = "active"
 	created, err := s.store.CreateAssignment(r.Context(), a)

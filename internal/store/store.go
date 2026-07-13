@@ -76,6 +76,7 @@ type Dev struct {
 	DevID      string        `json:"dev_id"`
 	Name       string        `json:"name"`
 	TeamID     string        `json:"team_id,omitempty"`
+	Tags       []string      `json:"tags,omitempty"` // admin-set device tags (VAL-SEG-001); written via SetDevTags
 	OS         string        `json:"os"`
 	Arch       string        `json:"arch"`
 	Hostname   string        `json:"hostname,omitempty"` // inventory-consent-gated
@@ -216,18 +217,25 @@ type Release struct {
 // embedded apply brief (nil on the report-only path). EffCurrent/EffDesired/
 // DeltaRatio are lifted straight from the submitted report, never recomputed.
 type Report struct {
-	DevID       string                 `json:"dev_id"`
-	Rev         string                 `json:"rev"`
-	GeneratedAt time.Time              `json:"generated_at"` // natural-key component (RES-11b)
-	EffCurrent  float64                `json:"eff_current"`
-	EffDesired  float64                `json:"eff_desired"`
-	DeltaRatio  float64                `json:"delta_ratio"`
-	Fields      map[string]any         `json:"fields"`
-	Usage       []UsageRow             `json:"usage,omitempty"`      // per-model tokens (usage-scoped; cost derived server-side)
-	Compliance  []string               `json:"compliance,omitempty"` // observe-only codes, e.g. sensitive-work-on-personal-auth
-	Raw         []byte                 `json:"-"`                    // verbatim cr2 report bytes (byte-faithful)
-	Reconcile   *policy.ReconcileBrief `json:"reconcile,omitempty"`  // verbatim per-rec/violations
-	ReceivedAt  time.Time              `json:"received_at"`
+	DevID       string    `json:"dev_id"`
+	Rev         string    `json:"rev"`
+	GeneratedAt time.Time `json:"generated_at"` // natural-key component (RES-11b)
+	// Synthetic is the PERSISTED taint-at-write marker for fixture/dev-seam rows
+	// (VAL-RCPT-008, D-002): a synthetic report is stamped by its WRITER (the store
+	// Fixture, the dev-events seam) and the taint travels with the data through the
+	// snapshot round trip. Readers that produce money/anomaly/trend figures must
+	// exclude or disclose tainted rows — a boot flag is NOT a valid substitute
+	// (store.Seed() runs unconditionally, so a restart would launder the rows).
+	Synthetic  bool                   `json:"synthetic,omitempty"`
+	EffCurrent float64                `json:"eff_current"`
+	EffDesired float64                `json:"eff_desired"`
+	DeltaRatio float64                `json:"delta_ratio"`
+	Fields     map[string]any         `json:"fields"`
+	Usage      []UsageRow             `json:"usage,omitempty"`      // per-model tokens (usage-scoped; cost derived server-side)
+	Compliance []string               `json:"compliance,omitempty"` // observe-only codes, e.g. sensitive-work-on-personal-auth
+	Raw        []byte                 `json:"-"`                    // verbatim cr2 report bytes (byte-faithful)
+	Reconcile  *policy.ReconcileBrief `json:"reconcile,omitempty"`  // verbatim per-rec/violations
+	ReceivedAt time.Time              `json:"received_at"`
 }
 
 // ---- Assignments & deploy history (§B assign/deploy a config) ----------------
@@ -415,10 +423,13 @@ type Store interface {
 	// the index of the first broken entry (ok=false), else brokenAt=-1/ok=true.
 	VerifyAuditChain(ctx context.Context) (brokenAt int, ok bool, err error)
 
-	// PurgeExpired evicts reports past the 90-day retention window and returns the
-	// count evicted. The audit chain is intentionally NOT purged (the documented
-	// P10 exception, SEAM-AUDIT-ARCHIVE) (VAL-AUDIT-006).
-	PurgeExpired(ctx context.Context, now time.Time) (purged int, err error)
+	// PurgeExpired evicts reports whose GeneratedAt is older than the retention
+	// window and returns the count evicted. retention ≤ 0 keeps the historic
+	// default (MaxAge, 90d) so existing callers/tests are unchanged; a positive
+	// retention is the configurable org-settings window (VAL-ORG-005A) the server
+	// retention sweeper passes. The audit chain is intentionally NOT purged (the
+	// documented P10 exception, SEAM-AUDIT-ARCHIVE) (VAL-AUDIT-006).
+	PurgeExpired(ctx context.Context, now time.Time, retention time.Duration) (purged int, err error)
 
 	// ---- Enrollment & device identity (RES-15) -----------------------------
 
@@ -541,4 +552,67 @@ type Store interface {
 	// PutSkillBlob so a later skills.content purge decrements and GCs correctly
 	// (CONSENT-006). Idempotent per (dev, sha).
 	RefSkillBlob(ctx context.Context, devID, sha256 string) error
+
+	// ---- Mission-003 fleet-plane entities (W-FOUND scaffolding) --------------
+	// Types + Memory impls live in the per-feature store files (teams.go,
+	// segments.go, plans.go, notifications.go, orgsettings.go, receipts.go,
+	// rollout_state.go); persistence rides persistedState (persist.go). No SQL
+	// migration: the SQLite backend persists the same JSON snapshot in one row.
+
+	// Teams as real entities (VAL-TEAM-001/002/003/008). SetDevTeam is THE
+	// missing Dev.TeamID writer; teamID "" unassigns. DeleteTeam honestly
+	// unassigns its member devices (never leaves a dangling team_id).
+	CreateTeam(ctx context.Context, name, createdBy string) (Team, error)
+	Teams(ctx context.Context) ([]Team, error)
+	Team(ctx context.Context, id string) (Team, error)
+	RenameTeam(ctx context.Context, id, name string) (Team, error)
+	DeleteTeam(ctx context.Context, id string) error
+	SetDevTeam(ctx context.Context, devID, teamID string) error
+
+	// Device tags + dynamic segments (VAL-SEG-001/003/004). SetDevTags REPLACES
+	// the tag set. Segment predicates are the CLOSED SegmentMatch grammar,
+	// validated at write time by the handler lane.
+	SetDevTags(ctx context.Context, devID string, tags []string) error
+	CreateSegment(ctx context.Context, seg Segment) (Segment, error)
+	Segments(ctx context.Context) ([]Segment, error)
+	Segment(ctx context.Context, id string) (Segment, error)
+	UpdateSegment(ctx context.Context, seg Segment) (Segment, error)
+	DeleteSegment(ctx context.Context, id string) error
+
+	// Per-admin Levers plans (VAL-PLAN-001/003/004). All reads are OWNER-SCOPED:
+	// another admin's plan id yields ErrNotFound (no existence leak).
+	CreatePlan(ctx context.Context, p Plan) (Plan, error)
+	Plans(ctx context.Context, ownerSub string) ([]Plan, error)
+	Plan(ctx context.Context, ownerSub, id string) (Plan, error)
+	UpdatePlan(ctx context.Context, p Plan) (Plan, error)
+	DeletePlan(ctx context.Context, ownerSub, id string) error
+
+	// Per-admin notification feed + read-state (VAL-NOTIF-001/002/007). Fan-out
+	// model: PER-ADMIN ROWS (n.Sub is the recipient), so the retention bound is
+	// per admin and cross-admin enumeration is structurally impossible. Add
+	// dedupes on (Sub, DedupeKey) and evicts oldest past MaxNotificationsPerAdmin.
+	AddNotification(ctx context.Context, n Notification) (Notification, error)
+	Notifications(ctx context.Context, sub string) ([]Notification, error)
+	MarkNotificationRead(ctx context.Context, sub, id string) error
+	MarkAllNotificationsRead(ctx context.Context, sub string) (marked int, err error)
+
+	// Org settings singleton (VAL-ORG-001..006). OrgSettings returns
+	// DefaultOrgSettings() when unset — documented defaults, never an empty
+	// object. The type carries NO SSO secret field (FORK-7) and NO audit_days
+	// (FORK-6) by design.
+	OrgSettings(ctx context.Context) (OrgSettings, error)
+	SetOrgSettings(ctx context.Context, s OrgSettings) error
+
+	// Issued savings receipts + their audit-chain anchor (VAL-RCPT-006, FORK-3).
+	PutReceipt(ctx context.Context, r Receipt) (Receipt, error)
+	Receipt(ctx context.Context, id string) (Receipt, error)
+	Receipts(ctx context.Context) ([]Receipt, error)
+
+	// Rollout-state persistence (VAL-ROLL-007): the server's live ring/wave state
+	// (today RAM-only, server.go rolloutsByID) snapshotted as OPAQUE JSON blobs
+	// keyed by rollout id, so a restart restores in-flight rollouts. The blob
+	// shape is the server's RolloutStatus — the store never interprets it.
+	PutRolloutState(ctx context.Context, id string, state []byte) error
+	RolloutStates(ctx context.Context) (map[string][]byte, error)
+	DeleteRolloutState(ctx context.Context, id string) error
 }

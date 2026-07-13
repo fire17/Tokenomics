@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no cgo; static binary)
@@ -66,6 +67,34 @@ type MessageDB struct {
 	db     *sql.DB
 	cipher *blobCipher
 	nowFn  func() time.Time
+
+	// maxAge is the LIVE retention window override in nanoseconds (VAL-ORG-005B,
+	// mission-003): 0 means "the MaxAge default". It is read inside evict on every
+	// append — so a running server's window MOVES the moment SetMaxAge is called —
+	// and atomic because Append runs on request goroutines while the org-settings
+	// wiring (W-ORG) calls SetMaxAge from another.
+	maxAge atomic.Int64
+}
+
+// SetMaxAge overrides the rolling message-retention window at runtime. d ≤ 0
+// restores the MaxAge default. Safe for concurrent use; takes effect on the next
+// append-driven eviction (the window is re-read live, never cached per-append).
+func (s *MessageDB) SetMaxAge(d time.Duration) {
+	if d <= 0 {
+		s.maxAge.Store(0)
+		return
+	}
+	s.maxAge.Store(int64(d))
+}
+
+// maxAgeWindow returns the retention window in effect: the live override when
+// set, else the MaxAge package default (keeping the const the DEFAULT so the
+// existing retention tests and VAL-PROTO-004 hold unchanged).
+func (s *MessageDB) maxAgeWindow() time.Duration {
+	if v := s.maxAge.Load(); v > 0 {
+		return time.Duration(v)
+	}
+	return MaxAge
 }
 
 // OpenMessageDB opens (creating if absent) the messages database at path with a
@@ -342,8 +371,9 @@ func (s *MessageDB) Append(ctx context.Context, m wire.Message) (wire.Message, e
 // thread). Deletion only ever removes the OLDEST rows, so the per-thread
 // high-water counter — and thus seq monotonicity — is preserved (VAL-PROTO-004).
 func (s *MessageDB) evict(ctx context.Context, tx *sql.Tx, threadID string, now time.Time) error {
-	// 90d rolling DELETE window (server At authoritative).
-	cutoff := now.Add(-MaxAge).UnixNano()
+	// Rolling DELETE window (server At authoritative): the live org-settings
+	// override when set, else the MaxAge 90d default (VAL-ORG-005B).
+	cutoff := now.Add(-s.maxAgeWindow()).UnixNano()
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM messages WHERE at_unixnano < ?`, cutoff); err != nil {
 		return err

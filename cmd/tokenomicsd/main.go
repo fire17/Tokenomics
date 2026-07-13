@@ -321,6 +321,13 @@ func run() int {
 	// timer. It stops on graceful drain (srv.Drain closes the SSE-stop channel).
 	srv.StartDeployScheduler(context.Background(), 30*time.Second)
 
+	// ---- Retention sweeper (mission-003, VAL-ORG-005A/B): the server-side loop
+	// that makes the org-settings retention knobs TRUE — each tick re-reads the
+	// settings live, purges report rows past usage_days (store.PurgeExpired), and
+	// moves the messages window (MessageDB.SetMaxAge) per messages_days. Applied
+	// once at start so a restored snapshot is swept at boot. Stops on drain.
+	srv.StartRetentionSweeper(context.Background(), 0)
+
 	// ---- Top-level handler: /v1 API + embedded SPA at / --------------------
 	top := http.NewServeMux()
 	top.Handle("/v1/", srv.Handler())

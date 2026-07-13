@@ -164,6 +164,30 @@ func (s *Server) handleDeployRelease(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusForbidden, "release target outside your team scope")
 		return
 	}
+	// Fleet-wide-EFFECT gate (VAL-ROLL-010, the single chokepoint in
+	// fleetwide.go): a scoped target (team:/dev:) whose RESOLVED member set
+	// covers the whole addressable fleet is the same blast-radius op as "*" and
+	// parks pending behind a DISTINCT second approver. The existing OpRelease
+	// co-sign branch (handleApprove) reads Payload["target"] and applies to this
+	// exact target.
+	if s.fleetWideEffect(r.Context(), s.resolveMembers(r.Context(), target)) {
+		appr, err := s.store.CreateApproval(r.Context(), store.Approval{
+			Kind:       store.OpRelease,
+			Target:     target,
+			ApprovedBy: p.Sub,
+			Payload:    map[string]string{"version": version, "target": target},
+		})
+		if err != nil {
+			writeError(w, r, http.StatusInternalServerError, "approval create failed")
+			return
+		}
+		writeJSON(w, r, http.StatusAccepted, map[string]any{
+			"pending": true, "approval_id": appr.ID, "op": appr.Kind,
+			"target": target, "version": version,
+			"note": fleetWideNote,
+		})
+		return
+	}
 	reissued, err := s.applyReleasePointer(r.Context(), p.Sub, target, releasePtrOf(rel))
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "release deploy failed")

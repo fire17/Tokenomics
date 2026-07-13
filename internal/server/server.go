@@ -209,10 +209,13 @@ func New(cfg Config) *Server {
 	// ponytail: no config knob until an operator actually needs to tune/disable it.
 	s.adminLimit = newRateLimiter(DefaultAdminRate, s.now)
 	s.drops = newDropLedger()
-	// One publish → three subscribers: admin SSE, agent nudge, durable audit.
+	// One publish → four subscribers: admin SSE, agent nudge, durable audit, and
+	// the per-admin notification sink (mission-003, VAL-NOTIF-006 — a W-FOUND
+	// no-op stub until W-NOTIF fills it in notifications.go).
 	s.bus.subscribe(s.fleetSink)
 	s.bus.subscribe(s.nudgeSink)
 	s.bus.subscribe(s.auditSink)
+	s.bus.subscribe(s.notifSink)
 	s.handler = s.buildChain(s.routes())
 	return s
 }

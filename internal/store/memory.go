@@ -62,6 +62,22 @@ type Memory struct {
 	audit    []audit.Entry
 	auditSeq int64
 
+	// Mission-003 fleet-plane entities (W-FOUND scaffolding). Impls live in the
+	// per-feature files (teams.go, segments.go, plans.go, notifications.go,
+	// orgsettings.go, receipts.go, rollout_state.go); order slices keep listings
+	// deterministic. notifs is keyed by recipient admin sub (per-admin rows).
+	teams         map[string]*Team
+	teamOrder     []string
+	segments      map[string]*Segment
+	segmentOrder  []string
+	plans         map[string]*Plan
+	planOrder     []string
+	notifs        map[string][]Notification
+	orgSettings   *OrgSettings // nil ⇒ DefaultOrgSettings()
+	receipts      map[string]*Receipt
+	receiptOrder  []string
+	rolloutStates map[string][]byte // rollout id -> opaque RolloutStatus JSON
+
 	cipher *blobCipher
 	nowFn  func() time.Time
 	seq    int64 // monotonic id source for approvals
@@ -120,6 +136,13 @@ func NewWithKey(key []byte) (*Memory, error) {
 		nowFn:        time.Now,
 		skillGC:      map[string]int{},
 		blobDevs:     map[string]map[string]bool{},
+
+		teams:         map[string]*Team{},
+		segments:      map[string]*Segment{},
+		plans:         map[string]*Plan{},
+		notifs:        map[string][]Notification{},
+		receipts:      map[string]*Receipt{},
+		rolloutStates: map[string][]byte{},
 	}, nil
 }
 
@@ -796,15 +819,21 @@ func (m *Memory) Release(ctx context.Context, version string) (Release, error) {
 
 // ---- Retention (P10/P16) ---------------------------------------------------
 
-// PurgeExpired evicts reports whose GeneratedAt is older than the 90-day rolling
-// window (MaxAge), mirroring the messages/notifications retention (DESIGN §17).
-// It returns the number of report rows evicted. The audit chain is DELIBERATELY
-// NOT purged — it is the one intentionally-unbounded, tamper-evident compliance
-// store (the documented P10 exception; cold export + checkpointed truncate is the
-// SEAM-AUDIT-ARCHIVE boundary). Messages are evicted on their own append-driven
-// 90d window inside the SQLite MessageStore (VAL-PROTO-004). (VAL-AUDIT-006)
-func (m *Memory) PurgeExpired(ctx context.Context, now time.Time) (purged int, err error) {
-	cutoff := now.Add(-MaxAge)
+// PurgeExpired evicts reports whose GeneratedAt is older than the retention
+// window, mirroring the messages retention (DESIGN §17). retention ≤ 0 keeps
+// the historic 90-day default (MaxAge); a positive retention is the org-settings
+// window (usage_days) the server retention sweeper passes — the two retentions
+// can DIVERGE from the message window (VAL-ORG-005A/B). It returns the number of
+// report rows evicted. The audit chain is DELIBERATELY NOT purged — it is the one
+// intentionally-unbounded, tamper-evident compliance store (the documented P10
+// exception; cold export + checkpointed truncate is the SEAM-AUDIT-ARCHIVE
+// boundary). Messages are evicted on their own append-driven window inside the
+// SQLite MessageStore (VAL-PROTO-004). (VAL-AUDIT-006)
+func (m *Memory) PurgeExpired(ctx context.Context, now time.Time, retention time.Duration) (purged int, err error) {
+	if retention <= 0 {
+		retention = MaxAge
+	}
+	cutoff := now.Add(-retention)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for k, r := range m.reports {

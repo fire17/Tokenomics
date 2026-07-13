@@ -70,7 +70,7 @@ func TestMemoryAudit_RetentionExceptsAudit(t *testing.T) {
 		t.Fatalf("append audit: %v", err)
 	}
 
-	purged, err := m.PurgeExpired(ctx, base)
+	purged, err := m.PurgeExpired(ctx, base, 0) // retention ≤ 0 ⇒ the 90d MaxAge default
 	if err != nil {
 		t.Fatalf("purge: %v", err)
 	}

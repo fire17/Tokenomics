@@ -91,21 +91,49 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusForbidden, "deploy target outside your team scope")
 		return
 	}
+	now := s.now()
+	ring := deployRing(body)
+	ro := &RolloutStatus{
+		ID:        newRolloutID(),
+		Rev:       body.Version,
+		Target:    body.Target,
+		Rings:     []*RingState{ring},
+		CreatedBy: p.Sub,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	// Fleet-wide-EFFECT gate (VAL-ROLL-010, the single chokepoint in
+	// fleetwide.go): a non-"*" target whose RESOLVED member set covers the whole
+	// addressable fleet (e.g. team:<org-default> once every device auto-joins it)
+	// is the same blast-radius op as "*" and parks pending behind a DISTINCT
+	// second approver. The engine promotes it to ring0 on co-sign, exactly like a
+	// literal "*" rollout.
+	if s.fleetWideEffect(r.Context(), s.resolveMembers(r.Context(), ring.Selector)) {
+		appr, err := s.store.CreateApproval(r.Context(), store.Approval{
+			Kind:       store.OpDeploy,
+			Target:     body.Target,
+			ApprovedBy: p.Sub,
+			Payload:    map[string]string{"version": body.Version, "ring": body.Ring, "target": body.Target},
+		})
+		if err != nil {
+			writeError(w, r, http.StatusInternalServerError, "approval create failed")
+			return
+		}
+		ro.State = RolloutPending
+		ro.ApprovalID = appr.ID
+		s.storeRollout(ro)
+		writeJSON(w, r, http.StatusAccepted, map[string]any{
+			"pending": true, "approval_id": appr.ID, "op": appr.Kind,
+			"target": body.Target, "rollout_id": ro.ID,
+			"note": fleetWideNote,
+		})
+		return
+	}
 	// A scoped deploy is a REAL rollout transition (VAL-DEPLOY-RING-001): the
 	// staged-rollout engine enters ring0 immediately — recording a durable
 	// Mode="rollout" DeployRecord tagged with the Ring name — and dwell +
 	// auto-rollback advance it on scheduler ticks. Never a bare {"deployed":true}
 	// with no recorded transition.
-	now := s.now()
-	ro := &RolloutStatus{
-		ID:        newRolloutID(),
-		Rev:       body.Version,
-		Target:    body.Target,
-		Rings:     []*RingState{deployRing(body)},
-		CreatedBy: p.Sub,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
 	s.storeRollout(ro)
 	s.rolloutMu.Lock()
 	s.startRollout(r.Context(), ro, now)

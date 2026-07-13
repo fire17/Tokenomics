@@ -154,6 +154,10 @@ func TestDeployRing_ScopedDeploy_RealRolloutTransition(t *testing.T) {
 	t0 := ringDeployBase(t)
 	_, mem, ts, _ := ringDeployHarness(t, t0)
 	seedDev(t, mem, "d1", "eng")
+	// An out-of-scope device keeps team:eng a STRICT SUBSET of the fleet — a
+	// target that resolved to the whole fleet would (correctly) park behind the
+	// fleet-wide-effect four-eyes gate (VAL-ROLL-010) instead of deploying.
+	seedDev(t, mem, "d9", "ops")
 
 	out := ringDeployPost(t, ts, "/v1/deploy",
 		`{"target":"team:eng","version":"rev2","ring":"canary"}`, http.StatusOK)

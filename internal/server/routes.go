@@ -210,5 +210,82 @@ func (s *Server) routes() http.Handler {
 	// Idempotency-guarded like every other browser mutation (VAL-RBAC-008).
 	mux.HandleFunc("POST /v1/devs/{id}/revoke", s.withCSRF(s.withIdempotency(ic, s.handleRevokeDev)))
 
+	// ---- Mission-003 v2-backend routes (W-FOUND scaffolding) -----------------
+	// Registered up front — routes.go is single-owner — pointing at per-feature
+	// stub handlers (501) each lane fills in its OWN file. Every mutation is
+	// s.withCSRF(s.withIdempotency(ic, ...)); the two deliberate exemptions
+	// (rollout preview, receipt verify) are compute-only reads-in-POST-clothing
+	// per the configs-preview precedent.
+
+	// Levers plans + the plan→config compile bridge (VAL-PLAN-*; plans.go, W-PLAN).
+	mux.HandleFunc("GET /v1/plans", s.handleListPlans)
+	mux.HandleFunc("POST /v1/plans", s.withCSRF(s.withIdempotency(ic, s.handleCreatePlan)))
+	mux.HandleFunc("GET /v1/plans/{id}", s.handleGetPlan)
+	mux.HandleFunc("PUT /v1/plans/{id}", s.withCSRF(s.withIdempotency(ic, s.handleUpdatePlan)))
+	mux.HandleFunc("DELETE /v1/plans/{id}", s.withCSRF(s.withIdempotency(ic, s.handleDeletePlan)))
+	mux.HandleFunc("POST /v1/plans/{id}/compile", s.withCSRF(s.withIdempotency(ic, s.handleCompilePlan)))
+
+	// Teams as real entities + the Dev.TeamID writer (VAL-TEAM-*; teams.go,
+	// W-FLEET-SCOPE).
+	mux.HandleFunc("GET /v1/teams", s.handleListTeams)
+	mux.HandleFunc("POST /v1/teams", s.withCSRF(s.withIdempotency(ic, s.handleCreateTeam)))
+	mux.HandleFunc("GET /v1/teams/{id}", s.handleGetTeam)
+	mux.HandleFunc("PUT /v1/teams/{id}", s.withCSRF(s.withIdempotency(ic, s.handleRenameTeam)))
+	mux.HandleFunc("DELETE /v1/teams/{id}", s.withCSRF(s.withIdempotency(ic, s.handleDeleteTeam)))
+	mux.HandleFunc("PUT /v1/devs/{id}/team", s.withCSRF(s.withIdempotency(ic, s.handleSetDevTeam)))
+
+	// Device tags, dynamic segments, bulk fleet actions (VAL-SEG-*; segments.go,
+	// W-FLEET-SCOPE). Bulk sets route through the single fleetWideEffect gate.
+	mux.HandleFunc("PUT /v1/devs/{id}/tags", s.withCSRF(s.withIdempotency(ic, s.handleSetDevTags)))
+	mux.HandleFunc("GET /v1/segments", s.handleListSegments)
+	mux.HandleFunc("POST /v1/segments", s.withCSRF(s.withIdempotency(ic, s.handleCreateSegment)))
+	mux.HandleFunc("GET /v1/segments/{id}", s.handleGetSegment)
+	mux.HandleFunc("PUT /v1/segments/{id}", s.withCSRF(s.withIdempotency(ic, s.handleUpdateSegment)))
+	mux.HandleFunc("DELETE /v1/segments/{id}", s.withCSRF(s.withIdempotency(ic, s.handleDeleteSegment)))
+	mux.HandleFunc("POST /v1/fleet/bulk/deploy", s.withCSRF(s.withIdempotency(ic, s.handleBulkDeploy)))
+	mux.HandleFunc("POST /v1/fleet/bulk/revoke", s.withCSRF(s.withIdempotency(ic, s.handleBulkRevoke)))
+
+	// Per-admin notification feed + read-state (VAL-NOTIF-*; notifications.go,
+	// W-NOTIF) and the activity backfill (VAL-ACT-001; activity.go, W-NOTIF).
+	mux.HandleFunc("GET /v1/notifications", s.handleListNotifications)
+	mux.HandleFunc("POST /v1/notifications/{id}/read", s.withCSRF(s.withIdempotency(ic, s.handleMarkNotificationRead)))
+	mux.HandleFunc("POST /v1/notifications/read-all", s.withCSRF(s.withIdempotency(ic, s.handleMarkAllNotificationsRead)))
+	mux.HandleFunc("GET /v1/activity", s.handleActivityBackfill)
+
+	// Org settings + requester-cancel (VAL-ORG-* / VAL-CANCEL-001; orgsettings.go,
+	// W-ORG). Sensitive-set PUTs park 202-pending behind four-eyes in-handler.
+	mux.HandleFunc("GET /v1/org/settings", s.handleGetOrgSettings)
+	mux.HandleFunc("PUT /v1/org/settings", s.withCSRF(s.withIdempotency(ic, s.handlePutOrgSettings)))
+	mux.HandleFunc("POST /v1/approvals/{id}/cancel", s.withCSRF(s.withIdempotency(ic, s.handleCancelApproval)))
+
+	// Measured-only savings receipts, audit-chain anchored (VAL-RCPT-*;
+	// receipts.go, W-RCPT). verify is compute-only over a SUPPLIED artifact —
+	// deliberately unwrapped (writes nothing; configs-preview precedent).
+	mux.HandleFunc("GET /v1/reports/receipt", s.handleReceipt)
+	mux.HandleFunc("POST /v1/reports/receipt/verify", s.handleVerifyReceipt)
+
+	// Anomaly rail (VAL-ANOM-*; anomaly.go, W-ANOM) — daily_series-fed, never
+	// bucket-diffed.
+	mux.HandleFunc("GET /v1/fleet/anomalies", s.handleFleetAnomalies)
+
+	// Measured-usage surfaces (VAL-DAILY-*/GAP-001/COMPLY-001/ENROLL-001;
+	// measured.go, W-MEASURED).
+	mux.HandleFunc("GET /v1/fleet/usage/daily", s.handleFleetUsageDaily)
+	mux.HandleFunc("GET /v1/devs/{id}/usage/daily", s.handleDevUsageDaily)
+	mux.HandleFunc("GET /v1/fleet/usage/unit", s.handleFleetUsageUnit)
+	mux.HandleFunc("GET /v1/fleet/compliance", s.handleFleetCompliance)
+	mux.HandleFunc("GET /v1/enroll/funnel", s.handleEnrollFunnel)
+
+	// Econ catalog + provenance ledger + fleet NBA (VAL-CAT/LEDGER/NBA;
+	// econcatalog.go, W-ECON).
+	mux.HandleFunc("GET /v1/econ/catalog", s.handleEconCatalog)
+	mux.HandleFunc("GET /v1/econ/ledger", s.handleEconLedger)
+	mux.HandleFunc("GET /v1/fleet/nba", s.handleFleetNBA)
+
+	// New rollout surfaces (VAL-ROLL-005/009; rollout_stubs.go → rollout.go,
+	// W-ROLL). preview writes nothing → deliberately unwrapped (stated exemption).
+	mux.HandleFunc("POST /v1/rollouts/preview", s.handleRolloutPreview)
+	mux.HandleFunc("POST /v1/rollouts/{id}/rollback", s.withCSRF(s.withIdempotency(ic, s.handleRolloutRollback)))
+
 	return mux
 }
