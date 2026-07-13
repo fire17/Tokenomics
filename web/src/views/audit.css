@@ -1,0 +1,61 @@
+/* audit view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the audit view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.audit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
+}
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+.audit-filter {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 0.35rem 0.55rem;
+  font: inherit;
+  font-size: 13px;
+  min-height: 32px;
+}
+.audit-filter::placeholder {
+  color: var(--muted);
+}
+input.audit-filter[type='date'] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  input.audit-filter[type='date'] {
+    color-scheme: light;
+  }
+}
+.chain-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chain-status-ok {
+  color: var(--good);
+  border: 1px solid color-mix(in srgb, var(--good) 45%, var(--border));
+  background: var(--good-weak);
+}
+.chain-status-bad {
+  color: var(--crit);
+  border: 1px solid color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: var(--crit-weak);
+}

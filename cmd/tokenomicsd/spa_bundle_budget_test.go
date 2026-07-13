@@ -215,3 +215,48 @@ func readAllClose(resp *http.Response) ([]byte, error) {
 	_, err := buf.ReadFrom(resp.Body)
 	return buf.Bytes(), err
 }
+
+// TestSPAViewCssSplit pins board #6's durable fix: every lazy view's CSS is its own
+// standalone sheet that is BUILT, SERVED, and — the whole point — kept OFF the
+// initial critical path. Regressing any view's rules back into the whole-file
+// styles.css would silently re-inflate first paint and eat the lowered gz cap, so
+// each half is asserted: the sheet exists in dist, it is NOT in the initial
+// manifest, and the loader that injects it on navigation is wired into lazyviews.
+func TestSPAViewCssSplit(t *testing.T) {
+	views := []string{"simulator", "configs", "deploy", "audit", "detail", "skills"}
+
+	// Each view sheet is a real built artifact.
+	for _, v := range views {
+		if _, err := fs.Stat(spaFS, "spa/dist/"+v+".css"); err != nil {
+			t.Errorf("lazy view %q has no dist/%s.css sheet (web.go must build it as a standalone CSS entry): %v", v, v, err)
+		}
+	}
+
+	// ...and NONE of them rides the first paint. This is the assertion the budget
+	// depends on: the manifest is what TestSPABundleGzBudget gzips.
+	raw, err := fs.ReadFile(spaFS, "spa/dist/initial-manifest.json")
+	if err != nil {
+		t.Fatalf("read initial-manifest.json (did `go generate ./cmd/tokenomicsd/` run?): %v", err)
+	}
+	var manifest struct {
+		Files []string `json:"files"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("parse initial-manifest.json: %v", err)
+	}
+	for _, f := range manifest.Files {
+		for _, v := range views {
+			if f == v+".css" {
+				t.Errorf("view sheet %s.css is on the INITIAL critical path — it must load on navigation only (lazyviews.tsx → viewcss.ts), never on first paint", v)
+			}
+		}
+	}
+
+	// The loader seam is wired: each split boundary names the sheet that carries it.
+	lazy := readRepoFile(t, "web/src/lazyviews.tsx")
+	mustContain(t, "lazyviews.tsx", lazy, "loadViewCss")
+	for _, v := range views {
+		mustContain(t, "lazyviews.tsx", lazy, "'"+v+"'")
+	}
+	mustContain(t, "viewcss.ts", readRepoFile(t, "web/src/viewcss.ts"), "export function loadViewCss")
+}

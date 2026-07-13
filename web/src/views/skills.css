@@ -1,0 +1,24 @@
+/* skills view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the skills view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.md-code {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.md-quote {
+  border-inline-start: 3px solid var(--border);
+  margin: 8px 0;
+  padding-inline-start: 12px;
+  color: var(--muted);
+}
+.md a {
+  color: var(--accent);
+}

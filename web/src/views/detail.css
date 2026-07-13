@@ -1,0 +1,120 @@
+/* detail view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the detail view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0.4rem 0 0.2rem;
+}
+.chip-scope {
+  background: var(--accent-weak);
+  border-radius: var(--r-pill);
+  padding: 0.05rem 0.55rem;
+  font-size: 0.75rem;
+  font-family: var(--mono, monospace);
+}
+.compliance-table tr.rec-bad td {
+  color: var(--red);
+}
+.compliance-table tr.rec-ok td:last-child {
+  color: var(--green);
+}
+.chat-log {
+  list-style: none;
+  margin: 0 0 0.7rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  max-width: 85%;
+}
+.chat-msg-admin {
+  align-self: flex-end;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.chat-msg-dev {
+  align-self: flex-start;
+}
+.chat-meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  font-size: 0.75rem;
+}
+.chat-from {
+  font-weight: 600;
+}
+.chat-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9rem;
+}
+.chat-compose {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+.chat-input {
+  flex: 1;
+  resize: vertical;
+  min-height: 2.4rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  font-size: 0.9rem;
+}
+.status-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text-2);
+}
+.status-msg-ok {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 45%, var(--border));
+  background: var(--good-weak);
+}
+.status-msg-bad {
+  color: var(--crit);
+  border-color: color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: var(--crit-weak);
+}
+.chat-empty-invite {
+  color: var(--muted);
+}
+.detail-action-note {
+  margin: var(--sp-2) 0;
+}

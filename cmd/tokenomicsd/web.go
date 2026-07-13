@@ -133,6 +133,44 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Per-lazy-view CSS sheets (board #6 / VAL-SPA-002). The views are already
+	// dynamic-import chunks, but their CSS used to ride the whole-file styles.css
+	// that main.tsx imports unconditionally — so it weighed on the first paint of a
+	// route that never shows them. Each view's rules now live in web/src/views/
+	// <view>.css, built HERE as standalone CSS entries that NO JS imports: they stay
+	// out of the entry's static-import graph, so writeInitialManifest correctly keeps
+	// them off the budget gate's critical path. web/src/viewcss.ts injects the sheet
+	// on first navigation to the view. Names are unhashed so the loader can build the
+	// URL without a manifest lookup (the sheets are same-origin and revalidate).
+	viewCSS := []string{"simulator", "configs", "deploy", "audit", "detail", "skills"}
+	cssEntries := make([]api.EntryPoint, 0, len(viewCSS))
+	for _, v := range viewCSS {
+		in := filepath.Join(repoRoot, "web/src/views", v+".css")
+		if _, err := os.Stat(in); err != nil {
+			fmt.Fprintf(os.Stderr, "view sheet missing: %s\n", in)
+			os.Exit(1)
+		}
+		cssEntries = append(cssEntries, api.EntryPoint{InputPath: in, OutputPath: v})
+	}
+	cssResult := api.Build(api.BuildOptions{
+		EntryPointsAdvanced: cssEntries,
+		Outdir:              distDir,
+		Bundle:              true,
+		Write:               true,
+		MinifyWhitespace:    true,
+		MinifySyntax:        true,
+		Sourcemap:           api.SourceMapExternal,
+		EntryNames:          "[name]",
+		LogLevel:            api.LogLevelInfo,
+	})
+	fmt.Fprintf(os.Stderr, "SPA view CSS: %d errors, %d warnings\n", len(cssResult.Errors), len(cssResult.Warnings))
+	for _, e := range cssResult.Errors {
+		fmt.Fprintf(os.Stderr, "  error: %v\n", e)
+	}
+	if len(cssResult.Errors) > 0 {
+		os.Exit(1)
+	}
+
 	if entries, err := os.ReadDir(distDir); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && filepath.Ext(e.Name()) == ".js" {
@@ -270,14 +308,22 @@ func updateIndexHTML(indexPath string, distDir string) error {
 		return err
 	}
 
+	// Match the ENTRY assets by name, not by "first file with this extension": dist
+	// also holds the per-lazy-view sheets (audit.css, configs.css, …), and audit.css
+	// sorts before main-*.css — picking the first .css linked the audit sheet as the
+	// app stylesheet and shipped the SPA with no styling at all.
 	for _, e := range entries {
-		if !e.IsDir() {
-			name := e.Name()
-			if filepath.Ext(name) == ".js" && bundleFile == "" {
-				bundleFile = name
-			} else if filepath.Ext(name) == ".css" && cssFile == "" {
-				cssFile = name
-			}
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "main-") {
+			continue
+		}
+		if filepath.Ext(name) == ".js" && bundleFile == "" {
+			bundleFile = name
+		} else if filepath.Ext(name) == ".css" && cssFile == "" {
+			cssFile = name
 		}
 	}
 

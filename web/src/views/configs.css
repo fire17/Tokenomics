@@ -1,0 +1,149 @@
+/* configs view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the configs view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.view-configs { padding: 1rem; }
+.config-layout { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; }
+.config-list { flex: 1 1 280px; min-width: 260px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.75rem 1rem; }
+.config-editor-col { flex: 2 1 480px; min-width: 320px; display: flex; flex-direction: column; gap: 1rem; }
+.config-list ul { list-style: none; margin: 0; padding: 0; }
+.config-list li { display: flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+.config-list .star { color: var(--amber); font-size: 1.1em; }
+.config-list .config-name { font-weight: 600; }
+.config-list .config-rev { color: var(--muted); font-size: 0.85em; }
+.schema-form { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.schema-field { display: flex; align-items: center; gap: 0.5rem; justify-content: space-between; }
+.schema-field input[type=text], .schema-field input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.3rem 0.5rem; }
+.raw-json { width: 100%; min-height: 220px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.6rem; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.editor-actions { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
+.editing-indicator { font-size: 12px; color: var(--warn); font-weight: 600; }
+.config-name-input { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.35rem 0.5rem; }
+.preview-summary { display: flex; align-items: center; gap: 1.5rem; font-size: 1.15rem; margin-bottom: 0.5rem; }
+.preview-summary .affected strong { color: var(--accent); font-size: 1.4rem; }
+.agg-arc { font-variant-numeric: tabular-nums; color: var(--green); }
+.agg-arc .arc { color: var(--muted); }
+.caveat { color: var(--amber); font-style: italic; margin: 0.25rem 0 0.75rem; }
+.policy-diff .diff-group h4 { margin: 0.5rem 0 0.25rem; }
+.policy-diff ul { list-style: none; margin: 0; padding: 0; }
+.diff-entry { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; }
+.diff-entry .op-icon { font-weight: 700; width: 1.2em; text-align: center; }
+.diff-entry .op-label { color: var(--muted); font-size: 0.85em; min-width: 4.5em; }
+.diff-entry .entry-label { font-weight: 600; }
+.delta-pills ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.delta-pill { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 0.15rem 0.6rem; font-variant-numeric: tabular-nums; font-size: 0.85em; }
+.formula { color: var(--muted); font-size: 0.85em; border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.75rem; }
+.assign-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.assign-row select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.35rem; }
+.chip-draft { background: var(--amber); color: var(--bg); border-radius: var(--r-sm); padding: 0 0.4rem; font-size: 0.75em; }
+.view-configs .schema-form {
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}
+.view-configs .schema-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+}
+.view-configs .schema-field:hover {
+  background: var(--card-2);
+}
+.view-configs .schema-field .req {
+  color: var(--crit);
+}
+.view-configs .schema-field .field-array-summary {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+.view-configs .schema-field input[type='text'],
+.view-configs .schema-field input[type='number'] {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+}
+.view-configs .schema-field input[type='checkbox'] {
+  justify-self: start;
+}
+.view-configs .schema-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.view-configs .editor-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--sp-3);
+}
+.editing-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--warn);
+  background: var(--warn-weak);
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, transparent);
+  border-radius: var(--r-pill);
+  padding: 2px 10px;
+}
+.diff-view.diff-lint-error {
+  border: 1px solid color-mix(in srgb, var(--crit) 45%, var(--border));
+  background: var(--crit-weak);
+}
+.diff-lint-error [data-lint-error] {
+  font-weight: 650;
+  color: var(--crit);
+  margin: 0 0 var(--sp-2);
+}
+.diff-lint-error ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diff-lint-error li {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.diff-lint-error li code {
+  color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 12%, transparent);
+  border-radius: var(--r-sm);
+  padding: 0 5px;
+}
+.config-list li {
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+}
+.config-list [data-action='rollback-config']:hover {
+  color: var(--text);
+  background: var(--card-2);
+}
+.config-list [data-action='delete-config'] {
+  margin-inline-start: auto;
+}
+.config-list [data-action='delete-config']:hover {
+  color: var(--crit);
+  background: var(--crit-weak);
+}
+.chip-draft {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

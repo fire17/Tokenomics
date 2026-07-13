@@ -15,6 +15,7 @@
 // and prop shapes, so the router body is otherwise unchanged.
 import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { loadViewCss } from './viewcss.js';
 
 /**
  * lazyView returns a component that dynamically imports its module on mount and
@@ -22,7 +23,7 @@ import { useEffect, useState } from 'preact/hooks';
  * import('…')` arrow so esbuild sees a static import() specifier and can carve
  * the chunk (a computed specifier would defeat splitting).
  */
-function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string): ComponentType<P> {
+function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string, sheet?: string): ComponentType<P> {
   return function LazyView(props: P) {
     // setComp stores a COMPONENT (itself a function), so it must use the
     // functional updater form — `setComp(Comp)` would call Comp as an updater.
@@ -31,6 +32,10 @@ function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string)
 
     useEffect(() => {
       let alive = true;
+      // The view's own sheet (viewcss.ts) is fetched IN PARALLEL with its chunk —
+      // both are cold on first navigation, so serializing them would cost a
+      // round-trip. A failed sheet never fails the view (loadViewCss resolves).
+      if (sheet) void loadViewCss(sheet);
       load()
         .then((mod) => {
           if (alive) setComp(() => mod[name] as ComponentType<P>);
@@ -65,11 +70,11 @@ function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string)
 // Names + prop shapes mirror the real views so router.tsx only swaps the import
 // source. `.jsx` specifiers resolve to the `.tsx` sources (repo convention).
 
-export const SimulatorView = lazyView<Record<never, never>>(() => import('./views/simulator.jsx'), 'SimulatorView');
-export const ConfigsView = lazyView<Record<never, never>>(() => import('./views/configs.jsx'), 'ConfigsView');
-export const DeployView = lazyView<Record<never, never>>(() => import('./views/deploy.jsx'), 'DeployView');
-export const AuditView = lazyView<Record<never, never>>(() => import('./views/audit.jsx'), 'AuditView');
-export const DevDetailView = lazyView<{ devId: string }>(() => import('./views/detail.jsx'), 'DevDetailView');
+export const SimulatorView = lazyView<Record<never, never>>(() => import('./views/simulator.jsx'), 'SimulatorView', 'simulator');
+export const ConfigsView = lazyView<Record<never, never>>(() => import('./views/configs.jsx'), 'ConfigsView', 'configs');
+export const DeployView = lazyView<Record<never, never>>(() => import('./views/deploy.jsx'), 'DeployView', 'deploy');
+export const AuditView = lazyView<Record<never, never>>(() => import('./views/audit.jsx'), 'AuditView', 'audit');
+export const DevDetailView = lazyView<{ devId: string }>(() => import('./views/detail.jsx'), 'DevDetailView', 'detail');
 // DevSkillsView + SkillView co-reside in skills.tsx → one shared skills chunk.
-export const DevSkillsView = lazyView<{ devId: string }>(() => import('./views/skills.jsx'), 'DevSkillsView');
-export const SkillView = lazyView<{ sha: string }>(() => import('./views/skills.jsx'), 'SkillView');
+export const DevSkillsView = lazyView<{ devId: string }>(() => import('./views/skills.jsx'), 'DevSkillsView', 'skills');
+export const SkillView = lazyView<{ sha: string }>(() => import('./views/skills.jsx'), 'SkillView', 'skills');
