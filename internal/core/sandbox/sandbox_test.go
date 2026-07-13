@@ -16,7 +16,12 @@ func shippedCatalog(t *testing.T) []snapshot.CatalogEntry {
 	t.Helper()
 	var out []snapshot.CatalogEntry
 	for _, r := range providers.DefaultCatalog().List() {
-		out = append(out, snapshot.CatalogEntry{ID: r.ID, Title: r.Title, IncompatibleWith: r.IncompatibleWith})
+		// Category is LOAD-BEARING: it is what tells the harness a rec is a practice with no
+		// artifact to install. Dropping it here (as this fixture first did) makes every
+		// practice rec look like a missing-spec backlog item.
+		out = append(out, snapshot.CatalogEntry{
+			ID: r.ID, Title: r.Title, Category: r.Category, IncompatibleWith: r.IncompatibleWith,
+		})
 	}
 	return out
 }
@@ -187,39 +192,77 @@ func TestMergeLossPairIsRunnable(t *testing.T) {
 	}
 }
 
-// TestBlockedCasesAreKeptNotDropped: a collision whose recs have no authored install spec
-// is REAL but not yet exercisable. It must stay in the plan, visibly blocked, with an
-// honest reason naming the rec and the cause. Dropping it would make the plan look
-// complete while silently hiding a known collision — and "silent truncation reads as
-// coverage" is exactly the failure this endgame exists to kill.
+// TestPracticeRecsAreNotInstallable_NotBacklog is LANE-P2A's finding against this harness,
+// pinned so it cannot come back.
 //
-// The refusal pairs (claude-codex-deferral) are the live example today.
-func TestBlockedCasesAreKeptNotDropped(t *testing.T) {
+// claude-codex-deferral and codex-utilization are PRACTICES ("defer work to Codex workers",
+// "use the plan you're paying for") — `extended` and `method` recs. There is no artifact, so
+// no install spec can EVER be authored, so no sandbox case can ever run. Reporting them as
+// "blocked: waiting on a P2a spec" — which this harness did — asks another lane for
+// something that cannot exist and parks it on the board forever, making a COMPLETE plan look
+// permanently unfinished.
+//
+// They must classify as not-installable, with a reason that says where the real proof lives:
+// the incompatibility is economic (both pull the same routing lever, so counting both
+// double-counts the saving), and the compounding engine enforces it — an engine unit test,
+// not a container.
+func TestPracticeRecsAreNotInstallable_NotBacklog(t *testing.T) {
 	p := buildPlan(t)
-	runnable, blocked := Runnable(p)
-
 	c, ok := findCase(p, "refusal:claude-codex-deferral+codex-utilization")
 	if !ok {
 		t.Fatal("the known collision case must be in the plan whether or not it can run")
 	}
-	executable, why := IsExecutable(c)
-	if executable {
-		t.Skip("claude-codex-deferral gained an install spec — the case is now runnable, which is the goal")
+	if c.Status != StatusNotInstallable {
+		t.Fatalf("status = %q, want %q — a practice rec can never gain an install spec, so calling it spec-missing is a lie of scheduling",
+			c.Status, StatusNotInstallable)
 	}
-	if !strings.Contains(why, "claude-codex-deferral") || !strings.Contains(why, "no authored install spec") {
-		t.Fatalf("blocked reason must name the rec and the cause, got %q", why)
-	}
-	var inBlocked bool
-	for _, b := range blocked {
-		if b.ID == c.ID {
-			inBlocked = true
+	for _, want := range []string{"PRACTICE", "nothing to install", "ECONOMIC", "compounding engine"} {
+		if !strings.Contains(c.StatusReason, want) {
+			t.Fatalf("status reason must explain that nothing is installable and where the real proof lives (missing %q): %q", want, c.StatusReason)
 		}
 	}
-	if !inBlocked {
-		t.Fatal("a case that cannot run must be reported as BLOCKED, not omitted")
+
+	// And it must NOT be reported as a spec-missing work item.
+	_, specMissing, notInstallable := Runnable(p)
+	for _, s := range specMissing {
+		if s.ID == c.ID {
+			t.Fatal("a practice-rec case must never land in the spec-missing backlog — that item can never be closed")
+		}
 	}
-	if len(runnable)+len(blocked) != len(p.Cases) {
-		t.Fatalf("Runnable dropped cases: %d + %d != %d", len(runnable), len(blocked), len(p.Cases))
+	var found bool
+	for _, n := range notInstallable {
+		if n.ID == c.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("a case that can never run must still be REPORTED (not-installable), not omitted")
+	}
+}
+
+// TestPlanPartitionsExactly: every case lands in exactly one bucket. A case that cannot run
+// stays in the plan, visibly, rather than being dropped so the plan can look complete —
+// silent truncation reads as coverage.
+func TestPlanPartitionsExactly(t *testing.T) {
+	p := buildPlan(t)
+	runnable, specMissing, notInstallable := Runnable(p)
+	if got := len(runnable) + len(specMissing) + len(notInstallable); got != len(p.Cases) {
+		t.Fatalf("Runnable dropped cases: %d+%d+%d = %d, want %d",
+			len(runnable), len(specMissing), len(notInstallable), got, len(p.Cases))
+	}
+	for _, c := range p.Cases {
+		switch c.Status {
+		case StatusRunnable:
+			if c.StatusReason != "" {
+				t.Fatalf("%s: a runnable case needs no excuse, got %q", c.ID, c.StatusReason)
+			}
+		case StatusSpecMissing, StatusNotInstallable:
+			if c.StatusReason == "" {
+				t.Fatalf("%s: a case that cannot run MUST say why", c.ID)
+			}
+		default:
+			t.Fatalf("%s: unknown status %q", c.ID, c.Status)
+		}
 	}
 }
 

@@ -99,6 +99,38 @@ type Step struct {
 	Order    int    `json:"order"` // 1-based install order within the case
 }
 
+// CaseStatus says whether a case can run, and if not, WHY NOT — with the distinction that
+// actually matters to a human reading the plan (LANE-P2A's finding against this harness):
+//
+//	runnable        — every rec in it has an authored install spec; run it
+//	spec-missing    — the recs ARE installable artifacts, but nobody has authored the spec
+//	                  yet. A real P2a work item, and it will one day be done.
+//	not-installable — there is NOTHING TO INSTALL, ever. The rec is a PRACTICE (a `method`
+//	                  or `extended` rec: "defer work to Codex workers", "let the model pick
+//	                  the model") — a behaviour a human adopts, not an artifact a machine
+//	                  places on disk. No spec can exist, so no sandbox case can run.
+//
+// Collapsing the last two into one "blocked: waiting on a spec" — which this harness did
+// until now — asks P2a for something that CANNOT EXIST, and parks it on the board forever
+// looking like unfinished work. A backlog item that can never be closed is worse than no
+// item: it makes the plan look incomplete when it is, in fact, complete.
+type CaseStatus string
+
+const (
+	StatusRunnable       CaseStatus = "runnable"
+	StatusSpecMissing    CaseStatus = "spec-missing"
+	StatusNotInstallable CaseStatus = "not-installable"
+)
+
+// practiceCategories are the rec categories that describe a BEHAVIOUR, not an artifact.
+// Nothing is installed, so nothing can be install-tested — and an incompatibility between
+// two of them is ECONOMIC (they pull the same lever, so counting both double-counts the
+// money), enforced by the compounding engine, not by an installer.
+var practiceCategories = map[string]bool{
+	"method":   true, // plan-arbitrage, codex-utilization, auto-compaction, 0shot-distilation
+	"extended": true, // model-auto-select, claude-codex-deferral
+}
+
 // Case is one sandbox run: a fresh image, a sequence of installs, then probes.
 type Case struct {
 	ID       string      `json:"id"`
@@ -111,6 +143,11 @@ type Case struct {
 	// Rationale is the collision finding that produced this case — the reason a machine
 	// is about to spend two minutes on it.
 	Rationale string `json:"rationale"`
+	// Status and StatusReason are computed when the plan is BUILT, so the plan is
+	// self-describing: a consumer reading the JSON knows what can run and why not, without
+	// re-deriving it from the install package.
+	Status       CaseStatus `json:"status"`
+	StatusReason string     `json:"status_reason,omitempty"`
 }
 
 // Plan is the whole executable test plan: a pinned base image plus ordered cases.
@@ -265,6 +302,14 @@ func installedHash(st Step, o Outcome) (hash string, drift bool) {
 func BuildTestPlan(catalog []snapshot.CatalogEntry, m collide.Matrix, img ImageSpec) Plan {
 	plan := Plan{Image: img, Provenance: Provenance}
 
+	// Rec category decides INSTALLABILITY: a practice rec (method/extended) has no artifact,
+	// so it can never be install-tested, and saying its case is "waiting on a spec" would
+	// park an impossible item on someone's board forever.
+	category := make(map[string]string, len(catalog))
+	for _, c := range catalog {
+		category[c.ID] = c.Category
+	}
+
 	// Baselines first: every rec that CAN be installed must prove it installs alone before
 	// any pair result means anything.
 	for _, id := range install.SpecIDs() {
@@ -300,6 +345,10 @@ func BuildTestPlan(catalog []snapshot.CatalogEntry, m collide.Matrix, img ImageS
 		}
 	}
 
+	// Stamp each case with what it can honestly claim about itself.
+	for i := range plan.Cases {
+		plan.Cases[i].Status, plan.Cases[i].StatusReason = classify(plan.Cases[i], category)
+	}
 	sortCases(plan.Cases)
 	return plan
 }
@@ -361,32 +410,56 @@ func activationProbe(id string, mustBeActive bool, why string) Probe {
 	return Probe{RecID: id, Signatures: detect.SignaturesForID(id), MustBeActive: mustBeActive, Why: why}
 }
 
-// IsExecutable reports whether a case can actually be RUN today, and why not when it
-// cannot. A case whose recs have no authored install spec is a real, known collision that
-// we simply cannot exercise yet — it stays in the plan, visibly blocked, rather than being
-// dropped so the plan can look complete. Silent truncation reads as coverage.
-func IsExecutable(c Case) (bool, string) {
+// classify computes a case's status from the rec categories and the specs that exist. A
+// case is only runnable when EVERY rec in it can be installed; the first rec that cannot be
+// decides the status, and not-installable outranks spec-missing (a practice rec will never
+// gain a spec, so saying "waiting on a spec" about it would be a lie of scheduling).
+func classify(c Case, category map[string]string) (CaseStatus, string) {
+	for _, st := range c.Steps {
+		if practiceCategories[category[st.RecID]] {
+			return StatusNotInstallable, fmt.Sprintf(
+				"%s is a %s rec — a PRACTICE, not an artifact: there is nothing to install, so no install spec can ever exist and no sandbox case can run. This collision is ECONOMIC (the recs pull the same lever, so counting both double-counts the saving) and is enforced by the compounding engine, not by an installer — the place to prove it is an engine unit test, not a container",
+				st.RecID, category[st.RecID])
+		}
+	}
 	for _, st := range c.Steps {
 		if st.PlanHash == "" {
-			return false, fmt.Sprintf("%s has no authored install spec (install.SpecIDs has %d of them) — the collision is real but cannot be exercised until P2a authors one",
+			return StatusSpecMissing, fmt.Sprintf(
+				"%s is an installable artifact but has no authored install spec yet (install.SpecIDs has %d) — a real P2a work item; the collision is real and cannot be exercised until it lands",
 				st.RecID, len(install.SpecIDs()))
 		}
 	}
-	return true, ""
+	return StatusRunnable, ""
 }
 
-// Runnable splits a plan into the cases that can run today and the ones blocked on a
-// missing install spec. Both halves are returned: the blocked list is a P2a work item, not
-// a rounding error.
-func Runnable(p Plan) (runnable []Case, blocked []Case) {
+// IsExecutable reports whether a case can actually be RUN, and why not when it cannot. A
+// case that cannot run stays in the plan, visibly, rather than being dropped so the plan
+// can look complete — silent truncation reads as coverage.
+func IsExecutable(c Case) (bool, string) {
+	return c.Status == StatusRunnable, c.StatusReason
+}
+
+// Runnable splits a plan three ways, because the two non-runnable groups mean different
+// things and only ONE of them is anybody's work item:
+//
+//	runnable       — run these
+//	specMissing    — P2a authors a spec and they become runnable. Real backlog.
+//	notInstallable — nothing to install, ever. NOT backlog. The collision is real but its
+//	                 proof lives in an engine test, not in a container.
+//
+// All three are returned, and they partition the plan exactly (pinned by a test).
+func Runnable(p Plan) (runnable, specMissing, notInstallable []Case) {
 	for _, c := range p.Cases {
-		if ok, _ := IsExecutable(c); ok {
+		switch c.Status {
+		case StatusRunnable:
 			runnable = append(runnable, c)
-			continue
+		case StatusSpecMissing:
+			specMissing = append(specMissing, c)
+		default:
+			notInstallable = append(notInstallable, c)
 		}
-		blocked = append(blocked, c)
 	}
-	return runnable, blocked
+	return runnable, specMissing, notInstallable
 }
 
 // sortCases gives the plan a deterministic, meaningful order: highest priority first
