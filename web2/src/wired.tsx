@@ -17,22 +17,12 @@ export const wired: Record<string, Wire> = {
   'pulse.spine': 'preview',
   // LIVE: GET /v1/fleet/usage/timeseries — verbatim server data + coverage stamp.
   'pulse.spend': 'live',
-  // BUILT, BOUND, AND BACKED BY A REAL HANDLER — but still pilled, deliberately.
-  //
-  // pulse.anomalies (GET /v1/fleet/anomalies), fleet.trend, fleet.compliance and
-  // fleet.enroll are all bound to landed handlers and their code was reviewed and their
-  // routes exercised against a live server. What is MISSING is a rendered browser check:
-  // headless Chrome hangs on the hubs that hold an open SSE stream (virtual time never
-  // settles), so the only v2 hub that could be photographed was Spend — which is why
-  // spend.perday is the one key flipped in this wave.
-  //
-  // The pill stays until someone SEES these render. Flipping removes the pill, and the
-  // pill is a claim: "this came from the server." Making that claim on a code read —
-  // however good the code — is the same species of confidence that put a seeded random
-  // number generator behind a usage chart in the first place. A pill left on a working
-  // panel understates it; a pill removed from a panel nobody looked at is a lie. The
-  // asymmetry decides it. (Next session: eyeball these four, then flip.)
-  'pulse.anomalies': 'preview',
+  // LIVE: GET /v1/fleet/anomalies — flipped on PIXEL evidence (2026-07-13, authed
+  // browser via raw CDP; the SSE hang that blocked Chrome's --screenshot doesn't bind
+  // CDP's on-demand capture). Rendered state: "Nothing was measured — this is not an
+  // all-clear" with the full z-score baseline methodology and the coverage stamp —
+  // which IS the product working: an empty sample disclosed, never an implied all-clear.
+  'pulse.anomalies': 'live',
   'pulse.nba': 'preview',
   'pulse.activity': 'preview', // swap to 'live' when the shared SSE channel is adopted
   'spend': 'preview',
@@ -61,11 +51,18 @@ export const wired: Record<string, Wire> = {
   'fleet': 'preview',
   // LIVE: GET /v1/fleet roster (devices + summary rendered verbatim).
   'fleet.devices': 'live',
-  'fleet.trend': 'preview',
-  'fleet.compliance': 'preview',
+  // LIVE: GET /v1/devs/{id}/usage/daily — pixel-verified 2026-07-13 (alice's drawer:
+  // "No measured days yet … consented, but no usable (non-synthetic) report", with the
+  // 1-synthetic-row exclusion disclosed). The seeded-LCG fake this replaced is deleted.
+  'fleet.trend': 'live',
+  // LIVE: GET /v1/fleet/compliance — pixel-verified 2026-07-13: 30 × "unknown — never
+  // reported", footer "Silence is not compliance", synthetic reports excluded.
+  'fleet.compliance': 'live',
   'fleet.chat': 'preview',
   'fleet.teams': 'preview',
-  'fleet.enroll': 'preview',
+  // LIVE: GET /v1/fleet/enroll/funnel — pixel-verified 2026-07-13: 30 enrolled / 0
+  // reporting / 0 converged, with the minted-tokens-unrecoverable omission stated.
+  'fleet.enroll': 'live',
   'fleet.bulk': 'preview',
   'trust': 'preview',
   // LIVE: GET /v1/approvals (CapApprove) + GET /v1/audit (CapReadAudit) + /v1/audit/export.
