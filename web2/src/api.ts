@@ -82,3 +82,76 @@ export async function apiMutate<T>(method: 'POST' | 'PUT' | 'DELETE', path: stri
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
+
+// ---- the honest panel state (board #20) -------------------------------------
+//
+// Six panels are BUILT against routes whose handlers are still landing (they return
+// 501 "not implemented yet (<LANE>)"). A panel must never invent values to fill that
+// gap — and it must not pretend a 501 is a crash either. This is the one seam every
+// such panel renders from:
+//
+//   loading  → the fetch is in flight
+//   ready    → REAL server data, rendered verbatim
+//   pending  → the route exists, the handler is landing (501) — say which lane
+//   error    → anything else, with the status (never a silent false-empty)
+//
+// The panel keeps its PreviewPill until the handler lands and the registry flips.
+export type PanelState<T> =
+  | { kind: 'loading' }
+  | { kind: 'ready'; data: T }
+  | { kind: 'pending'; lane: string }
+  | { kind: 'error'; status: number };
+
+/** The lane name the server stamps into a 501 body: "not implemented yet (W-ORG)". */
+function laneOf(body: string): string {
+  const m = /not implemented yet \(([^)]+)\)/.exec(body);
+  return m ? m[1] : '';
+}
+
+/** GET a route that may not be implemented yet. A 501 is a FIRST-CLASS state, not an
+ *  error: the panel says "this is landing", shows nothing it does not have, and keeps
+ *  its preview pill. Never throws — the caller renders one of the four states. */
+export async function apiGetPanel<T>(path: string, signal?: AbortSignal): Promise<PanelState<T>> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
+  } catch {
+    return { kind: 'error', status: 0 };
+  }
+  if (res.status === 401) sessionExpired.value = true;
+  if (res.status === 501) return { kind: 'pending', lane: laneOf(await res.text()) };
+  if (!res.ok) return { kind: 'error', status: res.status };
+  try {
+    return { kind: 'ready', data: (await res.json()) as T };
+  } catch {
+    return { kind: 'error', status: res.status };
+  }
+}
+
+/** POST/PUT to a route that may not be implemented yet. Same contract as apiGetPanel:
+ *  a 501 is reported honestly and NOTHING is claimed to have happened. This is the
+ *  seam that keeps a control from lying — a button that cannot act must SAY so. */
+export async function apiMutatePanel<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<PanelState<T>> {
+  const me = await getMe().catch(() => null);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'X-CSRF-Token': me?.csrf_token ?? '',
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    return { kind: 'error', status: 0 };
+  }
+  if (res.status === 401) sessionExpired.value = true;
+  if (res.status === 501) return { kind: 'pending', lane: laneOf(await res.text()) };
+  if (!res.ok) return { kind: 'error', status: res.status };
+  const text = await res.text();
+  return { kind: 'ready', data: (text ? JSON.parse(text) : undefined) as T };
+}

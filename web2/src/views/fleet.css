@@ -100,3 +100,22 @@
 @media (max-width: 860px) {
   .fleet-grid { grid-template-columns: 1fr; }
 }
+
+/* -- bulk actions: a control that cannot act must SAY so (board #20) ----------- */
+.view-fleet .bulk-count { font-size: var(--fs-sm); color: var(--ink-2); }
+.view-fleet .bulk-confirm { display: inline-flex; gap: var(--sp-2); align-items: center; }
+.view-fleet .bulk-blocked { display: inline-flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.view-fleet .bulk-blocked-why {
+  font-size: var(--fs-micro); color: var(--warn); max-inline-size: 52ch;
+  border-inline-start: 2px solid var(--warn); padding-inline-start: var(--sp-2);
+}
+.view-fleet .bulk-result { font-size: var(--fs-sm); color: var(--ink-2); }
+.view-fleet .bulk-result.bulk-bad { color: var(--bad); }
+.view-fleet .bulk-failed { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-micro); }
+.view-fleet .btn-danger {
+  font: inherit; font-size: var(--fs-sm); font-weight: 650; border-radius: var(--r-sm);
+  padding: var(--sp-1) var(--sp-3); cursor: pointer;
+  background: transparent; color: var(--bad); border: 1px solid var(--bad);
+}
+.view-fleet .btn-danger:hover { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.view-fleet .btn-quiet:disabled, .view-fleet .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }

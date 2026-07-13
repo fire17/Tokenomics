@@ -4,7 +4,7 @@
 // capability), a transport error, an empty-but-genuine result, and data — never a
 // fabricated or false-empty state (honesty creed). Mutations go through apiMutate
 // (CSRF + Idempotency-Key). No client recompute of any figure.
-import { apiMutate } from '../api.js';
+import { apiMutate, apiMutatePanel, type PanelState } from '../api.js';
 
 async function getJSON<T>(path: string, signal?: AbortSignal): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
   let res: Response;
@@ -45,6 +45,12 @@ export async function fetchApprovals(signal?: AbortSignal): Promise<ApprovalsSta
 
 export const approve = (id: string) => apiMutate<Approval>('POST', `/v1/approvals/${encodeURIComponent(id)}/approve`);
 export const reject = (id: string) => apiMutate<Approval>('POST', `/v1/approvals/${encodeURIComponent(id)}/reject`);
+
+/** Requester-cancel (withdraw a still-pending request). The handler is landing
+ *  (W-ORG): a 501 is a FIRST-CLASS state, never a false success — apiMutatePanel
+ *  surfaces it as { kind: 'pending', lane } so the caller can say so honestly. */
+export const cancelApproval = (id: string): Promise<PanelState<Approval>> =>
+  apiMutatePanel<Approval>('POST', `/v1/approvals/${encodeURIComponent(id)}/cancel`);
 
 // ---- audit (hash-chained, tamper-evident) ----------------------------------
 

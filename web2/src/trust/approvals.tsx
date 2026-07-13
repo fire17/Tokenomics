@@ -7,8 +7,8 @@ import { useState, useEffect } from 'preact/hooks';
 import { Drawer, EmptyState, pushToast } from '../ui/kit.js';
 import { PreviewPill } from '../wired.js';
 import { t, fmtDate } from '../i18n.js';
-import { getMe } from '../api.js';
-import { fetchApprovals, approve, reject, type Approval, type ApprovalsState } from './live.js';
+import { getMe, type PanelState } from '../api.js';
+import { fetchApprovals, approve, reject, cancelApproval, type Approval, type ApprovalsState } from './live.js';
 
 /** Live mm:ss countdown to an ISO deadline; announces "expired" past it. */
 function Countdown({ to }: { to: string }) {
@@ -24,12 +24,27 @@ function Countdown({ to }: { to: string }) {
   return <span class={`trust-expiry readout ${ms < 60_000 ? 'is-soon' : ''}`} role="timer">{t('trust.appr.expiresIn', { t: label })}</span>;
 }
 
+/** The honest outcome of a requester-cancel: the 501-pending and error cases stay
+ *  visible on the row (the request was NOT withdrawn) — a toast alone would vanish
+ *  and could read as silence-equals-success. */
+function CancelResultLine({ result }: { result: PanelState<Approval> }) {
+  if (result.kind === 'pending') {
+    return <p class="trust-appr-cancelnote is-pending" role="status">{t('trust.appr.cancelPending', { lane: result.lane || 'W-ORG' })}</p>;
+  }
+  if (result.kind === 'error') {
+    return <p class="trust-appr-cancelnote is-error" role="status">{t('trust.appr.cancelFailed', { status: result.status || '—' })}</p>;
+  }
+  return null;
+}
+
 export function ApprovalsInbox() {
   const [mySub, setMySub] = useState<string | null>(null);
   const [state, setState] = useState<ApprovalsState>({ kind: 'loading' });
   const [nonce, setNonce] = useState(0);
   const [detail, setDetail] = useState<Approval | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [cancelArmed, setCancelArmed] = useState<string | null>(null);
+  const [cancelResult, setCancelResult] = useState<Record<string, PanelState<Approval>>>({});
 
   useEffect(() => { getMe().then((m) => setMySub(m.sub)).catch(() => {}); }, []);
   useEffect(() => {
@@ -51,6 +66,23 @@ export function ApprovalsInbox() {
     } finally {
       setBusy(null);
     }
+  }
+
+  /** Requester-cancel: only reachable for rows where `mine` (see below) — an
+   *  approver cancelling someone else's request would be a four-eyes bypass. */
+  async function cancel(a: Approval) {
+    setCancelArmed(null);
+    setBusy(a.id);
+    const res = await cancelApproval(a.id);
+    if (res.kind === 'ready') {
+      pushToast({ title: t('trust.appr.cancelled', { kind: a.kind }), tone: 'success' });
+      setCancelResult((r) => { const next = { ...r }; delete next[a.id]; return next; });
+      setNonce((n) => n + 1);
+    } else {
+      // pending (501) or error — NEVER implied success; the line stays on the row.
+      setCancelResult((r) => ({ ...r, [a.id]: res }));
+    }
+    setBusy(null);
   }
 
   const body = () => {
@@ -89,6 +121,20 @@ export function ApprovalsInbox() {
                   <button type="button" class="trust-btn-bad" disabled={busy === a.id} onClick={() => act(a, 'reject')}>{t('trust.appr.reject')}</button>
                 </div>
                 {mine ? <p class="trust-appr-selfnote">{t('trust.appr.selfNote')}</p> : null}
+                {mine ? (
+                  <div class="trust-appr-cancel">
+                    {cancelArmed === a.id ? (
+                      <span class="trust-cancel-confirm">
+                        <button type="button" class="trust-btn-bad" disabled={busy === a.id} onClick={() => cancel(a)}>{t('trust.appr.cancelConfirm')}</button>
+                        <button type="button" class="tt-btn" onClick={() => setCancelArmed(null)}>{t('rollouts.cancel')}</button>
+                      </span>
+                    ) : (
+                      <button type="button" class="tt-btn" disabled={busy === a.id} onClick={() => setCancelArmed(a.id)}>{t('trust.appr.cancel')}</button>
+                    )}
+                    <PreviewPill surface="trust.approvals.cancel" />
+                  </div>
+                ) : null}
+                {mine && cancelResult[a.id] ? <CancelResultLine result={cancelResult[a.id]} /> : null}
               </li>
             );
           })}
@@ -110,7 +156,6 @@ export function ApprovalsInbox() {
             </ul>
           </details>
         ) : null}
-        <p class="trust-note">{t('trust.appr.cancelPreview')} <PreviewPill surface="trust.approvals.cancel" /></p>
       </>
     );
   };

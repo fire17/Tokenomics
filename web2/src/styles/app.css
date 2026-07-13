@@ -284,3 +284,19 @@ html, body {
   .nav-sub { display: none; }
   .chrome-controls { padding-inline: var(--sp-2); }
 }
+
+/* -- the honest panel states (board #20) --------------------------------------
+ * A panel bound to a route whose handler is still landing says so, in place, with
+ * the route it calls — instead of filling the space with plausible-looking values. */
+.panel-pending {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-4); border: 1px dashed var(--hairline-2); border-radius: var(--r-md);
+  background: var(--panel-2);
+}
+.panel-pending-lead { margin: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--ink); }
+.panel-pending-route {
+  margin: 0; font-size: var(--fs-micro); color: var(--ink-2);
+  background: var(--void); border: 1px solid var(--hairline); border-radius: var(--r-sm);
+  padding: 2px var(--sp-2); align-self: flex-start;
+}
+.panel-pending .muted { margin: 0; font-size: var(--fs-sm); max-inline-size: 62ch; }

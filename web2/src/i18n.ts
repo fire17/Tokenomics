@@ -132,7 +132,6 @@ export const en: Catalog = {
   'fleet.funnelNote': 'Minted = outstanding enrollment tokens; enrolled/reporting/converged derived live from the fleet summary. Batch/QR enroll lands in a later wave.',
   'fleet.trend': 'Usage trend',
   'fleet.compliance': 'Compliance',
-  'fleet.complianceBody': 'Per-device compliance checks with one-click remediation land when the policy-audit route wires.',
   'fleet.chat': 'Device chat',
   'fleet.chatPlaceholder': 'Realtime device chat — coming in a later wave',
   'fleet.f.id': 'Device id',
@@ -220,6 +219,54 @@ export const en: Catalog = {
   'levers.status.measured': 'measured',
   'levers.palette.arm': 'Arm lever: {label}',
   'levers.palette.clear': 'Clear applied levers',
+
+  // the honest panel states (board #20): a route whose handler is still landing
+  // renders what is TRUE about it — never invented values, never a fake crash.
+  'panel.loading': 'Loading…',
+  'panel.pending.lead': 'This panel is built and bound to its route — the handler is still landing ({lane}).',
+  'panel.pending.lane': 'backend',
+  'panel.pending.body': 'Nothing is shown here because the server has nothing to give yet. It will fill in the moment the handler ships — no values are being guessed in the meantime.',
+  'panel.pending.route': 'Route',
+  'panel.error.title': 'Could not load this panel',
+  'panel.error.body': 'The server answered {status}. Nothing below is stale — we simply have not read it.',
+  'panel.error.retry': 'Retry',
+
+  // fleet — compliance (built, bound to GET /v1/fleet/compliance)
+  'fleet.compliance.dev': 'Device',
+  'fleet.compliance.status': 'Status',
+  'fleet.compliance.detail': 'Detail',
+  'fleet.compliance.emptyTitle': 'No compliance findings',
+  'fleet.compliance.emptyBody': 'Every reporting device reconciles with its assigned config.',
+
+  // fleet — bulk actions. The buttons used to CLEAR THE SELECTION and nothing else.
+  'fleet.bulk.selected': '{n} selected',
+  'fleet.bulk.confirmDeploy': 'Confirm — deploy to {n}',
+  'fleet.bulk.confirmRevoke': 'Confirm — revoke {n}',
+  'fleet.bulk.cancel': 'Cancel',
+  'fleet.bulk.fleetWideBlocked': 'Selecting every device is a fleet-wide action. It stays disabled until the server routes it through the four-eyes chokepoint — a single approver must not be able to reach the whole fleet.',
+  'fleet.bulk.pending': 'Not applied — the handler is still landing ({lane}).',
+  'fleet.bulk.pendingNoop': 'Your {n} selected device(s) were NOT changed.',
+  'fleet.bulk.failed': 'The request failed ({status}). Nothing was changed.',
+  'fleet.bulk.result': '{ok} applied · {fail} failed',
+  'fleet.bulk.failedDev': 'failed',
+
+  // trust — requester-cancel (built, bound to POST /v1/approvals/{id}/cancel)
+  'trust.appr.cancel': 'Cancel request',
+  'trust.appr.cancelConfirm': 'Confirm — withdraw',
+  'trust.appr.cancelled': 'Request withdrawn.',
+  'trust.appr.cancelPending': 'NOT cancelled — the handler is still landing ({lane}). Your request is still pending.',
+  'trust.appr.cancelFailed': 'Could not cancel ({status}). The request is unchanged.',
+
+  // org — real values only. The old *Val keys were fabrications ("https://sso.example.com",
+  // "365 days", "usage-sharing: opt-in") rendered as if they were the tenant's config.
+  'org.unset': '—',
+  'org.sso.noSecret': 'The client secret is never served to a browser and never shown here.',
+  'org.ret.days': '{n} days',
+  'org.ret.auditUnbounded': 'Audit chain: unbounded by design.',
+  'org.ret.auditWhy': 'It is not a retention setting. The log is hash-chained (each entry signs the one before it), so purging it would break the chain and invalidate every receipt anchor that points into it.',
+  'org.def.team': 'Default team',
+  'org.def.consentOn': 'usage sharing: on',
+  'org.def.consentOff': 'usage sharing: off',
 
   // levers — catalog
   'levers.catalog.heading': 'Catalog',
@@ -525,7 +572,6 @@ export const en: Catalog = {
   'trust.appr.fTarget': 'Target',
   'trust.appr.fRequester': 'Requester',
   'trust.appr.fExpiry': 'Co-sign deadline',
-  'trust.appr.cancelPreview': 'Requester-cancel lands in a later wave.',
   // audit
   'trust.audit.title': 'Audit',
   'trust.audit.liveTip': 'Live, hash-chained, tamper-evident.',
@@ -662,15 +708,6 @@ export const en: Catalog = {
   // trust/org field values + formulas routed through t() (W3-B1)
   'trust.ledger.formula': 'E = q / R  (realistic band, population-default bar)',
   'trust.audit.alertRow': 'Alert: {action}',
-  'org.sso.providerVal': 'OIDC (Auth-Code + PKCE)',
-  'org.sso.issuerVal': 'https://sso.example.com',
-  'org.sso.clientIdVal': 'tokenomics-console',
-  'org.ret.auditVal': '365 days',
-  'org.ret.messagesVal': '90 days',
-  'org.ret.usageVal': '180 days',
-  'org.def.roleVal': 'Viewer',
-  'org.def.policyVal': 'org-default (four-eyes to change)',
-  'org.def.consentVal': 'usage-sharing: opt-in',
 };
 
 let active: Catalog = en;

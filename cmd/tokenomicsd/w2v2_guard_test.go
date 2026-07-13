@@ -327,12 +327,16 @@ func TestV2Fleet(t *testing.T) {
 	hb := readRepoFile(t, "web2/src/fleet/heatboard.tsx")
 	mustContain(t, "heatboard.tsx", hb, "<button")
 
-	// Live roster wired live; every preview seam wears a pill.
+	// Live roster wired live; every preview seam wears a pill. The bulk + compliance
+	// pills now live in the panels those keys OWN (board #20 built them out of the
+	// hub file), so follow them there rather than loosening the assertion.
 	wired := readRepoFile(t, "web2/src/wired.tsx")
 	mustContain(t, "wired.tsx", wired, `'fleet.devices': 'live'`)
-	for _, s := range []string{"fleet.trend", "fleet.compliance", "fleet.chat", "fleet.teams", "fleet.enroll", "fleet.bulk"} {
+	for _, s := range []string{"fleet.trend", "fleet.chat", "fleet.teams", "fleet.enroll"} {
 		mustContain(t, "fleet.tsx", fleet, `surface="`+s+`"`)
 	}
+	mustContain(t, "fleet/bulk.tsx", readRepoFile(t, "web2/src/fleet/bulk.tsx"), `surface="fleet.bulk"`)
+	mustContain(t, "fleet/compliance.tsx", readRepoFile(t, "web2/src/fleet/compliance.tsx"), `surface="fleet.compliance"`)
 	mustContain(t, "fleet.tsx", fleet, "t(")
 }
 
@@ -765,4 +769,127 @@ func TestV2WaveC(t *testing.T) {
 
 	// P2-10: the NDJSON export saves under a real filename, not "true".
 	mustContain(t, "trust/audit.tsx", readRepoFile(t, "web2/src/trust/audit.tsx"), `download="audit-export.ndjson"`)
+}
+
+// TestV2BuildKeys pins board #20: the six UI-PENDING panels are BUILT against their
+// real routes and tell the truth while the handlers land. The red-proofs matter more
+// than the green here — each one is a lie the UI used to tell:
+//   - a "Deploy to selected" button whose handler CLEARED THE SELECTION and posted
+//     nothing (an operator had every reason to think a fleet mutation fired),
+//   - "https://sso.example.com" rendered as the tenant's real issuer,
+//   - "365 days" of audit retention — a policy FORK-6 ruled UNSERVABLE (purging the
+//     hash chain invalidates every receipt anchor),
+//   - "usage-sharing: opt-in" — a privacy claim nothing verified,
+//   - two panels whose entire content was a sentence promising the feature.
+//
+// The preview pills STAY: the handlers are still 501, so nothing here is live yet.
+// stripTSComments removes // line and /* */ block comments so a guard can assert on
+// what the code SAYS TO A USER, not on what a comment says ABOUT it. (Without this,
+// documenting the lie you just deleted would fail the test that checks it is gone.)
+func stripTSComments(src string) string {
+	var b strings.Builder
+	for i := 0; i < len(src); i++ {
+		if src[i] == '/' && i+1 < len(src) {
+			if src[i+1] == '/' {
+				for i < len(src) && src[i] != '\n' {
+					i++
+				}
+				b.WriteByte('\n')
+				continue
+			}
+			if src[i+1] == '*' {
+				if end := strings.Index(src[i+2:], "*/"); end >= 0 {
+					i += 2 + end + 1
+					continue
+				}
+				break
+			}
+		}
+		b.WriteByte(src[i])
+	}
+	return b.String()
+}
+
+func TestV2BuildKeys(t *testing.T) {
+	i18n := stripTSComments(readRepoFile(t, "web2/src/i18n.ts"))
+	api := readRepoFile(t, "web2/src/api.ts")
+	bulk := readRepoFile(t, "web2/src/fleet/bulk.tsx")
+	fleet := readRepoFile(t, "web2/src/views/fleet.tsx")
+	compliance := readRepoFile(t, "web2/src/fleet/compliance.tsx")
+	approvals := readRepoFile(t, "web2/src/trust/approvals.tsx")
+	org := readRepoFile(t, "web2/src/org/settings.tsx")
+	orgCode := stripTSComments(org)
+	wired := readRepoFile(t, "web2/src/wired.tsx")
+
+	// (1) THE FABRICATED LITERALS ARE GONE — from the catalog, not just from a view.
+	for _, lie := range []string{
+		"sso.example.com",            // invented issuer
+		"'365 days'",                 // audit retention FORK-6 forbids
+		"usage-sharing: opt-in",      // unverified privacy posture
+		"'fleet.complianceBody'",     // "…lands when the policy-audit route wires"
+		"'trust.appr.cancelPreview'", // "Requester-cancel lands in a later wave."
+		"'org.sso.providerVal'", "'org.sso.issuerVal'", "'org.sso.clientIdVal'",
+		"'org.ret.auditVal'", "'org.def.consentVal'",
+	} {
+		if strings.Contains(i18n, lie) {
+			t.Errorf("i18n.ts still carries the fabricated literal %s — a panel bound to a real route must never render invented config", lie)
+		}
+	}
+
+	// (2) The honest-state seam: a 501 is a FIRST-CLASS state, never a fake crash and
+	// never an excuse to invent values.
+	mustContain(t, "api.ts", api, "export async function apiGetPanel")
+	mustContain(t, "api.ts", api, "export async function apiMutatePanel")
+	mustContain(t, "api.ts", api, "res.status === 501")
+	panelstate := readRepoFile(t, "web2/src/ui/panelstate.tsx")
+	mustContain(t, "ui/panelstate.tsx", panelstate, "state.kind === 'pending'")
+	mustContain(t, "i18n.ts", i18n, "'panel.pending.lead'")
+
+	// (3) fleet.bulk — THE DANGEROUS ONE. No no-op handler may sit behind a Deploy or
+	// Revoke label, and a full-roster selection must not ship as a mutation until the
+	// four-eyes chokepoint lands (VAL-ROLL-010 / rollout.go:158).
+	if strings.Contains(stripTSComments(fleet), "onClick={() => setSelected(new Set())}") {
+		t.Error("fleet.tsx bulk buttons are no-ops again — a control labelled Deploy/Revoke that only clears the selection tells an operator a fleet mutation fired when nothing was sent")
+	}
+	mustContain(t, "fleet/bulk.tsx", bulk, "/v1/fleet/bulk/")
+	mustContain(t, "fleet/bulk.tsx", bulk, "dev_ids")
+	mustContain(t, "fleet/bulk.tsx", bulk, "const fleetWide =")
+	mustContain(t, "fleet/bulk.tsx", bulk, "fleet.bulk.fleetWideBlocked")
+	mustContain(t, "fleet/bulk.tsx", bulk, "if (res.kind === 'ready') onApplied();") // ONLY a real 2xx clears
+	mustContain(t, "fleet/bulk.tsx", bulk, "fleet.bulk.pendingNoop")                 // 501 says: nothing changed
+
+	// (4) fleet.compliance — a real panel on the real route, scoped to the drawer's
+	// device (the route is fleet-wide; an unscoped table in a per-device drawer reads
+	// as that device's findings while listing everyone's).
+	mustContain(t, "fleet/compliance.tsx", compliance, "/v1/fleet/compliance")
+	mustContain(t, "fleet/compliance.tsx", compliance, "devId")
+	mustContain(t, "fleet.tsx", fleet, "<CompliancePanel devId={dev.dev_id} />")
+
+	// (5) trust.approvals.cancel — requester-only, confirm-gated, and a 501 may never
+	// imply the request was withdrawn (an approver cancelling someone else's request
+	// would be a four-eyes bypass).
+	mustContain(t, "trust/approvals.tsx", approvals, "cancelApproval")
+	mustContain(t, "trust/approvals.tsx", approvals, "a.approved_by === mySub")
+	mustContain(t, "trust/approvals.tsx", approvals, "trust.appr.cancelConfirm")
+	mustContain(t, "i18n.ts", i18n, "'trust.appr.cancelPending'")
+	mustContain(t, "trust/live.ts", readRepoFile(t, "web2/src/trust/live.ts"), "/cancel")
+
+	// (6) org.sso / retention / defaults — bound to the real route, rendering ONLY
+	// what the server says; the audit row states FORK-6's truth instead of a number.
+	mustContain(t, "org/settings.tsx", org, "apiGetPanel<OrgSettingsDTO>('/v1/org/settings'")
+	mustContain(t, "org/settings.tsx", org, "s.sso?.issuer")
+	mustContain(t, "org/settings.tsx", org, "s.defaults?.usage_sharing")
+	mustContain(t, "i18n.ts", i18n, "'org.ret.auditUnbounded'")
+	if strings.Contains(orgCode, "audit_days") {
+		t.Error("org/settings.tsx references audit_days — FORK-6: the audit chain is deliberately unbounded and the server does not serve that field")
+	}
+
+	// (7) NOTHING FLIPPED. The handlers are still 501; the pills must stay.
+	for _, k := range []string{
+		"'fleet.compliance': 'preview'", "'fleet.bulk': 'preview'",
+		"'trust.approvals.cancel': 'preview'", "'org.sso': 'preview'",
+		"'org.retention': 'preview'", "'org.defaults': 'preview'",
+	} {
+		mustContain(t, "wired.tsx", wired, k)
+	}
 }

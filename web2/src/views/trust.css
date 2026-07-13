@@ -42,6 +42,11 @@
 .view-trust .trust-expiry.is-soon { color: var(--warn); font-weight: 650; }
 .view-trust .trust-expiry.is-expired { color: var(--bad); }
 .view-trust .trust-appr-selfnote { margin: 0; font-size: var(--fs-micro); color: var(--ink-3); }
+.view-trust .trust-appr-cancel { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.view-trust .trust-cancel-confirm { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.view-trust .trust-appr-cancelnote { margin: 0; font-size: var(--fs-sm); }
+.view-trust .trust-appr-cancelnote.is-pending { color: var(--warn); }
+.view-trust .trust-appr-cancelnote.is-error { color: var(--bad); }
 .view-trust .trust-appr-history { margin-block-start: var(--sp-4); }
 .view-trust .trust-appr-history summary { cursor: pointer; font-size: var(--fs-sm); color: var(--ink-2); }
 .view-trust .trust-appr-state { font-size: var(--fs-sm); font-weight: 600; }

@@ -12,7 +12,9 @@ import { StatInstrument } from '../ui/stat.js';
 import { Sparkline } from '../ui/chart.js';
 import { EmptyState } from '../ui/emptystate.js';
 import { PreviewPill } from '../wired.js';
+import { BulkActions } from '../fleet/bulk.js';
 import { Heatboard } from '../fleet/heatboard.js';
+import { CompliancePanel } from '../fleet/compliance.js';
 import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import {
   fetchFleet,
@@ -121,8 +123,11 @@ function DeviceDrawer({ dev, onClose }: { dev: DevState; onClose: () => void }) 
       </div>
 
       <div class="dev-section">
-        <div class="panel-head"><h3>{t('fleet.compliance')}</h3><PreviewPill surface="fleet.compliance" /></div>
-        <p class="muted">{t('fleet.complianceBody')}</p>
+        <div class="panel-head"><h3>{t('fleet.compliance')}</h3></div>
+        {/* Scoped to THIS device — the route is fleet-wide, and an unscoped table in a
+            per-device drawer would read as that device's findings while listing every
+            device's. The preview pill rides inside the panel (it owns the key). */}
+        <CompliancePanel devId={dev.dev_id} />
       </div>
 
       <div class="dev-section">
@@ -244,11 +249,11 @@ export default function Fleet() {
             onSelectionChange={setSelected}
             initialSort={{ col: 'seen', dir: 'desc' }}
             bulkActions={
-              <span class="bulk-actions">
-                <PreviewPill surface="fleet.bulk" />
-                <button type="button" class="btn-quiet" onClick={() => setSelected(new Set())}>{t('fleet.bulk.deploy')}</button>
-                <button type="button" class="btn-quiet" onClick={() => setSelected(new Set())}>{t('fleet.bulk.revoke')}</button>
-              </span>
+              <BulkActions
+                selected={selected}
+                rosterSize={st.devs.length}
+                onApplied={() => { setSelected(new Set()); setNonce((n) => n + 1); }}
+              />
             }
             empty={<EmptyState live title={t('fleet.noMatch')} body={t('fleet.noMatchBody')} />}
           />
