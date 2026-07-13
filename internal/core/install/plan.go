@@ -62,6 +62,11 @@ type Plan struct {
 	// different plan (mirrors applyplan.SetupHash / policy.ToolPolicy.Pin).
 	PlanHash string   `json:"plan_hash"`
 	Warnings []string `json:"warnings,omitempty"`
+	// Collisions are the other recs contending for the surfaces this install touches,
+	// injected by a CollisionAdvisor (see advisor.go). Structured alongside the prose
+	// warnings so a frontend can render them without parsing text. Empty when no
+	// advisor was supplied — honest silence, never a fabricated all-clear.
+	Collisions []Advisory `json:"collisions,omitempty"`
 }
 
 // BuildPlan turns a spec into its deterministic dry-run plan. It is PURE: no

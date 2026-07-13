@@ -6,8 +6,11 @@ import (
 	"os"
 	"strings"
 
+	"tokenomics/internal/core/collide"
 	"tokenomics/internal/core/detect"
 	"tokenomics/internal/core/install"
+	"tokenomics/internal/core/providers"
+	"tokenomics/internal/core/snapshot"
 )
 
 // runRecsInstall is the headless per-rec install surface (endgame P2a). Today it
@@ -77,6 +80,7 @@ func runRecsInstall(args []string, stdout, stderr *os.File) int {
 		fmt.Fprintf(stderr, "recs install: %v\n", err)
 		return 2
 	}
+	plan.Advise(collideAdvisor{})
 
 	if *asJSON {
 		b, err := plan.JSON()
@@ -90,6 +94,73 @@ func runRecsInstall(args []string, stdout, stderr *os.File) int {
 
 	printPlan(stdout, plan)
 	return 0
+}
+
+// collideAdvisor is the cmd-layer implementation of install.CollisionAdvisor: it
+// injects the P2b-2 collision engine (internal/core/collide) into a dry-run plan.
+//
+// The dependency is INVERTED here on purpose. collide imports install (it reads
+// InstallSpec.Effects as declared surfaces), so install importing collide would be a
+// cycle; cmd is the one layer allowed to know about both. The arch invariant stays
+// green because neither core package gained an edge.
+//
+// It reads the catalog registry directly — NOT a snapshot — so it runs no usage
+// parsing and writes no cache: `recs install` still touches nothing on disk. Presence
+// is probed through detect's read-only sources, the same signatures `recs status` uses.
+type collideAdvisor struct{}
+
+func (collideAdvisor) Advise(recID string) []install.Advisory {
+	cat, err := providers.LoadCatalog(providers.CatalogPath())
+	if err != nil {
+		// A malformed user catalog must never break a dry-run plan; fall back to the
+		// shipped defaults rather than dropping the analysis silently.
+		cat = providers.DefaultCatalog()
+	}
+	// collide.RecsFromCatalog reads only ID + IncompatibleWith from each entry (it
+	// derives the surfaces from detect signatures + the P2a spec), so the catalog
+	// registry is a complete input — no snapshot assembly needed.
+	entries := make([]snapshot.CatalogEntry, 0, cat.Len())
+	for _, rec := range cat.List() {
+		entries = append(entries, snapshot.CatalogEntry{ID: rec.ID, IncompatibleWith: rec.IncompatibleWith})
+	}
+
+	srcs := detect.DefaultSources()
+	var out []install.Advisory
+	for _, p := range collide.AnalyzeCatalog(entries).Pairs {
+		other, ok := pairOther(p, recID)
+		if !ok {
+			continue
+		}
+		var verdict install.Verdict
+		switch p.Verdict {
+		case collide.Incompatible:
+			verdict = install.VerdictIncompatible
+		case collide.NeedsOrdering:
+			verdict = install.VerdictNeedsOrdering
+		default:
+			continue // compatible: nothing to say
+		}
+		out = append(out, install.Advisory{
+			Other:   other,
+			Verdict: verdict,
+			Reason:  p.Reason,
+			// Is the other half of this pair actually HERE? A contended pair whose other
+			// rec is already installed is the live case; one that is not is a caution.
+			Present: detect.DetectTool(srcs, other, detect.SignaturesForID(other)).Present,
+		})
+	}
+	return out
+}
+
+// pairOther returns the other half of a pair when recID is in it.
+func pairOther(p collide.Pair, recID string) (string, bool) {
+	switch recID {
+	case p.A:
+		return p.B, true
+	case p.B:
+		return p.A, true
+	}
+	return "", false
 }
 
 // printPlan renders the human view of a dry-run plan: what would run, what it

@@ -131,3 +131,56 @@ func treeSnapshot(t *testing.T, root string) string {
 	}
 	return b.String()
 }
+
+// #19 (main's ruling): a dry-run plan states what ELSE contends for the surfaces it
+// touches. semble and codebase-memory-mcp both rewrite ~/.claude.json#mcpServers under
+// different keys — a real needs-ordering pair from the P2b-2 collision engine.
+func TestRecsInstall_CollisionWarnings(t *testing.T) {
+	hermeticHome(t)
+
+	code, out, errOut := captureRun(t, "recs", "install", "semble")
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(out, "codebase-memory-mcp") || !strings.Contains(out, "needs-ordering") {
+		t.Errorf("semble's plan does not warn about its real mcpServers collision:\n%s", out)
+	}
+	if !strings.Contains(out, "SEQUENTIALLY") {
+		t.Error("a needs-ordering pair must say what to DO about it (serialize), not just that it exists")
+	}
+
+	// The warning is advisory, not a gate: the plan is still produced, exit 0.
+	// ponytail touches only its own skill dir → no collision, no warning.
+	code, quiet, _ := captureRun(t, "recs", "install", "ponytail")
+	if code != 0 {
+		t.Fatalf("ponytail exit=%d", code)
+	}
+	if strings.Contains(quiet, "needs-ordering") || strings.Contains(quiet, "INCOMPATIBLE") {
+		t.Errorf("ponytail collides with nothing but its plan warns anyway:\n%s", quiet)
+	}
+}
+
+// The collision warnings are PROSE: they must never move the PlanHash, or a new
+// catalog rec appearing next to this one would silently revoke a recorded consent.
+func TestRecsInstall_CollisionWarningsDoNotMovePlanHash(t *testing.T) {
+	hermeticHome(t)
+
+	code, out, _ := captureRun(t, "recs", "install", "semble", "--json")
+	if code != 0 {
+		t.Fatalf("exit=%d", code)
+	}
+	var p install.Plan
+	if err := json.Unmarshal([]byte(out), &p); err != nil {
+		t.Fatal(err)
+	}
+	pure, err := install.PlanFor("semble") // the pure plan: no CLI-injected warnings
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.PlanHash != pure.PlanHash {
+		t.Fatalf("collision warnings moved the consent key: %s != %s", p.PlanHash, pure.PlanHash)
+	}
+	if len(p.Warnings) <= len(pure.Warnings) {
+		t.Fatal("the JSON plan did not carry the collision warnings")
+	}
+}
