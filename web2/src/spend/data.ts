@@ -1,12 +1,14 @@
-// Spend hub data layer (FRONTEND-V2-DESIGN.md §2.2). The tokens/day series is LIVE
-// (reuses the Pulse timeseries client — one wire, no second copy). Everything in
-// dollars, by-section, Pareto, cohort bands, and unit economics is PREVIEW (mock),
-// derived deterministically from the shared mock layer — every derivation labeled,
-// never a fabricated fleet figure. The time-machine windows all of it client-side.
+// Spend hub data layer (FRONTEND-V2-DESIGN.md §2.2). TWO surfaces are LIVE: the
+// tokens/day series (reuses the Pulse timeseries client — one wire, no second copy)
+// and the MEASURED dollars/day series + coverage ledger (GET /v1/fleet/usage/daily,
+// internal/server/measured.go). By-section, Pareto and unit economics are still
+// PREVIEW (mock) and stay pilled. The time-machine windows all of it client-side.
 import { fleetSpendSeries, tokenSeriesBySection } from '../../../web/src/mockapi/index.js';
 import { defaultSections } from '../../../web/src/econ/mock.js';
+import { apiGetPanel, type PanelState } from '../api.js';
 
 export { fetchSpend, type SpendState } from '../pulse/data.js';
+export type { PanelState };
 
 export const SECTIONS = defaultSections;
 const HUE = (i: number) => `var(--sec-${(i % 6) + 1})`;
@@ -107,18 +109,55 @@ export function windowUnitEcon(i0: number, i1: number): UnitEcon {
   };
 }
 
-/** Windowed $/day series with an illustrative cohort percentile band (p25–p75
- *  spread around each day) for the LineChart — PREVIEW. */
-export function windowSpendLine(i0: number, i1: number): { values: number[]; band: [number, number][]; labels: string[] } {
-  const [a, b] = clampWin(i0, i1);
-  const values: number[] = [];
-  const band: [number, number][] = [];
-  const labels: string[] = [];
-  for (let i = a; i <= b; i++) {
-    const usd = spend.points[i].usd;
-    values.push(usd);
-    band.push([Math.round(usd * 0.72 * 100) / 100, Math.round(usd * 1.28 * 100) / 100]);
-    labels.push(dayLabels[i].slice(5));
-  }
-  return { values, band, labels };
+// ---- LIVE: GET /v1/fleet/usage/daily (internal/server/measured.go) -------------
+//
+// windowSpendLine() USED TO LIVE HERE and is DELETED. It drew mock dollars with a
+// ±28% "cohort p25–p75 band" (usd × 0.72 … usd × 1.28) — a confidence interval
+// nobody measured, computed from the very number it claimed to bracket. A band is a
+// claim about the SPREAD of a population; that one only ever said "×0.72/×1.28". The
+// real route serves measured dollars with an explicit coverage ledger instead: what
+// the sample IS, and what it is missing. Shapes below are read from the handler
+// (measured.go dayPoint / dailyCoverage), not guessed.
+
+/** One calendar day of the org series, verbatim from the server. */
+export interface DayPoint {
+  date: string;
+  tokens: number;
+  cost_usd: number;
+  devs: number;
+  /** The engine PADDED this day to keep the window stable. It is a member of the
+   *  series but NOT a measured $0 — renders as a gap, never as a zero bar. */
+  zero_filled?: boolean;
+}
+
+/** The honesty ledger the response carries: a figure whose sample you cannot see is
+ *  a figure you cannot judge. */
+export interface DailyCoverage {
+  devs_total: number;
+  devs_consented: number;
+  devs_with_series: number;
+  devs_malformed: number;
+  reports_synthetic_excluded: number;
+}
+
+export interface FleetDailyDTO {
+  days?: DayPoint[];
+  coverage?: DailyCoverage;
+}
+
+export const FLEET_DAILY_ROUTE = 'GET /v1/fleet/usage/daily';
+
+/** Fetch the measured org per-day series. Uses the shared panel seam, so a 501 stays
+ *  a first-class "landing" state and never a fabricated line. */
+export function fetchFleetDaily(signal?: AbortSignal): Promise<PanelState<FleetDailyDTO>> {
+  return apiGetPanel<FleetDailyDTO>('/v1/fleet/usage/daily', signal);
+}
+
+/** The measured days that fall inside the scrubber's window [from,to] (ISO days,
+ *  inclusive). The window is a DATE range, not an index range: the time machine's
+ *  timeline and the server's measured window are different spans, and mapping one
+ *  onto the other by index would silently relabel measured days. Days outside the
+ *  window are not dropped quietly — the panel counts and discloses them. */
+export function daysInWindow(days: DayPoint[], from: string, to: string): DayPoint[] {
+  return days.filter((d) => d.date >= from && d.date <= to);
 }

@@ -1,11 +1,14 @@
 // Fleet hub data layer (FRONTEND-V2-DESIGN.md §2.5). The device roster is LIVE
 // (GET /v1/fleet — the same paged list the v1 console reads), rendered verbatim
 // with its server summary. Enrollment-funnel counts and team segments are DERIVED
-// from that live data. Per-device trend/compliance/chat and batch/QR enroll are
-// preview seams (pilled) until their routes wire.
+// from that live data. The per-device usage TREND is now LIVE too (GET
+// /v1/devs/{id}/usage/daily). Per-device chat and batch/QR enroll remain preview
+// seams (pilled) until their routes wire.
 import type { DevState, FleetSummary } from '../../../web/src/api.dtos.js';
+import { apiGetPanel, type PanelState } from '../api.js';
 
 export type { DevState, FleetSummary };
+export type { PanelState };
 
 interface FleetPage {
   devs: DevState[];
@@ -106,15 +109,43 @@ export function isStale(d: DevState): boolean {
   return Number.isFinite(t) && Date.now() - t > STALE_MS;
 }
 
-/** A small deterministic per-device usage trend for the drawer sparkline —
- *  PREVIEW (seeded on the dev id), never a claimed per-device series. */
-export function trendPreview(devId: string): number[] {
-  let a = 0;
-  for (let i = 0; i < devId.length; i++) a = (a * 31 + devId.charCodeAt(i)) >>> 0;
-  const out: number[] = [];
-  for (let i = 0; i < 14; i++) {
-    a = (a * 1664525 + 1013904223) >>> 0;
-    out.push(40 + (a % 60));
-  }
-  return out;
+// ---- LIVE: GET /v1/devs/{id}/usage/daily (internal/server/measured.go) ---------
+//
+// trendPreview() USED TO LIVE HERE and is DELETED — no fallback, no "keep it for the
+// demo". It was a seeded linear-congruential generator (a = a*1664525 + 1013904223)
+// hashed off the DEVICE ID, emitting 14 numbers in [40,100) that drew a confident,
+// plausible, entirely invented usage curve — deterministic, so it even looked stable
+// across reloads. A fabricating fallback is the failure mode, not the safety net:
+// the states below (no consent / dropped series / nothing measured yet) are all
+// TRUE things to say, and each of them beats a curve made of arithmetic.
+
+/** One measured day for one device (server shape: measured.go dayPoint). */
+export interface DevDayPoint {
+  date: string;
+  tokens: number;
+  cost_usd: number;
+  devs: number;
+  /** Engine padding to keep the 14-day window stable — NOT a measured zero. */
+  zero_filled?: boolean;
+}
+
+export interface DevDailyDTO {
+  dev_id?: string;
+  days?: DevDayPoint[];
+  /** FALSE means the trend is NOT DERIVABLE — the device never consented to usage
+   *  sharing. It does not mean zero. An engineer who did a full week of work and
+   *  never granted the scope must never render as a flat line at the floor. */
+  consented?: boolean;
+  reports_synthetic_excluded?: number;
+  /** The server's own words when it dropped something (e.g. a non-conforming series
+   *  refused rather than coerced). Rendered verbatim as provenance. */
+  note?: string;
+}
+
+export const DEV_DAILY_ROUTE = 'GET /v1/devs/{id}/usage/daily';
+
+/** Fetch ONE device's measured daily series. Uses the shared panel seam so a 501
+ *  stays an honest "landing" state instead of an invented curve. */
+export function fetchDevDaily(devId: string, signal?: AbortSignal): Promise<PanelState<DevDailyDTO>> {
+  return apiGetPanel<DevDailyDTO>(`/v1/devs/${encodeURIComponent(devId)}/usage/daily`, signal);
 }

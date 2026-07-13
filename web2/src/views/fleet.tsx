@@ -1,7 +1,8 @@
 // Fleet — the who (FRONTEND-V2-DESIGN.md §2.5). The device roster is LIVE
 // (GET /v1/fleet): a summary strip, a heatboard, and a full sortable/filterable/
 // bulk-selectable table (the W1 kit Table), a device drawer, live-derived team
-// segments + an enrollment funnel. Per-device trend/compliance/chat and batch/QR
+// segments + an enrollment funnel. The drawer's per-device usage trend is LIVE too
+// (fleet/trend.tsx → GET /v1/devs/{id}/usage/daily). Per-device chat and batch/QR
 // enroll are preview seams (pilled) until their routes wire.
 import { useEffect, useState } from 'preact/hooks';
 import { Table, type Column } from '../ui/table.js';
@@ -9,19 +10,18 @@ import { Drawer } from '../ui/drawer.js';
 import { Combobox } from '../ui/combobox.js';
 import { Tabs } from '../ui/tabs.js';
 import { StatInstrument } from '../ui/stat.js';
-import { Sparkline } from '../ui/chart.js';
 import { EmptyState } from '../ui/emptystate.js';
 import { PreviewPill } from '../wired.js';
 import { BulkActions } from '../fleet/bulk.js';
 import { Heatboard } from '../fleet/heatboard.js';
 import { CompliancePanel } from '../fleet/compliance.js';
+import { TrendPanel } from '../fleet/trend.js';
 import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import {
   fetchFleet,
   funnel,
   teamSegments,
   statusTone,
-  trendPreview,
   type FleetState,
   type DevState,
 } from '../fleet/data.js';
@@ -119,7 +119,11 @@ function DeviceDrawer({ dev, onClose }: { dev: DevState; onClose: () => void }) 
 
       <div class="dev-section">
         <div class="panel-head"><h3>{t('fleet.trend')}</h3><PreviewPill surface="fleet.trend" /></div>
-        <Sparkline data={trendPreview(dev.dev_id)} width={280} height={40} area color="var(--sec-2)" ariaLabel={t('fleet.trend')} />
+        {/* The MEASURED series (GET /v1/devs/{id}/usage/daily). It replaced a seeded
+            LCG that invented a plausible 14-day curve from the device id — a device
+            with no usage consent now says so, instead of drawing a flat zero line
+            that reads as "this engineer did no work". */}
+        <TrendPanel devId={dev.dev_id} />
       </div>
 
       <div class="dev-section">

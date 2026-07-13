@@ -175,7 +175,19 @@ function TipLayer({ tip }: { tip: Tip | null }) {
 
 // ---- LineSeries (with confidence band) -------------------------------------
 
-export interface LineSeries { label: string; color?: string; values: number[]; /** optional [lo,hi] band per index */ band?: [number, number][]; }
+export interface LineSeries {
+  label: string;
+  color?: string;
+  values: number[];
+  /** optional [lo,hi] band per index */
+  band?: [number, number][];
+  /** Per-index NOT-MEASURED mark. A true at i means index i is a placeholder the
+   *  producer padded in (e.g. the engine zero-fills a daily series to keep the
+   *  window stable) — NOT a measured zero. The line BREAKS there and the slot gets
+   *  a hollow ring on the baseline, because drawing a padded day as a point on the
+   *  curve asserts a measurement nobody took. Absent ⇒ every value is measured. */
+  gaps?: boolean[];
+}
 export interface LineChartProps {
   series: LineSeries[];
   xLabels: string[];
@@ -218,7 +230,7 @@ export function LineChart({ series, xLabels, height = 220, fmtY = (v) => String(
             <div key={si} class="kit-tip-row">
               <span class="kit-swatch" style={{ background: s.color ?? sec(si) }} />
               <span class="kit-tip-label">{s.label}</span>
-              <span class="kit-tip-val readout">{fmtY(s.values[idx])}</span>
+              <span class="kit-tip-val readout">{s.gaps?.[idx] ? t('kit.chart.padded') : fmtY(s.values[idx])}</span>
             </div>
           ))}
         </>
@@ -230,7 +242,7 @@ export function LineChart({ series, xLabels, height = 220, fmtY = (v) => String(
     <ChartFrame
       ariaLabel={ariaLabel}
       tableHead={['', ...series.map((s) => s.label)]}
-      tableRows={xLabels.map((lab, i) => [lab, ...series.map((s) => fmtY(s.values[i]))])}
+      tableRows={xLabels.map((lab, i) => [lab, ...series.map((s) => (s.gaps?.[i] ? t('kit.chart.padded') : fmtY(s.values[i])))])}
     >
       <div class="kit-chart-box" onPointerLeave={() => setTip(null)}>
         <svg ref={svgRef} class="kit-svg" viewBox={`0 0 ${W} ${height}`} width="100%" height={height}
@@ -243,16 +255,34 @@ export function LineChart({ series, xLabels, height = 220, fmtY = (v) => String(
               ? `${s.band.map(([lo], i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(lo).toFixed(1)}`).join(' ')} ` +
                 `${s.band.map(([, hi], i) => `L${X(s.band!.length - 1 - i).toFixed(1)} ${Y(s.band![s.band!.length - 1 - i][1]).toFixed(1)}`).join(' ')} Z`
               : '';
-            const line = s.values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ');
+            // A padded index BREAKS the path (pen up) instead of contributing a point:
+            // an unmeasured day joined into the curve reads as a measured trough.
+            const gaps = s.gaps ?? [];
+            let pen = false;
+            const line = s.values
+              .map((v, i) => {
+                if (gaps[i]) { pen = false; return ''; }
+                const cmd = pen ? 'L' : 'M';
+                pen = true;
+                return `${cmd}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`;
+              })
+              .filter(Boolean)
+              .join(' ');
             return (
               <g key={si}>
                 {band ? <path d={band} fill={c} opacity={0.12} /> : null}
                 {sparse ? (
-                  s.values.map((v, i) => <circle key={i} cx={X(i)} cy={Y(v)} r="4" fill={c} />)
+                  s.values.map((v, i) => (gaps[i] ? null : <circle key={i} cx={X(i)} cy={Y(v)} r="4" fill={c} />))
                 ) : (
                   <path d={line} fill="none" stroke={c} stroke-width="2" vector-effect="non-scaling-stroke"
                     stroke-linejoin="round" stroke-linecap="round" />
                 )}
+                {/* the padded slots: a hollow, dashed ring ON the baseline — present in
+                    the window, visibly not part of the measured series */}
+                {gaps.map((g, i) => (g ? (
+                  <circle key={`gap-${i}`} cx={X(i)} cy={Y(0)} r="3.5" fill="none" stroke={c}
+                    stroke-width="1.5" stroke-dasharray="2 2" vector-effect="non-scaling-stroke" opacity={0.75} />
+                ) : null))}
               </g>
             );
           })}

@@ -1,8 +1,9 @@
 // Spend — the understanding hub (FRONTEND-V2-DESIGN.md §2.2). A LIVE tokens/day
-// series (verbatim from the timeseries route), plus dollars/day + cohort band,
-// tokens-by-section, an avoidable-spend Pareto, and unit economics — every mock
-// surface preview-pilled. The time-machine scrubber windows all the preview panels
-// and re-flows the chrome bar-spine over the chosen range (the signature moment).
+// series (verbatim from the timeseries route) and a LIVE measured dollars/day panel
+// (spend/perday.tsx → GET /v1/fleet/usage/daily, coverage-stamped, padding marked),
+// plus tokens-by-section, an avoidable-spend Pareto, and unit economics — the mock
+// surfaces stay preview-pilled. The time-machine scrubber windows every panel below
+// (the measured one by DATE) and re-flows the chrome bar-spine over the chosen range.
 import { useEffect, useState } from 'preact/hooks';
 import { LineChart, StackedBars, Pareto } from '../ui/chart.js';
 import { StatInstrument } from '../ui/stat.js';
@@ -10,6 +11,7 @@ import { EmptyState } from '../ui/emptystate.js';
 import { PreviewPill } from '../wired.js';
 import { spineMix } from '../store.js';
 import { TimeMachine } from '../spend/scrubber.js';
+import { PerDayPanel } from '../spend/perday.js';
 import {
   fetchSpend,
   type SpendState,
@@ -19,7 +21,6 @@ import {
   windowStacks,
   windowPareto,
   windowUnitEcon,
-  windowSpendLine,
 } from '../spend/data.js';
 import { t, fmtNumber, fmtCurrency, fmtDate } from '../i18n.js';
 
@@ -83,7 +84,6 @@ export default function Spend() {
     };
   }, [i0, i1]);
 
-  const line = windowSpendLine(i0, i1);
   const stacks = windowStacks(i0, i1);
   const pareto = windowPareto(i0, i1);
   const ue = windowUnitEcon(i0, i1);
@@ -117,13 +117,7 @@ export default function Spend() {
             <h2>{t('spend.perDay')}</h2>
             <PreviewPill surface="spend.perday" />
           </div>
-          <LineChart
-            series={[{ label: t('spend.perDay'), values: line.values, band: line.band, color: 'var(--sec-3)' }]}
-            xLabels={line.labels}
-            fmtY={(v) => fmtCurrency(v)}
-            ariaLabel={t('spend.perDay')}
-          />
-          <p class="muted">{t('spend.cohortNote')}</p>
+          <PerDayPanel from={dayLabels[i0]} to={dayLabels[i1]} />
         </section>
 
         <section class="panel">
