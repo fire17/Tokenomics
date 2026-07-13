@@ -37,8 +37,19 @@ import (
 )
 
 // waitOn receives one value from ch within d or fails the test.
+//
+// Under -race the deadline is scaled up. These waits are not perf assertions — they are
+// liveness deadlines on a real end-to-end pipeline (agent loop → SSE nudge → apply →
+// reconcile report), and the race detector's instrumentation inflates every step by
+// roughly an order of magnitude. The uninstrumented 60s budget is generous; the same
+// budget under -race on a busy box is a coin flip, and it flaked the push gate three
+// times while passing in isolation. Scaling the clock keeps every assertion intact and
+// makes the gate mean what it says (CLAUDE.md rule 10).
 func waitOn[T any](t *testing.T, ch <-chan T, d time.Duration, what string) T {
 	t.Helper()
+	if raceDetectorOn {
+		d *= 4
+	}
 	select {
 	case v := <-ch:
 		return v
@@ -262,7 +273,8 @@ func TestRunLoop_SSENudges_DriveConvergenceAndReadOnly(t *testing.T) {
 	waitOn(t, subscribed, 15*time.Second, "SSE nudge subscription")
 
 	// ---- desired-changed nudge → sync→apply → reconcile report --------------
-	setUnit(signUnit(3, "r3", nil,
+	setUnit(signUnit(
+		3, "r3", nil,
 		wire.ToolPolicy{ID: "run-sse-tool", Desired: boolPtr(false)},
 		wire.ToolPolicy{ID: "run-sse-tool-v3", Desired: boolPtr(false)},
 	))
@@ -282,7 +294,8 @@ func TestRunLoop_SSENudges_DriveConvergenceAndReadOnly(t *testing.T) {
 	}
 
 	// ---- freeze nudge → READ-ONLY --------------------------------------------
-	setUnit(signUnit(4, "r4", freezeRef(now, "fz-run-sse", time.Hour),
+	setUnit(signUnit(
+		4, "r4", freezeRef(now, "fz-run-sse", time.Hour),
 		wire.ToolPolicy{ID: "run-sse-tool", Desired: boolPtr(false)},
 	))
 	nudges <- wire.EventFreeze
