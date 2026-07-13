@@ -46,6 +46,12 @@ import {
   tileColors,
   tileState,
 } from '../fleetmodel.js';
+import { addCatalog } from '../i18n.js';
+import { fleetCatalog } from '../i18n/fleet.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(fleetCatalog);
 
 // Per-tile render counters — browser evidence for the one-event→one-tile
 // invariant (VAL-FLEET-010): after an SSE patch exactly one data-rc changes.

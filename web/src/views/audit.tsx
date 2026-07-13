@@ -6,6 +6,12 @@ import { getAuditPage, verifyAuditChain } from '../api.js';
 import { LoadError } from '../components/loaderror.jsx';
 import { t, fmtDate } from '../i18n.js';
 import type { AuditEntry } from '../api.gen.js';
+import { addCatalog } from '../i18n.js';
+import { auditCatalog } from '../i18n/audit.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(auditCatalog);
 
 export function AuditView() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);

@@ -234,15 +234,25 @@ function MultiplierCard() {
   );
 }
 
+// rosterOf is the honest denominator for every status counter (online, stale,
+// revoked, on-latest, drift): the WHOLE fleet. `aggregate_devs` is the narrower
+// consented+priced subset that weights the multiplier — dividing a roster-wide
+// count by it produced "1450% online". A server that predates `devs` sends no
+// roster at all, and we render "—" rather than guess (VAL-FLEET-033).
+function rosterOf(summary: FleetSummary | null): number {
+  return summary?.devs ?? 0;
+}
+
 function HealthCard() {
   const s = fleetSummary.value;
+  const roster = rosterOf(s);
   return (
     <div class="card stat">
       <div class="stat-top">
         <span class="eyebrow">{t('home.fleet-health')}</span>
-        {s && s.aggregate_devs > 0 && (
+        {roster > 0 && (
           <span class="muted mono small">
-            {t('home.pct-online', { pct: Math.round((s.online / s.aggregate_devs) * 100) })}
+            {t('home.pct-online', { pct: Math.round(((s?.online ?? 0) / roster) * 100) })}
           </span>
         )}
       </div>
@@ -252,7 +262,7 @@ function HealthCard() {
 }
 
 function HealthRing({ summary }: { summary: FleetSummary | null }) {
-  const total = summary?.aggregate_devs ?? 0;
+  const total = rosterOf(summary);
   const online = summary?.online ?? 0;
   const stale = summary?.stale ?? 0;
   const revoked = summary?.revoked ?? 0;
@@ -344,7 +354,7 @@ function SpendCard() {
 
 function ComplianceCard() {
   const s = fleetSummary.value;
-  const total = s?.aggregate_devs ?? 0;
+  const total = rosterOf(s);
   const onLatest = s?.on_latest ?? 0;
   const drift = s?.drift ?? 0;
   const applyErrors = s?.apply_errors ?? 0;

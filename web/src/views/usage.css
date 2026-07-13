@@ -1,0 +1,68 @@
+/* usage view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the usage view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.usage-hero {
+  display: flex;
+  gap: 2rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0 1rem;
+}
+.usage-figure-value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.usage-figure-value.usage-window {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.usage-figure-label {
+  font-size: 0.8rem;
+}
+.ver-bar {
+  display: inline-block;
+  height: 10px;
+  min-width: 2px;
+  background: var(--accent);
+  border-radius: var(--r-sm);
+  vertical-align: middle;
+}
+.view-usage .usage-hero {
+  gap: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.view-usage .usage-figure {
+  padding-inline: var(--sp-5);
+  border-inline-start: 1px solid var(--border-soft);
+}
+.view-usage .usage-figure:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.view-usage .usage-figure-value {
+  letter-spacing: -0.02em;
+}
+.view-usage .usage-figure-label {
+  margin-block-start: var(--sp-1);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+@media (max-width: 640px) {
+  .view-usage .usage-hero {
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+  .view-usage .usage-figure {
+    padding-inline: 0;
+    border-inline-start: 0;
+  }
+}

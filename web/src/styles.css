@@ -385,82 +385,6 @@ body {
 /* Fleet summary band (hero + KPI cards) — card/panel idiom, DESIGN.md tokens.
    The KPI strip stays a semantic list; the marker is reset so it renders as
    tokenized cards, not bare bullets (livepass P2). */
-.fleet-hero {
-  border: 1px solid var(--accent-line);
-  border-radius: var(--r-lg);
-  background: linear-gradient(180deg, var(--accent-weak), transparent 46%), var(--card);
-  box-shadow: var(--shadow);
-  padding: var(--sp-5);
-  margin-bottom: var(--sp-4);
-  text-align: center;
-}
-.hero-value {
-  font-size: clamp(30px, 5vw, 44px);
-  font-weight: 680;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.hero-sub {
-  margin-top: var(--sp-2);
-  font-size: 12px;
-}
-.hero-delta {
-  margin-top: var(--sp-1);
-  font-size: 12px;
-  color: var(--text-2);
-}
-.kpi-strip {
-  list-style: none;
-  margin: 0 0 var(--sp-4);
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--sp-3);
-}
-.kpi {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--shadow);
-  padding: var(--sp-3) var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.kpi-value {
-  font-size: 22px;
-  font-weight: 640;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.kpi-label {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  font-weight: 650;
-}
-.kpi-red .kpi-value {
-  color: var(--crit);
-}
-@media (max-width: 900px) {
-  .kpi-strip {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-.tile {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 10px 12px;
-}
-.tile-name {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .dot {
   display: inline-block;
   width: 8px;
@@ -474,14 +398,6 @@ body {
 .dot-revoked,
 .dot-deprovisioned {
   background: var(--red);
-}
-.tile a {
-  color: var(--accent);
-  font-size: 12px;
-  text-decoration: none;
-}
-[data-offline='1'] .tile {
-  opacity: 0.75;
 }
 table {
   border-collapse: collapse;
@@ -1244,13 +1160,6 @@ th {
 /* Fleet heatboard virtualization (VAL-FLEET-019): offscreen tiles skip
    rendering/layout/paint above ~200 tiles. contain-intrinsic-size gives skipped
    tiles a placeholder box so the scroll height stays correct. */
-.heatboard-virt .tile {
-  content-visibility: auto;
-  contain-intrinsic-size: 76px 76px;
-  /* Keep a stable box when a tile is an un-realized slot (inner content gated by
-     IntersectionObserver) so scroll height doesn't jump as tiles realize. */
-  min-height: 76px;
-}
 .view-detail,
 .view-usage,
 .view-enroll {
@@ -1323,24 +1232,6 @@ th {
 }
 /* Admin↔dev chat panel (§D bi-directional secured chat) */
 /* Fleet usage dashboard hero figures */
-.usage-hero {
-  display: flex;
-  gap: 2rem;
-  flex-wrap: wrap;
-  margin: 0.5rem 0 1rem;
-}
-.usage-figure-value {
-  font-size: 1.8rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.usage-figure-value.usage-window {
-  font-size: 1rem;
-  font-weight: 500;
-}
-.usage-figure-label {
-  font-size: 0.8rem;
-}
 .enroll-once {
   border: 1px solid var(--amber);
   border-radius: var(--r-sm);
@@ -1349,17 +1240,6 @@ th {
 }
 .enroll-once code {
   word-break: break-all;
-}
-.enroll-actions {
-  margin: 0.5rem 0;
-}
-.ver-bar {
-  display: inline-block;
-  height: 10px;
-  min-width: 2px;
-  background: var(--accent);
-  border-radius: var(--r-sm);
-  vertical-align: middle;
 }
 /* ============================================================================
    W-SPA-ROLLOUT + UX polish layer (VAL-ROLLOUT-001..005, VAL-UI-001..012)
@@ -1378,88 +1258,12 @@ th {
   white-space: nowrap;
   border: 0;
 }
-.view-rollout {
-  padding-block: 1rem 3rem;
-  padding-inline: 1.25rem;
-  max-inline-size: 1100px;
-}
-.view-rollout h1 { margin-block-end: 0.75rem; }
-.view-rollout h2 { font-size: 1rem; margin-block: 1.25rem 0.5rem; }
 /* Rollout rail (VAL-ROLLOUT-003/004). Fill uses inline-size so it grows from the
    inline-start edge in both LTR and RTL. */
-.rollout-rails { display: flex; flex-direction: column; gap: 0.75rem; }
-.rollout-rail {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 0.6rem 0.8rem;
-}
-.rail-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
-.rail-id { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-2); }
-.rail-pct { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
-.rail-track {
-  margin-block-start: 0.4rem;
-  block-size: 10px;
-  background: var(--ring-track);
-  border-radius: var(--r-pill);
-  overflow: hidden;
-}
-.rail-fill {
-  block-size: 100%;
-  background: var(--good);
-  border-radius: var(--r-pill);
-  transition: inline-size 320ms ease;
-}
 /* Halted rail: red fill + a text/icon banner — never color alone (VAL-UI-004). */
-.rollout-rail-halted { border-color: var(--crit); }
-.rollout-rail-halted .rail-fill { background: var(--crit); transition: none; }
-.rail-halt {
-  margin-block-start: 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.6rem;
-  color: var(--crit);
-}
-.halt-label { letter-spacing: 0.05em; }
-.halt-reason { color: var(--text-2); }
-.halt-freeze { display: flex; align-items: center; gap: 0.5rem; inline-size: 100%; margin-block-start: 0.3rem; }
 /* Progression (waves | rings — the field is data, not a hardcoded label). */
-.rollout-progression .prog-kind { color: var(--accent-strong); text-transform: capitalize; }
-.prog-stages { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.prog-stage {
-  background: var(--card-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 0.35rem 0.6rem;
-  display: flex;
-  gap: 0.4rem;
-  align-items: baseline;
-}
-.stage-num { color: var(--muted); font-size: 0.8em; }
-.stage-pct, .stage-count { font-variant-numeric: tabular-nums; color: var(--text-2); }
 /* Version histogram — hand-rolled SVG bars (VAL-UI-012, no charting library). */
-.hist-summary { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-block-end: 0.6rem; color: var(--text-2); }
-.hist-drift { color: var(--warn); }
-.hist-bars { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-.hist-row { display: grid; grid-template-columns: minmax(6em, 12em) 1fr auto; gap: 0.6rem; align-items: center; }
-.hist-label { color: var(--text-2); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hist-bar { block-size: 12px; inline-size: 100%; }
-.hist-bar-fill { fill: var(--viz); }
-.hist-count { font-variant-numeric: tabular-nums; text-align: end; color: var(--text); }
 /* Tile drift badge (VAL-ROLLOUT-005) — shape (▲) + label, not color alone. */
-.tile-badge-drift {
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
-  background: var(--warn-weak);
-  color: var(--warn);
-  border-radius: var(--r-sm);
-  padding: 0 0.25rem;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
 /* Skeleton loaders (VAL-UI-011) — placeholders that preserve layout, not a bare
    spinner. The shimmer freezes under prefers-reduced-motion (below). */
 .skeleton { display: block; background: var(--card-2); border-radius: var(--r-sm); position: relative; overflow: hidden; }
@@ -1471,9 +1275,6 @@ th {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
   animation: skeleton-shimmer 1.3s infinite;
 }
-.skeleton-row { display: grid; grid-template-columns: 10em 1fr; gap: 0.6rem; margin-block: 0.3rem; }
-.skeleton-label { block-size: 12px; }
-.skeleton-bar { block-size: 12px; }
 @keyframes skeleton-shimmer { to { transform: translateX(100%); } }
 /* DeltaPill before→after arc (the SOTA-creative delta cue). The arc animates on
    mount; it renders in its FINAL state instantly under reduced motion. */
@@ -1577,9 +1378,6 @@ th {
   margin-top: 1rem;
 }
 /* Persistent "shown once — save it now" callout on the enroll secret. */
-.enroll-callout {
-  margin: 0 0 0.5rem;
-}
 /* ============================================================================
    B2 design-system additive utilities (A4 R1-2 / R1-3): the FormField
    primitive + the wide-table scroll wrapper. Token-driven; additive only —
@@ -1639,19 +1437,6 @@ th {
 /* accent-rail: the one token'd left side-stripe (A4 R1). Non-home surfaces use
    this instead of ad-hoc ::before bars; the aurora/flux home stripes are their
    own DNA (rule 9) and are intentionally left as-is. */
-.accent-rail {
-  position: relative;
-}
-.accent-rail::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  border-radius: var(--r-pill);
-  background: var(--rail-color, var(--accent));
-}
 /* ============================================================================
    === ux-c: insight-cluster UX + cross-cutting a11y/motion/microcopy ===
    (impeccable pass, lane-ux-c). APPEND-ONLY — no rule above is modified.
@@ -1831,34 +1616,6 @@ th {
 }
 /* Live expiry countdown — ticks each second (data, not decoration; reduced
    motion is irrelevant). Steps warm as the deadline nears. */
-.approval-expiry {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.approval-expiry[data-urgency='soon'] {
-  color: var(--warn);
-}
-.approval-expiry[data-urgency='imminent'] {
-  color: var(--crit);
-}
-.approval-expiry[data-urgency='expired'] {
-  color: var(--crit);
-  font-weight: 700;
-}
-.approval-expiry::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  flex: none;
-}
 .approval-acts {
   display: flex;
   align-items: center;
@@ -1882,28 +1639,6 @@ th {
 }
 /* ---- Suggestions review queue ---------------------------------------------
    Each row renders an authored recommendation verbatim for accept/reject. */
-.suggestion-list {
-  list-style: none;
-  margin: var(--sp-3) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-.suggestion-row {
-  max-width: 720px;
-}
-.suggestion-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-.suggestion-head b {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
 /* Multiplier chip — a measurement, so it wears viz teal, never a status hue
    (The Teal-Is-Data Rule). */
 .suggestion-row .badge,
@@ -1916,29 +1651,6 @@ th {
   border: 1px solid color-mix(in srgb, var(--viz) 34%, transparent);
   border-radius: var(--r-pill);
   padding: 1px 9px;
-}
-.suggestion-url {
-  margin-top: 6px;
-  font-size: 12px;
-}
-.suggestion-url a {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--accent-strong);
-  text-decoration: none;
-  word-break: break-all;
-}
-.suggestion-url a:hover {
-  text-decoration: underline;
-}
-.suggestion-desc {
-  margin: var(--sp-2) 0 var(--sp-3);
-  color: var(--text-2);
-  line-height: 1.55;
-  max-width: 65ch;
-}
-.suggestion-actions {
-  display: flex;
-  gap: var(--sp-2);
 }
 /* ---- Deploy: assign wizard, tables, state badges --------------------------
    The AssignWizard picks up `.assign-wizard` panel styling from the config
@@ -2087,31 +1799,6 @@ th {
 /* ---- Device enrollment ----------------------------------------------------
    The view was headings + a bare button on the void. Add a lead sentence that
    teaches the flow, frame the pending list, and sharpen the empty state. */
-.view-enroll .enroll-intro {
-  margin: 0 0 var(--sp-4);
-  max-inline-size: 64ch;
-  color: var(--text-2);
-  font-size: 13.5px;
-}
-.view-enroll h2 {
-  margin: 0 0 var(--sp-1);
-}
-.view-enroll h3 {
-  margin: var(--sp-5) 0 var(--sp-2);
-  font-size: 15px;
-}
-.view-enroll .enroll-empty {
-  border: 1px dashed var(--border);
-  border-radius: var(--r-lg);
-  background: var(--card);
-  padding: var(--sp-4) var(--sp-5);
-  color: var(--muted);
-  font-size: 13px;
-}
-.view-enroll .pending-table td,
-.view-enroll .pending-table th {
-  padding-inline-end: var(--sp-4);
-}
 .view-enroll .enroll-once dt {
   margin-block-start: var(--sp-2);
   color: var(--muted);
@@ -2127,34 +1814,6 @@ th {
    grid — same idiom as the home board, whose .htile DNA is untouched — scoped
    to .view-fleet so the shared generic .tile is unaffected. The viridis fill
    is set inline by DevTile; this supplies only the layout + states. */
-.view-fleet .heatboard {
-  margin-block: var(--sp-3) 0;
-}
-.view-fleet .heatboard-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: var(--sp-2);
-}
-.view-fleet .heatboard .tile {
-  position: relative;
-  aspect-ratio: 1 / 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 3px;
-  padding: 8px 9px;
-  border-radius: var(--r-md);
-  background: var(--card-2);
-  border: 1px solid var(--border-soft);
-  cursor: pointer;
-  overflow: hidden;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, outline-color 0.12s ease;
-}
-.view-fleet .heatboard .tile:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6);
-  z-index: 2;
-}
 /* Focus ring intentionally omitted: heatboard tiles are role=gridcell and
    inherit the global zero-specificity :where([role='gridcell']):focus-visible
    ring (ux-c), whose inward offset avoids clipping under neighbour tiles. */
@@ -2167,62 +1826,9 @@ th {
 .view-fleet .tile-no-data {
   color: var(--text-2);
 }
-.view-fleet .tile-mult {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.view-fleet .tile-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  opacity: 0.82;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.view-fleet .tile-off-copy {
-  font-size: 11px;
-  line-height: 1.15;
-  color: var(--muted);
-}
 /* Apply-error corner badge (shape + count, never colour alone) — top-end
    corner, opposite the existing drift badge at the top-start corner. */
-.view-fleet .tile-badge-error {
-  position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 4px;
-  min-inline-size: 16px;
-  block-size: 16px;
-  padding: 0 3px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-pill);
-  background: var(--crit);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.view-fleet .load-more {
-  display: block;
-  margin: var(--sp-4) auto 0;
-}
 /* Fleet 0-device onboarding empty state — centred framed panel, not bare text. */
-.fleet-empty {
-  max-inline-size: 640px;
-  margin: var(--sp-4) auto 0;
-  padding: var(--sp-5);
-  border: 1px dashed var(--border);
-  border-radius: var(--r-lg);
-  background: var(--card);
-  text-align: center;
-}
-.fleet-empty h2 {
-  margin: 0 0 var(--sp-2);
-}
 .fleet-empty > .btn {
   margin-block-start: var(--sp-3);
 }
@@ -2233,116 +1839,18 @@ th {
 /* Device drawer — was an unpositioned <aside>; make it a real right-side sheet
    (inset-inline-end mirrors under RTL). A soft fade-in that the global
    reduced-motion rule collapses to its final frame. */
-.dev-drawer {
-  position: fixed;
-  inset-block: 0;
-  inset-inline-end: 0;
-  z-index: 90;
-  inline-size: min(420px, 92vw);
-  padding: var(--sp-4) var(--sp-5);
-  overflow-y: auto;
-  background: var(--surface);
-  border-inline-start: 1px solid var(--border);
-  box-shadow: -18px 0 44px -26px rgba(0, 0, 0, 0.85);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  animation: ux-a-sheet-in 180ms ease-out;
-}
 @keyframes ux-a-sheet-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
-}
-.drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding-block-end: var(--sp-3);
-  border-block-end: 1px solid var(--border);
-}
-.drawer-head h3 {
-  margin: 0;
-  font-size: 16px;
-}
-.drawer-fields {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px var(--sp-3);
-  margin: 0;
-}
-.drawer-fields dt {
-  color: var(--muted);
-  font-size: 12px;
-}
-.drawer-fields dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  word-break: break-word;
-}
-.drawer-errors h4 {
-  margin: var(--sp-2) 0 var(--sp-1);
-  font-size: 13px;
-  color: var(--crit);
-}
-.drawer-errors ul {
-  margin: 0;
-  padding-inline-start: var(--sp-4);
-  font-size: 12px;
-  color: var(--text-2);
-}
-.drawer-errors code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.drawer-links {
-  margin-block-start: auto;
-  padding-block-start: var(--sp-3);
-  border-block-start: 1px solid var(--border);
-  font-size: 13px;
 }
 /* ---- Fleet usage & cost ---------------------------------------------------
    The bare hero figures floated above carded panels. Frame them as one figure
    band with hairline dividers so the summary reads as a unit, consistent with
    the panels below. (Layers over the base .usage-hero; that rule is unchanged.) */
-.view-usage .usage-hero {
-  gap: 0;
-  padding: var(--sp-4) var(--sp-5);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-.view-usage .usage-figure {
-  padding-inline: var(--sp-5);
-  border-inline-start: 1px solid var(--border-soft);
-}
-.view-usage .usage-figure:first-child {
-  padding-inline-start: 0;
-  border-inline-start: 0;
-}
-.view-usage .usage-figure-value {
-  letter-spacing: -0.02em;
-}
-.view-usage .usage-figure-label {
-  margin-block-start: var(--sp-1);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 650;
-}
 /* Version-drift bars use a JS inline `width`; the fill height/colour already
    come from .ver-bar. Nothing physical here — just give the bar cell room. */
 .view-usage .usage-table td:last-child {
   inline-size: 8rem;
-}
-@media (max-width: 640px) {
-  .view-usage .usage-hero {
-    flex-direction: column;
-    gap: var(--sp-3);
-  }
-  .view-usage .usage-figure {
-    padding-inline: 0;
-    border-inline-start: 0;
-  }
 }
 /* Mobile nav disclosure (shell chrome, board #24 mobile-header GO). The 9-link
    primary nav can't share the header row on a phone; below 700px it collapses

@@ -7,6 +7,12 @@ import { getFleetUsage, getFleetVersions, type FleetVersions, type UsageReport }
 import { formatMoney, formatTokens } from '../detail.types.js';
 import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
+import { addCatalog } from '../i18n.js';
+import { usageCatalog } from '../i18n/usage.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(usageCatalog);
 
 export function UsageView() {
   const [report, setReport] = useState<UsageReport | null>(null);

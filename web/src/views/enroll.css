@@ -1,0 +1,38 @@
+/* enroll view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the enroll view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.enroll-actions {
+  margin: 0.5rem 0;
+}
+.enroll-callout {
+  margin: 0 0 0.5rem;
+}
+.view-enroll .enroll-intro {
+  margin: 0 0 var(--sp-4);
+  max-inline-size: 64ch;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.view-enroll h2 {
+  margin: 0 0 var(--sp-1);
+}
+.view-enroll h3 {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: 15px;
+}
+.view-enroll .enroll-empty {
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  padding: var(--sp-4) var(--sp-5);
+  color: var(--muted);
+  font-size: 13px;
+}
+.view-enroll .pending-table td,
+.view-enroll .pending-table th {
+  padding-inline-end: var(--sp-4);
+}

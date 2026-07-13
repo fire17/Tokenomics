@@ -11,6 +11,12 @@ import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { t, fmtDate } from '../i18n.js';
 import type { EnrollTokenMint } from '../api.gen.js';
 import type { PendingToken } from '../detail.types.js';
+import { addCatalog } from '../i18n.js';
+import { enrollCatalog } from '../i18n/enroll.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(enrollCatalog);
 
 export function EnrollView() {
   const [pending, setPending] = useState<PendingToken[] | null>(null);

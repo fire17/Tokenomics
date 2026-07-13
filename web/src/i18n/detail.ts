@@ -1,0 +1,87 @@
+// detail view catalog fragment (VAL-UI-007, board #15).
+//
+// These strings were MOVED verbatim out of the base `en` catalog: every key here is
+// referenced ONLY by the detail view, which is a dynamic-import chunk (lazyviews.tsx).
+// The base catalog shipped all 562 keys on first paint — 28 KB raw, larger than
+// preact itself — to render a landing route that uses ~160 of them.
+//
+// The view module imports this fragment and merges it via addCatalog() at CHUNK-EVAL
+// time, i.e. before any of its components render. t() falls back to `en` anyway, so
+// there is no async loader, no race, and no window in which a raw key could reach a
+// user. Locale swaps are unaffected: setCatalog() still layers over `en`, and t()
+// resolves active[key] ?? en[key].
+import type { Catalog } from '../i18n.js';
+
+export const detailCatalog: Catalog = {
+  'detail.agent-version': 'Agent version',
+  'detail.arch': 'Arch',
+  'detail.as-of': 'As of',
+  'detail.back-fleet': '← Fleet',
+  'detail.chat-empty': 'No messages yet. Send the first one below.',
+  'detail.chat-load-failed': 'Could not load the conversation.',
+  'detail.chat-loading': 'Loading messages…',
+  'detail.chat-placeholder': 'Message this device…',
+  'detail.chat-redacted': 'Message bodies are hidden for your role.',
+  'detail.chat-send': 'Send',
+  'detail.chat-send-failed': 'Message could not be sent.',
+  'detail.chat-sending': 'Sending…',
+  'detail.chat-title': 'Message device',
+  'detail.cli-version': 'CLI version',
+  'detail.action-failed-offline': 'action failed (offline?).',
+  'detail.compliance': 'Compliance',
+  'detail.compliance-empty': 'No apply/reconcile report for this device yet.',
+  'detail.consent-confirm-body': 'Force a revoke of the {scope} scope for {dev}. This runs the two-phase purge and cannot be undone by an admin (the device must re-grant).',
+  'detail.consent-confirm-title': 'Revoke consent scope?',
+  'detail.consent-revoke': 'Revoke scope',
+  'detail.consent-revoke-title': 'Revoke the {scope} consent scope for this device',
+  'detail.consent': 'consent:',
+  'detail.content-not-granted': '· content scope not granted',
+  'detail.converged': 'converged',
+  'detail.cost': 'Cost',
+  'detail.device': 'Device',
+  'detail.go-version': 'Go version',
+  'detail.harness-empty': 'No harness inventory (inventory consent required).',
+  'detail.harnesses': 'Harnesses',
+  'detail.inventory-only': 'inventory only',
+  'detail.inventory-none': 'This device has not reported inventory yet.',
+  'detail.inventory-error': 'Could not load this device. Check the connection and retry.',
+  'detail.loading-device': 'Loading device…',
+  'detail.loading-skills': 'Loading skills…',
+  'detail.no': 'no',
+  'detail.no-skills': 'No skills reported.',
+  'detail.not-converged': 'not converged',
+  'detail.offboard': 'Offboard device',
+  'detail.offboard-confirm-body': 'Revoke every certificate for {dev}, purge its friend edges/blocks, and mark it revoked. The device can no longer connect until re-enrolled.',
+  'detail.offboard-title': 'Revoke this device (denylist certs + purge relations)',
+  'detail.observed': 'Observed',
+  'detail.os': 'OS',
+  'detail.pending-restart': '(pending restart)',
+  'detail.schema': 'schema',
+  'detail.skills': 'Skills',
+  'detail.skills-list-gated': 'Skill list not granted for this device.',
+  'detail.system-harness': 'System & harness',
+  'detail.th-auth': 'Auth',
+  'detail.th-compliant': 'Compliant',
+  'detail.th-content': 'Content',
+  'detail.th-cost': 'Cost',
+  'detail.th-detected': 'Detected',
+  'detail.th-harness': 'Harness',
+  'detail.th-hash': 'Hash',
+  'detail.th-input': 'Input',
+  'detail.th-model': 'Model',
+  'detail.th-name': 'Name',
+  'detail.th-output': 'Output',
+  'detail.th-plan': 'Plan',
+  'detail.th-present': 'Present',
+  'detail.th-recommendation': 'Recommendation',
+  'detail.th-state': 'State',
+  'detail.th-total': 'Total',
+  'detail.th-version': 'Version',
+  'detail.tool-version': 'Tool version',
+  'detail.total-tokens': 'Total tokens',
+  'detail.usage-cost': 'Usage & cost',
+  'detail.usage-none': 'No usage reported yet.',
+  'detail.usage-not-granted': 'Usage telemetry not granted for this device.',
+  'detail.view': 'view',
+  'detail.yes': 'yes',
+};

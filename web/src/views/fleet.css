@@ -1,0 +1,254 @@
+/* fleet view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the fleet view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.fleet-hero {
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--accent-weak), transparent 46%), var(--card);
+  box-shadow: var(--shadow);
+  padding: var(--sp-5);
+  margin-bottom: var(--sp-4);
+  text-align: center;
+}
+.hero-value {
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.hero-sub {
+  margin-top: var(--sp-2);
+  font-size: 12px;
+}
+.hero-delta {
+  margin-top: var(--sp-1);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.kpi-strip {
+  list-style: none;
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-3);
+}
+.kpi {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  padding: var(--sp-3) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.kpi-value {
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 650;
+}
+.kpi-red .kpi-value {
+  color: var(--crit);
+}
+@media (max-width: 900px) {
+  .kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.tile {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+}
+.tile-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile a {
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+[data-offline='1'] .tile {
+  opacity: 0.75;
+}
+.heatboard-virt .tile {
+  content-visibility: auto;
+  contain-intrinsic-size: 76px 76px;
+  /* Keep a stable box when a tile is an un-realized slot (inner content gated by
+     IntersectionObserver) so scroll height doesn't jump as tiles realize. */
+  min-height: 76px;
+}
+.tile-badge-drift {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  background: var(--warn-weak);
+  color: var(--warn);
+  border-radius: var(--r-sm);
+  padding: 0 0.25rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.view-fleet .heatboard {
+  margin-block: var(--sp-3) 0;
+}
+.view-fleet .heatboard-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--sp-2);
+}
+.view-fleet .heatboard .tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 8px 9px;
+  border-radius: var(--r-md);
+  background: var(--card-2);
+  border: 1px solid var(--border-soft);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, outline-color 0.12s ease;
+}
+.view-fleet .heatboard .tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.6);
+  z-index: 2;
+}
+.view-fleet .tile-mult {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.view-fleet .tile-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.view-fleet .tile-off-copy {
+  font-size: 11px;
+  line-height: 1.15;
+  color: var(--muted);
+}
+.view-fleet .tile-badge-error {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  min-inline-size: 16px;
+  block-size: 16px;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--crit);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.view-fleet .load-more {
+  display: block;
+  margin: var(--sp-4) auto 0;
+}
+.fleet-empty {
+  max-inline-size: 640px;
+  margin: var(--sp-4) auto 0;
+  padding: var(--sp-5);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  text-align: center;
+}
+.fleet-empty h2 {
+  margin: 0 0 var(--sp-2);
+}
+.dev-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 90;
+  inline-size: min(420px, 92vw);
+  padding: var(--sp-4) var(--sp-5);
+  overflow-y: auto;
+  background: var(--surface);
+  border-inline-start: 1px solid var(--border);
+  box-shadow: -18px 0 44px -26px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  animation: ux-a-sheet-in 180ms ease-out;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-block-end: var(--sp-3);
+  border-block-end: 1px solid var(--border);
+}
+.drawer-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.drawer-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px var(--sp-3);
+  margin: 0;
+}
+.drawer-fields dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.drawer-fields dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+.drawer-errors h4 {
+  margin: var(--sp-2) 0 var(--sp-1);
+  font-size: 13px;
+  color: var(--crit);
+}
+.drawer-errors ul {
+  margin: 0;
+  padding-inline-start: var(--sp-4);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.drawer-errors code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.drawer-links {
+  margin-block-start: auto;
+  padding-block-start: var(--sp-3);
+  border-block-start: 1px solid var(--border);
+  font-size: 13px;
+}

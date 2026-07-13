@@ -224,7 +224,10 @@ func readAllClose(resp *http.Response) ([]byte, error) {
 // each half is asserted: the sheet exists in dist, it is NOT in the initial
 // manifest, and the loader that injects it on navigation is wired into lazyviews.
 func TestSPAViewCssSplit(t *testing.T) {
-	views := []string{"simulator", "configs", "deploy", "audit", "detail", "skills"}
+	views := []string{
+		"simulator", "configs", "deploy", "audit", "detail", "skills",
+		"fleet", "usage", "enroll", "suggestions", "rollout", "approvals",
+	}
 
 	// Each view sheet is a real built artifact.
 	for _, v := range views {

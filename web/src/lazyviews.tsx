@@ -75,12 +75,12 @@ function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string,
 // (13.9 KB gz) of which a first paint executes exactly one — home. They are ordinary
 // route views, so they ride the same lazy harness as the heavy ones; home stays
 // static (splitting the landing route would only add a round-trip to first paint).
-export const FleetView = lazyView<Record<never, never>>(() => import('./views/fleet.jsx'), 'FleetView');
-export const UsageView = lazyView<Record<never, never>>(() => import('./views/usage.jsx'), 'UsageView');
-export const EnrollView = lazyView<Record<never, never>>(() => import('./views/enroll.jsx'), 'EnrollView');
-export const SuggestionsView = lazyView<Record<never, never>>(() => import('./views/suggestions.jsx'), 'SuggestionsView');
-export const RolloutView = lazyView<Record<never, never>>(() => import('./views/rollout.jsx'), 'RolloutView');
-export const ApprovalsView = lazyView<Record<never, never>>(() => import('./views/approvals.jsx'), 'ApprovalsView');
+export const FleetView = lazyView<Record<never, never>>(() => import('./views/fleet.jsx'), 'FleetView', 'fleet');
+export const UsageView = lazyView<Record<never, never>>(() => import('./views/usage.jsx'), 'UsageView', 'usage');
+export const EnrollView = lazyView<Record<never, never>>(() => import('./views/enroll.jsx'), 'EnrollView', 'enroll');
+export const SuggestionsView = lazyView<Record<never, never>>(() => import('./views/suggestions.jsx'), 'SuggestionsView', 'suggestions');
+export const RolloutView = lazyView<Record<never, never>>(() => import('./views/rollout.jsx'), 'RolloutView', 'rollout');
+export const ApprovalsView = lazyView<Record<never, never>>(() => import('./views/approvals.jsx'), 'ApprovalsView', 'approvals');
 export const TeamsView = lazyView<Record<never, never>>(() => import('./views/teams.jsx'), 'TeamsView');
 
 export const SimulatorView = lazyView<Record<never, never>>(() => import('./views/simulator.jsx'), 'SimulatorView', 'simulator');

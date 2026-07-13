@@ -11,6 +11,12 @@ import { t, fmtDate } from '../i18n.js';
 import { renderMarkdown } from '../markdown.jsx';
 import { RouteLink } from '../router.jsx';
 import type { SkillRosterEntry } from '../api.gen.js';
+import { addCatalog } from '../i18n.js';
+import { skillsCatalog } from '../i18n/skills.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(skillsCatalog);
 
 export function DevSkillsView({ devId }: { devId: string }) {
   const [skills, setSkills] = useState<SkillRosterEntry[] | null>(null);

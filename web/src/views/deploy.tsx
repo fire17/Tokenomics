@@ -39,6 +39,12 @@ import {
   type AssignForm,
 } from '../deploy/model.js';
 import type { Approval, Assignment, ConfigRev, DeployRecord, DevState } from '../api.gen.js';
+import { addCatalog } from '../i18n.js';
+import { deployCatalog } from '../i18n/deploy.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(deployCatalog);
 
 export function DeployView() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);

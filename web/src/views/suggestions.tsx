@@ -9,6 +9,12 @@ import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 import type { SuggestionView } from '../api.gen.js';
+import { addCatalog } from '../i18n.js';
+import { suggestionsCatalog } from '../i18n/suggestions.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(suggestionsCatalog);
 
 export function SuggestionsView() {
   const [items, setItems] = useState<SuggestionView[]>([]);

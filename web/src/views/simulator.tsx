@@ -20,6 +20,12 @@ import {
   canApply, effectiveMethods, activeApplications, reweight, type Applied,
 } from '../econ/sim.js';
 import { t, fmtNumber, fmtPercent } from '../i18n.js';
+import { addCatalog } from '../i18n.js';
+import { simulatorCatalog } from '../i18n/simulator.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(simulatorCatalog);
 
 type Claim = 'proven' | 'realistic' | 'optimistic';
 // Stable section hues — an analogous, luminance-stepped ramp through the viz-teal

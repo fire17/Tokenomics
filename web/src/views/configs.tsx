@@ -59,6 +59,12 @@ import {
   previewResult,
 } from '../config/store.js';
 import { useState } from 'preact/hooks';
+import { addCatalog } from '../i18n.js';
+import { configsCatalog } from '../i18n/configs.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(configsCatalog);
 
 // failNotice surfaces a human, i18n'd failure on the shared config notice while
 // keeping the raw exception/status in the console for operators — a caught error

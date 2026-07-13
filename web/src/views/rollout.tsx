@@ -24,6 +24,12 @@ import { LoadError } from '../components/loaderror.jsx';
 import { ConfirmDialog } from '../components/confirmdialog.jsx';
 import { t, fmtNumber } from '../i18n.js';
 import { histogramRows, maxCount, type HistogramRow } from '../rolloutmodel.js';
+import { addCatalog } from '../i18n.js';
+import { rolloutCatalog } from '../i18n/rollout.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(rolloutCatalog);
 
 export function RolloutView() {
   const [versions, setVersions] = useState<FleetVersions | null>(null);

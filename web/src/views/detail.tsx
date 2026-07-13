@@ -25,6 +25,12 @@ import {
   type InventoryResponse,
   type InvHarness,
 } from '../detail.types.js';
+import { addCatalog } from '../i18n.js';
+import { detailCatalog } from '../i18n/detail.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(detailCatalog);
 
 export function DevDetailView({ devId }: { devId: string }) {
   const [inv, setInv] = useState<InventoryResponse | null>(null);

@@ -13,6 +13,12 @@ import { sessionState } from '../session.jsx';
 import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 import type { Approval } from '../api.gen.js';
+import { addCatalog } from '../i18n.js';
+import { approvalsCatalog } from '../i18n/approvals.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(approvalsCatalog);
 
 // isExpired reports whether an approval's co-sign deadline has passed. A zero/
 // absent expires_at means "no expiry" (migration-safe), so it never expires.

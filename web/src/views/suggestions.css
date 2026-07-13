@@ -1,0 +1,52 @@
+/* suggestions view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the suggestions view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.suggestion-list {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.suggestion-row {
+  max-width: 720px;
+}
+.suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.suggestion-head b {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.suggestion-url {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.suggestion-url a {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent-strong);
+  text-decoration: none;
+  word-break: break-all;
+}
+.suggestion-url a:hover {
+  text-decoration: underline;
+}
+.suggestion-desc {
+  margin: var(--sp-2) 0 var(--sp-3);
+  color: var(--text-2);
+  line-height: 1.55;
+  max-width: 65ch;
+}
+.suggestion-actions {
+  display: flex;
+  gap: var(--sp-2);
+}

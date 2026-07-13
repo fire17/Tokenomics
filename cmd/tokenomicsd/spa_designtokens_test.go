@@ -32,10 +32,20 @@ import (
 // NOT asserted here; the browser visual check of the home look is an
 // interactive-session step tracked in the node report, not skipped silently.
 func TestSPADesignTokens(t *testing.T) {
+	// The design system spans the shell sheet AND the per-lazy-view sheets (boards #6
+	// and #15 moved view-only rules out of styles.css so they leave first paint). The
+	// invariants below are about the RULES, not which file holds them, so scan them
+	// all — scanning only styles.css would let a token violation hide in a view sheet.
 	css := readRepoFile(t, "web/src/styles.css")
+	for _, v := range []string{
+		"simulator", "configs", "deploy", "audit", "detail", "skills",
+		"fleet", "usage", "enroll", "suggestions", "rollout", "approvals",
+	} {
+		css += "\n" + readRepoFile(t, "web/src/views/"+v+".css")
+	}
 	rules := parseCSSRules(stripCSSComments(css))
 	if len(rules) < 100 {
-		t.Fatalf("styles.css parse produced only %d rules — parser or file broken", len(rules))
+		t.Fatalf("SPA CSS parse produced only %d rules — parser or files broken", len(rules))
 	}
 
 	isHome := func(sel string) bool { return strings.Contains(sel, ".view-home") }
@@ -139,7 +149,7 @@ func TestSPADesignTokens(t *testing.T) {
 
 	t.Run("accent-rail-is-the-only-stripe", func(t *testing.T) {
 		if !strings.Contains(css, ".accent-rail::before") {
-			t.Fatal(".accent-rail util missing from styles.css")
+			t.Fatal(".accent-rail util missing from the SPA CSS (shell + view sheets)")
 		}
 		stripeWidth := regexp.MustCompile(`^[2-5]px$`)
 		for _, r := range rules {

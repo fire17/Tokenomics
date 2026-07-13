@@ -142,7 +142,11 @@ func main() {
 	// them off the budget gate's critical path. web/src/viewcss.ts injects the sheet
 	// on first navigation to the view. Names are unhashed so the loader can build the
 	// URL without a manifest lookup (the sheets are same-origin and revalidate).
-	viewCSS := []string{"simulator", "configs", "deploy", "audit", "detail", "skills"}
+	viewCSS := []string{
+		"simulator", "configs", "deploy", "audit", "detail", "skills",
+		// board #15 route-split these too, so their CSS leaves first paint as well.
+		"fleet", "usage", "enroll", "suggestions", "rollout", "approvals",
+	}
 	cssEntries := make([]api.EntryPoint, 0, len(viewCSS))
 	for _, v := range viewCSS {
 		in := filepath.Join(repoRoot, "web/src/views", v+".css")

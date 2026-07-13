@@ -1,0 +1,48 @@
+/* approvals view sheet — LAZY (VAL-SPA-002/004).
+ *
+ * These rules were MOVED verbatim out of styles.css: every class here is used only
+ * by the approvals view, which is itself a dynamic import() chunk (lazyviews.tsx). The
+ * sheet is injected on first navigation to the view (web/src/viewcss.ts), so it no
+ * longer weighs on the initial route's first paint. Move-only: no rule was edited.
+ */
+.accent-rail {
+  position: relative;
+}
+.accent-rail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: var(--rail-color, var(--accent));
+}
+.approval-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.approval-expiry[data-urgency='soon'] {
+  color: var(--warn);
+}
+.approval-expiry[data-urgency='imminent'] {
+  color: var(--crit);
+}
+.approval-expiry[data-urgency='expired'] {
+  color: var(--crit);
+  font-weight: 700;
+}
+.approval-expiry::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}

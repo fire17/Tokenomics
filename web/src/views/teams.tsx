@@ -21,6 +21,12 @@ import { devIds, devSignal, teamFilter } from '../store.jsx';
 import { LoadError } from '../components/loaderror.jsx';
 import { t } from '../i18n.js';
 import { navigate } from '../router.jsx';
+import { addCatalog } from '../i18n.js';
+import { teamsCatalog } from '../i18n/teams.js';
+
+// This view's strings ride THIS chunk, not the first-paint catalog (board #15).
+// Merged at module eval — before any component below renders.
+addCatalog(teamsCatalog);
 
 // TEAM_SCOPED are the roles whose capabilities act only within their delegated
 // teams — the 'team-admin' tier the session role union declares (session.tsx).
