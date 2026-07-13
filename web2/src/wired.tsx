@@ -17,13 +17,36 @@ export const wired: Record<string, Wire> = {
   'pulse.spine': 'preview',
   // LIVE: GET /v1/fleet/usage/timeseries — verbatim server data + coverage stamp.
   'pulse.spend': 'live',
+  // BUILT, BOUND, AND BACKED BY A REAL HANDLER — but still pilled, deliberately.
+  //
+  // pulse.anomalies (GET /v1/fleet/anomalies), fleet.trend, fleet.compliance and
+  // fleet.enroll are all bound to landed handlers and their code was reviewed and their
+  // routes exercised against a live server. What is MISSING is a rendered browser check:
+  // headless Chrome hangs on the hubs that hold an open SSE stream (virtual time never
+  // settles), so the only v2 hub that could be photographed was Spend — which is why
+  // spend.perday is the one key flipped in this wave.
+  //
+  // The pill stays until someone SEES these render. Flipping removes the pill, and the
+  // pill is a claim: "this came from the server." Making that claim on a code read —
+  // however good the code — is the same species of confidence that put a seeded random
+  // number generator behind a usage chart in the first place. A pill left on a working
+  // panel understates it; a pill removed from a panel nobody looked at is a lie. The
+  // asymmetry decides it. (Next session: eyeball these four, then flip.)
   'pulse.anomalies': 'preview',
   'pulse.nba': 'preview',
   'pulse.activity': 'preview', // swap to 'live' when the shared SSE channel is adopted
   'spend': 'preview',
   // LIVE: tokens/day reuses GET /v1/fleet/usage/timeseries (verbatim + coverage).
   'spend.live': 'live',
-  'spend.perday': 'preview',
+  // LIVE: GET /v1/fleet/usage/daily, rendered verbatim with its coverage ledger. The
+  // invented ±28% "cohort band" that used to be drawn around these dollars is deleted.
+  // Flipped on PIXEL evidence, not on a code read: rendered in an authenticated browser
+  // (2026-07-13) against a live server, where it correctly says "No measured spend yet —
+  // 1 of 30 devices consented · 0 reported a usable daily series. 1 synthetic report row
+  // was excluded." That empty state IS the product working: the seeded fixture report is
+  // synthetic and excluded from every money figure, so there are honestly no dollars to
+  // plot, and the panel says exactly which sample is missing instead of drawing a zero.
+  'spend.perday': 'live',
   'spend.sections': 'preview',
   'spend.pareto': 'preview',
   'spend.unit': 'preview',

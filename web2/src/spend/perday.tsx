@@ -49,7 +49,10 @@ function Coverage({ cov }: { cov?: DailyCoverage }) {
             : t('spend.perDay.malformed', { n: fmtNumber(cov.devs_malformed) }))
         : ''}
       {cov.reports_synthetic_excluded > 0
-        ? ' ' + t('spend.perDay.synthetic', { n: fmtNumber(cov.reports_synthetic_excluded) })
+        ? ' ' +
+          (cov.reports_synthetic_excluded === 1
+            ? t('spend.perDay.syntheticOne')
+            : t('spend.perDay.synthetic', { n: fmtNumber(cov.reports_synthetic_excluded) }))
         : ''}
     </p>
   );

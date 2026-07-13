@@ -27,7 +27,8 @@ import { t, fmtNumber } from '../i18n.js';
  *  and trend figures. Disclosed, never silently dropped (VAL-RCPT-008). */
 function SyntheticNote({ n }: { n?: number }) {
   if (!n) return null;
-  return <p class="muted">{t('fleet.trend.synthetic', { n: fmtNumber(n) })}</p>;
+  const copy = n === 1 ? t('fleet.trend.syntheticOne') : t('fleet.trend.synthetic', { n: fmtNumber(n) });
+  return <p class="muted">{copy}</p>;
 }
 
 export interface TrendPanelProps {
