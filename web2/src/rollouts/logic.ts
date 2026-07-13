@@ -78,6 +78,9 @@ export const INSTALL_PHASES = ['queued', 'verifying', 'downloading', 'applying',
  *    ring active, none applied yet   → 'verifying'
  *    ring pending / no ring          → 'queued' only  */
 export function phasesDone(ro: RolloutStatus): number {
+  // 'complete' is the server's terminal-success spine word; 'passed' is accepted
+  // forward-tolerantly (it is today only a RingState word — if the rollout spine ever
+  // adopts it, this reads it as success rather than silently stalling at 'applying').
   if (/^(complete|passed)$/i.test(ro.state)) return INSTALL_PHASES.length;
   const ring = ro.rings[ro.current_ring];
   if (!ring || ring.state === 'pending') return 1;

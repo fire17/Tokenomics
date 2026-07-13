@@ -100,6 +100,7 @@ function StateBadge({ state }: { state: string }) {
 
 function InstallConsole({ ro, onClose }: { ro: RolloutStatus; onClose: () => void }) {
   const fourEyes = ro.target === '*';
+  const reached = phasesDone(ro); // walk the ring tallies once, not twice per phase
   return (
     <section class="ro-console" aria-label={t('rollouts.console.heading', { id: ro.id })}>
       <div class="ro-console-head">
@@ -121,8 +122,8 @@ function InstallConsole({ ro, onClose }: { ro: RolloutStatus; onClose: () => voi
         <div class="ro-console-block-head"><h4>{t('rollouts.console.phases')}</h4><PreviewPill surface="rollouts.console" /></div>
         <ol class="ro-phases">
           {INSTALL_PHASES.map((ph, i) => {
-            const done = i < phasesDone(ro);
-            const current = i === phasesDone(ro);
+            const done = i < reached;
+            const current = i === reached;
             return (
               <li key={ph} class="ro-phase" data-done={done ? '1' : undefined} data-current={current ? '1' : undefined}>
                 <span class="ro-phase-dot" aria-hidden="true" />

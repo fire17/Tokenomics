@@ -49,9 +49,11 @@ export default function Levers() {
     const ev = bands[claim];
     const parts = sections.map((s) => s.weight * (ev.perSection[s.id] ?? 1));
     const total = parts.reduce((a, b) => a + b, 0);
-    if (total <= 0) { spineMix.value = null; return; }
     const mix: Record<string, number> = {};
-    sections.forEach((s, i) => { mix[s.id] = parts[i] / total; });
+    // A degenerate total (a stack that compresses every section to nothing) publishes
+    // an all-zero mix — an emptied spine — NOT null: falling back to the default
+    // population bar there would show "your stack changed nothing", the exact lie.
+    sections.forEach((s, i) => { mix[s.id] = total > 0 ? parts[i] / total : 0; });
     spineMix.value = { src: 'levers', mix };
   }, [sections, bands, claim]);
   useEffect(() => () => { spineMix.value = null; }, []);
