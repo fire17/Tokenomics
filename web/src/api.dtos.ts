@@ -80,6 +80,12 @@ export interface FleetSummary {
   aggregate_multiplier: number | null;
   aggregate_multiplier_prior?: number; // ABSENT ⇒ hero shows no delta sub-claim
   aggregate_devs: number;
+  // Roster size — the ONLY honest denominator for the status counters below,
+  // which all count over the whole fleet. aggregate_devs counts just the
+  // consented, multiplier-carrying subset, so `online / aggregate_devs` reads
+  // "1450% online" (VAL-FLEET-033). Optional: a server predating the field
+  // sends nothing, and the UI must show "—" rather than invent a ratio.
+  devs?: number;
   online: number;
   revoked: number;
   stale: number;

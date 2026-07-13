@@ -152,15 +152,24 @@ type fleetSummary struct {
 	AggregateMultiplier      *float64 `json:"aggregate_multiplier"`
 	AggregateMultiplierPrior *float64 `json:"aggregate_multiplier_prior,omitempty"`
 	AggregateDevs            int      `json:"aggregate_devs"`
-	Online                   int      `json:"online"`
-	Revoked                  int      `json:"revoked"`
-	Stale                    int      `json:"stale"`
-	OnLatest                 int      `json:"on_latest"`
-	Drift                    int      `json:"drift"`
-	Pending                  int      `json:"pending"`
-	PendingRolloutPct        float64  `json:"pending_rollout_pct"`
-	ApplyErrors              int      `json:"apply_errors"`
-	Freeze                   bool     `json:"freeze"`
+	// Devs is the ROSTER size — every device in the fleet, whatever its status
+	// or consent. It is the only honest denominator for the status counters
+	// below (Online/Stale/Revoked/OnLatest/Drift/Pending/ApplyErrors all count
+	// over the whole roster). AggregateDevs is NOT: it counts only the devices
+	// that carry a consented multiplier and so weight the aggregate, which is a
+	// strictly narrower set — dividing a roster-wide count by it reads as
+	// "1450% online" (VAL-FLEET-033). Additive + forward-tolerant: an older
+	// client that ignores this field is unaffected.
+	Devs              int     `json:"devs"`
+	Online            int     `json:"online"`
+	Revoked           int     `json:"revoked"`
+	Stale             int     `json:"stale"`
+	OnLatest          int     `json:"on_latest"`
+	Drift             int     `json:"drift"`
+	Pending           int     `json:"pending"`
+	PendingRolloutPct float64 `json:"pending_rollout_pct"`
+	ApplyErrors       int     `json:"apply_errors"`
+	Freeze            bool    `json:"freeze"`
 }
 
 // aggregateIncluded reports whether a dev contributes to the aggregate: it
@@ -196,7 +205,7 @@ func geoMean(ms []float64, ws []int64) (float64, bool) {
 // buildFleetSummary computes the summary block over the WHOLE fleet (never
 // just the page window). derived must hold every dev's projection.
 func (s *Server) buildFleetSummary(ctx context.Context, devs []store.Dev, derived map[string]devDerived) fleetSummary {
-	sum := fleetSummary{}
+	sum := fleetSummary{Devs: len(devs)}
 	var ms []float64
 	var ws []int64
 	var priorMs []float64
