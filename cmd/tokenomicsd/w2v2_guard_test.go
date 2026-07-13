@@ -212,6 +212,22 @@ func TestV2Pulse(t *testing.T) {
 	mustContain(t, "pulse.tsx", pulse, "<button")
 	mustContain(t, "pulse.tsx", pulse, "navigate(")
 
+	// P0-1 (flip-wave phase 1): the activity feed is SSE-ONLY. There is no mock
+	// fallback, so flipping 'pulse.activity' to 'live' can never promote invented
+	// rows to unmarked fact — PreviewPill returns null on a live surface
+	// (wired.tsx:72), and a fallback feed would then render UNPILLED.
+	// An empty channel renders the empty state; it does not invent.
+	for _, banned := range []string{"recentActivity", "mac-studio-07", "ring-1 → 12 devices"} {
+		if strings.Contains(data, banned) {
+			t.Errorf("pulse/data.ts reintroduced a fabricated activity feed (%q) — the activity panel is SSE-only; seed it from GET /v1/activity, never from a fixture", banned)
+		}
+		if strings.Contains(pulse, banned) {
+			t.Errorf("views/pulse.tsx renders a fabricated activity fallback (%q) — a silent SSE channel must render the empty state", banned)
+		}
+	}
+	// The feed reads the live signal directly (no `live ? liveEvents : mock` ternary).
+	mustContain(t, "pulse.tsx", pulse, "const rows = liveEvents.value")
+
 	// The orchestrated reveal + a reduced-motion path exist.
 	css := readRepoFile(t, "web2/src/views/pulse.css")
 	mustContain(t, "pulse.css", css, ".reveal")
@@ -330,6 +346,20 @@ func TestV2Live(t *testing.T) {
 	mustContain(t, "live.ts", live, "export function subscribeLive")
 	mustContain(t, "pulse.tsx", readRepoFile(t, "web2/src/views/pulse.tsx"), "subscribeLive")
 	mustContain(t, "fleet.tsx", readRepoFile(t, "web2/src/views/fleet.tsx"), "subscribeLive")
+
+	// TOPICS is the whole contract: addEventListener binds per NAME, so a server
+	// topic absent from this list is INVISIBLE — never received, not merely
+	// unstyled (VAL-NOTIF-006 / VAL-CROSS-006). Every listed topic also needs a
+	// summarize() case, or it renders the generic "<name> event" placeholder.
+	for _, topic := range []string{
+		"fleet-tile", "dev-revoked", "fleet-summary", "freeze", "rollout",
+		"assignment-changed", "inbox", "chat", "notification",
+	} {
+		mustContain(t, "live.ts", live, "'"+topic+"'")
+		if !strings.Contains(live, "case '"+topic+"':") {
+			t.Errorf("live.ts lists SSE topic %q in TOPICS but has no summarize() case — it will render the generic %q placeholder instead of an honest summary", topic, topic+" event")
+		}
+	}
 }
 
 // TestV2I18nCheck runs web2/test/i18n_check.ts under node (VAL-UI-007) — the t()

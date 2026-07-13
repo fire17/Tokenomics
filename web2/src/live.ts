@@ -21,7 +21,13 @@ export const liveEvents = signal<LiveEvent[]>([]);
 export const liveConnected = signal(false);
 
 // The named topics the fleet bus emits (mirrors v1 web/src/sse.ts handlers).
-const TOPICS = ['fleet-tile', 'dev-revoked', 'fleet-summary', 'freeze', 'rollout', 'assignment-changed', 'inbox', 'chat'];
+// THIS LIST IS THE WHOLE CONTRACT: addEventListener is bound per name below, so a
+// server topic that is NOT listed here is INVISIBLE to the SPA — it is never received,
+// not merely unstyled. Any new server-side topic MUST be added here (and given a
+// summarize() case) or it silently does nothing. 'notification' is listed ahead of its
+// emitter (W-NOTIF, GET /v1/notifications still 501): listening for a topic nobody
+// emits yet is inert, so the listener can land before the server side does.
+const TOPICS = ['fleet-tile', 'dev-revoked', 'fleet-summary', 'freeze', 'rollout', 'assignment-changed', 'inbox', 'chat', 'notification'];
 
 const MAX = 40;
 let es: EventSource | null = null;
@@ -39,6 +45,11 @@ function summarize(name: string, d: Record<string, unknown> | null): { kind: str
       ? { kind: 'alert', tag: 'HALT', msg: `rollout halted: ${(d?.reason as string) || 'unspecified'}` }
       : { kind: 'deploy', tag: 'DEPLOY', msg: `rollout ${(d?.assignment_id as string) || ''} ${d?.pct ?? ''}%`.trim() };
     case 'chat': return { kind: 'chat', tag: 'CHAT', msg: dev ? `message from ${dev}` : 'device message' };
+    case 'assignment-changed': return { kind: 'deploy', tag: 'ASSIGN', msg: dev ? `assignment changed for ${dev}` : 'assignment changed' };
+    case 'inbox': return { kind: 'chat', tag: 'INBOX', msg: dev ? `inbox activity from ${dev}` : 'inbox activity' };
+    case 'notification': return { kind: 'alert', tag: 'NOTIFY', msg: (d?.title as string) || (d?.message as string) || 'notification' };
+    // Forward-tolerant: an unrecognized topic is summarized generically, never dropped
+    // and never fabricated (mirrors v1 sse.ts).
     default: return { kind: name, tag: name.slice(0, 6).toUpperCase(), msg: `${name} event` };
   }
 }

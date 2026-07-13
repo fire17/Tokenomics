@@ -10,7 +10,7 @@ import { ExpandedBar } from '../bar/spine.js';
 import { PreviewPill } from '../wired.js';
 import { navigate } from '../router.js';
 import { Sparkline } from '../pulse/sparkline.js';
-import { fetchSpend, burn, anomalyRail, nextBestAction, recentActivity, type SpendState } from '../pulse/data.js';
+import { fetchSpend, burn, anomalyRail, nextBestAction, type SpendState } from '../pulse/data.js';
 import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import { t, fmtNumber, fmtPercent, fmtCurrency, fmtDate } from '../i18n.js';
 
@@ -124,16 +124,19 @@ function ActivityFeed() {
   // Join the shared live SSE channel; it closes when the last consumer unmounts.
   useEffect(() => subscribeLive(), []);
   const now = Date.now();
-  const live = liveConnected.value && liveEvents.value.length > 0;
-  const rows = live ? liveEvents.value : recentActivity(now);
+  // SSE ONLY. No mock fallback: a silent channel renders the empty state, never a
+  // fabricated feed (ADR-E1 — see the note in pulse/data.ts). The pill tracks the
+  // CONNECTION, so it stays honest both before and after wired.tsx flips this key.
+  const connected = liveConnected.value;
+  const rows = liveEvents.value;
   return (
     <section class="panel activity-feed" aria-label={t('pulse.activity')}>
       <div class="panel-head">
         <h2>{t('pulse.activity')}</h2>
-        {live ? <span class="live-dot">{t('pulse.spend.live')}</span> : <PreviewPill surface="pulse.activity" />}
+        {connected ? <span class="live-dot">{t('pulse.spend.live')}</span> : <PreviewPill surface="pulse.activity" />}
       </div>
       {rows.length === 0 ? (
-        <p class="muted">{t('pulse.activityEmpty')}</p>
+        <p class="muted" role="status">{t('pulse.activityEmpty')}</p>
       ) : (
         <ul class="activity-list">
           {rows.map((e) => (

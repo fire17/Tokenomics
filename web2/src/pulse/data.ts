@@ -86,26 +86,16 @@ export function nextBestAction(): Nba {
   return best ?? { id: '', label: '', effective: 1 };
 }
 
-// ---- PREVIEW: recent fleet activity ---------------------------------------------
-// Mirrors the v1 LiveEvent shape (web/src/store.tsx) so wiring the shared SSE
-// channel later (W1/live) is a drop-in swap — see wired.ts 'pulse.activity'.
-export interface ActivityEvent {
-  seq: number;
-  kind: string; // deploy|approve|drift|revoke|mult|alert|freeze|enroll
-  tag: string;
-  msg: string;
-  at: number;
-}
-
-/** A small deterministic recent-activity list for the preview feed. Not live. */
-export function recentActivity(now: number = Date.parse('2026-07-12T09:00:00Z')): ActivityEvent[] {
-  const mins = (m: number) => now - m * 60_000;
-  const rows: Array<[string, string, string, number]> = [
-    ['enroll', 'ENROLL', 'mac-studio-07 enrolled (usage-consent on)', mins(4)],
-    ['deploy', 'DEPLOY', 'v0.1.28 ring-1 → 12 devices converged', mins(19)],
-    ['approve', 'APPROVE', 'org-default config change co-signed (four-eyes)', mins(52)],
-    ['mult', 'MULT', 'fleet multiplier ticked ×1.31 → ×1.34', mins(88)],
-    ['alert', 'ALERT', 'apply-error spike on 2 devices — auto-annotated', mins(140)],
-  ];
-  return rows.map(([kind, tag, msg, at], i) => ({ seq: rows.length - i, kind, tag, msg, at }));
-}
+// ---- Fleet activity: SSE ONLY, never fabricated ----------------------------------
+// There is deliberately NO mock activity feed here. The activity panels read the
+// shared live channel (web2/src/live.ts -> GET /v1/fleet/events) and render an
+// honest empty state when it is silent.
+//
+// A hardcoded fixture feed used to live here and was rendered as a FALLBACK
+// whenever SSE was down. That was a latent lie: PreviewPill returns null the moment
+// wired.tsx flips 'pulse.activity' to 'live' (wired.tsx:72), so the flip alone would
+// have promoted five invented rows (fake enrolments, deploys, multiplier ticks) to
+// unmarked fact. Deleted, not pilled — the honesty creed (ADR-E1): an empty channel
+// says nothing, it does not invent. Do NOT reintroduce a fallback feed; seed the
+// panel from GET /v1/activity (W-NOTIF) once that handler stops returning 501.
+// A guard test in cmd/tokenomicsd/w2v2_guard_test.go fails if a fixture comes back.
