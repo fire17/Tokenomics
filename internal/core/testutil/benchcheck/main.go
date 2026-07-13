@@ -13,9 +13,63 @@ import (
 
 	"tokenomics/internal/core/cache"
 	"tokenomics/internal/core/data"
+	"tokenomics/internal/core/detect"
 	"tokenomics/internal/core/engine"
 	"tokenomics/internal/core/testutil/perfbudget"
 )
+
+// hermeticSources pins Assemble's detection Home to a temp dir seeded with the
+// COMMITTED representative corpus (internal/core/data/testdata/{claude,codex} →
+// $TMP/.claude, $TMP/.codex). The budgets were silently measuring the live
+// ~/.claude of whoever ran the gate — an unbounded input that grew past the
+// budget from ordinary product usage (observed 2026-07-13: 1.6GB of transcripts
+// → 655ms, while an empty HOME measured 121ms; the last-green baseline commit
+// "regressed" identically, proving the input, not the code, moved). A budget is
+// only meaningful over a pinned corpus.
+var hermeticSrcs *detect.Sources
+
+func hermeticSources() *detect.Sources {
+	if hermeticSrcs != nil {
+		return hermeticSrcs
+	}
+	home := mustTemp()
+	for src, dst := range map[string]string{
+		"internal/core/data/testdata/claude": ".claude",
+		"internal/core/data/testdata/codex":  ".codex",
+	} {
+		if err := copyTree(src, filepath.Join(home, dst)); err != nil {
+			fmt.Fprintf(os.Stderr, "benchcheck: seed corpus %s: %v\n", src, err)
+			os.Exit(2)
+		}
+	}
+	// The native data provider resolves ~ via os.UserHomeDir itself (it doesn't
+	// flow through detect.Sources), so pin the process HOME too — benchcheck is
+	// a standalone binary, the env is ours.
+	os.Setenv("HOME", home)
+	os.Setenv("USERPROFILE", home) // windows spelling
+	s := detect.DefaultSources()
+	s.Home = home
+	hermeticSrcs = &s
+	return hermeticSrcs
+}
+
+func copyTree(src, dst string) error {
+	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, b, 0o644)
+	})
+}
 
 func main() {
 	reg, err := perfbudget.Load("bench-budgets.json")
@@ -138,6 +192,9 @@ func stubOptions() engine.Options {
 	return engine.Options{
 		ToolVersion: "benchcheck",
 		Now:         time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC),
+		// Hermetic: pin detection to the committed corpus, never the live
+		// $HOME (see hermeticSources — live transcripts grow without bound).
+		DetectSources: hermeticSources(),
 	}
 }
 
