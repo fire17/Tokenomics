@@ -66,6 +66,7 @@ const (
 // bySection band uniformly regardless of plane, and reads quality separately.
 type Plane string
 
+// The three planes: token reduction, $/token reduction, and yield lift.
 const (
 	PlaneConsumption Plane = "consumption"
 	PlanePrice       Plane = "price"
@@ -113,6 +114,7 @@ func ComposeBands(a, b Band) Band {
 // Claim selects which of the three levels to read out.
 type Claim string
 
+// The three claim levels, most to least aggressive.
 const (
 	ClaimOptimistic Claim = "optimistic"
 	ClaimRealistic  Claim = "realistic"
@@ -224,7 +226,7 @@ func NormalizeWeights(sections []Section) []Section {
 	}
 	out := make([]Section, len(sections))
 	for i, s := range sections {
-		s.Weight = s.Weight / total
+		s.Weight /= total
 		out[i] = s
 	}
 	return out

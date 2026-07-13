@@ -45,8 +45,10 @@ func TestScalarConversions(t *testing.T) {
 func TestCompoundingTwoHalves(t *testing.T) {
 	one := []Section{{ID: "all", Label: "All", Weight: 1}}
 	half := func(id string) Method {
-		return Method{ID: id, Label: id, Plane: PlaneConsumption, Provenance: ProvMeasured,
-			BySection: map[string]Band{"all": BandFromPct(0.5, 0.5, 0.5)}}
+		return Method{
+			ID: id, Label: id, Plane: PlaneConsumption, Provenance: ProvMeasured,
+			BySection: map[string]Band{"all": BandFromPct(0.5, 0.5, 0.5)},
+		}
 	}
 	r := Evaluate(one, []Method{half("a"), half("b")}, ClaimRealistic)
 	assertApprox(t, "two 50% recs compound to 75%", r.SavingsPct, 0.75)
@@ -58,8 +60,10 @@ func TestSembleSectionedExample(t *testing.T) {
 		{ID: "grepfind", Label: "grep/find", Weight: 0.15},
 		{ID: "rest", Label: "everything else", Weight: 0.85},
 	})
-	semble := Method{ID: "semble", Label: "Semble", Plane: PlaneConsumption, Provenance: ProvMeasured,
-		BySection: map[string]Band{"grepfind": BandFromPct(0.9, 0.9, 0.9)}}
+	semble := Method{
+		ID: "semble", Label: "Semble", Plane: PlaneConsumption, Provenance: ProvMeasured,
+		BySection: map[string]Band{"grepfind": BandFromPct(0.9, 0.9, 0.9)},
+	}
 	s := Evaluate(bar, []Method{semble}, ClaimRealistic)
 	assertApprox(t, "Semble overall savings ~= 13.5%", s.SavingsPct, 0.135)
 	assertApprox(t, "Semble overall multiplier ~= x1.156", s.Multiplier, 1/0.865)
@@ -70,9 +74,11 @@ func TestSembleSectionedExample(t *testing.T) {
 func TestQualityPlaneNetWin(t *testing.T) {
 	one := []Section{{ID: "all", Label: "All", Weight: 1}}
 	q := QualityBand(1.5, 1.5, 1.5)
-	m := Method{ID: "deepthink", Label: "more reasoning", Plane: PlaneQuality, Provenance: ProvAssumed,
+	m := Method{
+		ID: "deepthink", Label: "more reasoning", Plane: PlaneQuality, Provenance: ProvAssumed,
 		BySection: map[string]Band{"all": {Proven: 1.2, Realistic: 1.2, Optimistic: 1.2}},
-		Quality:   &q}
+		Quality:   &q,
+	}
 	e := Evaluate(one, []Method{m}, ClaimRealistic)
 	assertApprox(t, "quality method consumes more (R=1.2)", e.Remaining, 1.2)
 	assertApprox(t, "quality method E = q/R = 1.25 (net win)", e.EffectiveEfficiency, 1.25)
@@ -80,8 +86,10 @@ func TestQualityPlaneNetWin(t *testing.T) {
 
 func TestBandsSeparateCleanly(t *testing.T) {
 	one := []Section{{ID: "all", Label: "All", Weight: 1}}
-	ranged := Method{ID: "r", Label: "ranged", Plane: PlaneConsumption, Provenance: ProvVendorClaimed,
-		BySection: map[string]Band{"all": BandFromPct(0.4, 0.6, 0.8)}}
+	ranged := Method{
+		ID: "r", Label: "ranged", Plane: PlaneConsumption, Provenance: ProvVendorClaimed,
+		BySection: map[string]Band{"all": BandFromPct(0.4, 0.6, 0.8)},
+	}
 	opt, real, prov := EvaluateBands(one, []Method{ranged})
 	assertApprox(t, "proven band savings == 40%", prov.SavingsPct, 0.4)
 	assertApprox(t, "realistic band savings == 60%", real.SavingsPct, 0.6)
@@ -93,8 +101,10 @@ func TestBandsSeparateCleanly(t *testing.T) {
 
 func TestIdentityNoOp(t *testing.T) {
 	one := []Section{{ID: "all", Label: "All", Weight: 1}}
-	noop := Method{ID: "n", Label: "noop", Plane: PlaneConsumption, Provenance: ProvMeasured,
-		BySection: map[string]Band{"all": IdentityBand()}}
+	noop := Method{
+		ID: "n", Label: "noop", Plane: PlaneConsumption, Provenance: ProvMeasured,
+		BySection: map[string]Band{"all": IdentityBand()},
+	}
 	assertApprox(t, "identity method changes nothing", Evaluate(one, []Method{noop}, ClaimRealistic).SavingsPct, 0)
 }
 

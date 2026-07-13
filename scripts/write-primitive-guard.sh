@@ -18,8 +18,9 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
 PATTERN='\b(os\.(WriteFile|Create|OpenFile|Mkdir|MkdirAll|Rename|Remove|RemoveAll)|ioutil\.WriteFile)\b'
 
 # Allowlisted files (exact repo-relative paths). Keep sorted; annotate the WHY.
-ALLOW_RE='^(cmd/sbom/main\.go|cmd/tokenomics/agent_sync\.go|cmd/tokenomics/apply_exec\.go|cmd/tokenomicsd/apigen\.go|cmd/tokenomicsd/web\.go|internal/consent/consent\.go|internal/core/cache/cache\.go|internal/core/msg/store\.go|internal/enroll/enroll\.go|internal/enroll/keystore\.go|internal/selfupdate/selfupdate\.go|internal/store/admin\.go|internal/store/persist\.go)$'
-#   cmd/sbom, cmd/tokenomicsd/{apigen,web}      : build/dev tooling + generated-artifact + SPA static writes (by design)
+ALLOW_RE='^(cmd/sbom/main\.go|cmd/tokenomics/agent_sync\.go|cmd/tokenomics/apply_exec\.go|cmd/tokenomicsd/apigen\.go|cmd/tokenomicsd/web\.go|cmd/tokenomicsd/web2\.go|internal/consent/consent\.go|internal/core/cache/cache\.go|internal/core/msg/store\.go|internal/enroll/enroll\.go|internal/enroll/keystore\.go|internal/selfupdate/selfupdate\.go|internal/store/admin\.go|internal/store/persist\.go)$'
+#   cmd/sbom, cmd/tokenomicsd/{apigen,web,web2} : build/dev tooling + generated-artifact + SPA static writes (by design;
+#                                                 web2.go is the v2 esbuild driver — //go:build ignore, same class as web.go)
 #   cmd/tokenomics/agent_sync                   : agent-mode local sync (safeio-migrate candidate)
 #   cmd/tokenomics/apply_exec                   : flock lock-file handle at safeio.ConfigPath("apply.lock") — needs an
 #                                                 open FD for syscall.Flock, which safeio's atomic-write API can't give

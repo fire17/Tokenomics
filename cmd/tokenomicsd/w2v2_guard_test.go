@@ -556,7 +556,7 @@ func TestV2FleetHeatAndHonesty(t *testing.T) {
 	mustContain(t, "heatboard.tsx", heat, `<li key=`)
 
 	fleet := readRepoFile(t, "web2/src/views/fleet.tsx")
-	mustContain(t, "fleet.tsx", fleet, `function Head({ live }`)       // LIVE is a prop, not hardcoded
+	mustContain(t, "fleet.tsx", fleet, `function Head({ live }`)         // LIVE is a prop, not hardcoded
 	mustContain(t, "fleet.tsx", fleet, `{live ? <span class="live-dot"`) // gated render
-	mustContain(t, "fleet.tsx", fleet, `<Head live />`)                // only the ok branch passes live
+	mustContain(t, "fleet.tsx", fleet, `<Head live />`)                  // only the ok branch passes live
 }
