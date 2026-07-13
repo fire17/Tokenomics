@@ -125,19 +125,29 @@ function YAxis({ g, min, max, fmt, ticks }: { g: Geom; min: number; max: number;
   );
 }
 
-function XLabels({ g, labels }: { g: Geom; labels: string[] }) {
-  const p = plot(g);
-  // Thin the labels so they never collide: show at most ~8 — and NEVER force the last
-  // tick when the stride already put one right next to it (that collision was the
-  // unreadable overlap at the right edge of every windowed chart).
-  const stepN = Math.ceil(labels.length / 8);
-  const last = labels.length - 1;
+/** Thin an axis to at most ~8 ticks so labels never collide, and NEVER force the
+ *  last tick when the stride already put one right next to it (that collision was
+ *  the unreadable overlap at the right edge of every windowed chart).
+ *
+ *  Shared by BOTH axis renderers on purpose: StackedBars used to label every
+ *  group, so a 30-day window printed 30 dates into an unreadable smear while the
+ *  LineChart beside it strided correctly. One rule, one place — the two axes
+ *  cannot drift apart again. */
+export function tickVisible(n: number): (i: number) => boolean {
+  const stepN = Math.max(1, Math.ceil(n / 8));
+  const last = n - 1;
   const lastStrided = last - (last % stepN);
   const showLast = last - lastStrided >= Math.ceil(stepN / 2);
+  return (i: number) => i % stepN === 0 || (i === last && showLast);
+}
+
+function XLabels({ g, labels }: { g: Geom; labels: string[] }) {
+  const p = plot(g);
+  const visible = tickVisible(labels.length);
   return (
     <g class="kit-axis" aria-hidden="true">
       {labels.map((lab, i) => {
-        if (i % stepN !== 0 && !(i === last && showLast)) return null;
+        if (!visible(i)) return null;
         const x = scale(i, 0, Math.max(1, labels.length - 1), p.x0, p.x1);
         return <text key={i} x={x} y={p.y0 + 16} class="kit-tick" text-anchor="middle">{lab}</text>;
       })}
@@ -271,6 +281,11 @@ export function StackedBars({ groups, height = 220, fmtY = (v) => String(Math.ro
   const bw = (p.x1 - p.x0) / Math.max(1, groups.length);
   const Y = (v: number) => scale(v, 0, max, p.y0, p.y1);
   const segColors = (gr: StackGroup) => gr.segments.map((s, i) => s.color ?? sec(i));
+  // Every group used to print its label; a 30-day window smeared 30 dates into an
+  // illegible band. Stride them exactly like the LineChart axis. The bars, the
+  // tooltip and the sr-only table still carry EVERY group — only the drawn ticks
+  // thin out, so no data goes missing (VAL-UI-CHART-TICKS).
+  const tickShown = tickVisible(groups.length);
 
   return (
     <ChartFrame
@@ -298,7 +313,9 @@ export function StackedBars({ groups, height = 220, fmtY = (v) => String(Math.ro
                       ) })} />
                   );
                 })}
-                <text x={cx} y={p.y0 + 16} class="kit-tick" text-anchor="middle" aria-hidden="true">{gr.label}</text>
+                {tickShown(gi) && (
+                  <text x={cx} y={p.y0 + 16} class="kit-tick" text-anchor="middle" aria-hidden="true">{gr.label}</text>
+                )}
               </g>
             );
           })}
