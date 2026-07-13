@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -59,8 +60,15 @@ const (
 // live applied/failed tallies. Durations are carried internally and rendered as
 // seconds in the JSON view (ringView).
 type RingState struct {
-	Name      string    `json:"name"`
-	Selector  string    `json:"selector"` // "*" | "team:<id>" | "dev:<id>"
+	Name     string `json:"name"`
+	Selector string `json:"selector"` // "*" | "team:<id>" | "dev:<id>" | "tag:<t>" | "segment:<id>"
+	// Pct optionally narrows the ring to a fraction (0,1] of what Selector resolves to
+	// — the canary ring ("10% of the fleet, then everyone"). Zero means "no truncation",
+	// so it is purely additive. The truncation is applied in resolveRingMembers ALONE,
+	// which is what both the four-eyes gate and the engine call: if the gate measured
+	// the untruncated set and the engine deployed a truncated one (or vice versa), the
+	// blast radius approved would not be the blast radius shipped.
+	Pct       float64   `json:"pct,omitempty"`
 	Members   []string  `json:"members"`
 	Applied   []string  `json:"applied"`
 	Failed    []string  `json:"failed"`
@@ -86,9 +94,14 @@ type RolloutStatus struct {
 	CurrentRing  int          `json:"current_ring"`
 	Reason       string       `json:"reason,omitempty"`
 	ApprovalID   string       `json:"approval_id,omitempty"`
-	CreatedBy    string       `json:"created_by,omitempty"`
-	CreatedAt    time.Time    `json:"created_at"`
-	UpdatedAt    time.Time    `json:"updated_at"`
+	// StartAt defers ring0 to a maintenance window. It gates the DEPLOY, never the
+	// four-eyes approval: a scheduled fleet-wide rollout queues its approval at create
+	// time and simply waits for both (approved AND due), because an approval collected
+	// after the deploy has already begun approves nothing.
+	StartAt   time.Time `json:"start_at,omitempty"`
+	CreatedBy string    `json:"created_by,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // ---- create/list/status/abort HTTP surface ---------------------------------
@@ -96,7 +109,8 @@ type RolloutStatus struct {
 // ringSpecReq is one ring in a rollout create request.
 type ringSpecReq struct {
 	Name             string  `json:"name"`
-	Selector         string  `json:"selector"` // "*" | "team:<id>" | "dev:<id>"
+	Selector         string  `json:"selector"`      // "*" | "team:<id>" | "dev:<id>" | "tag:<t>" | "segment:<id>"
+	Pct              float64 `json:"pct,omitempty"` // (0,1] — canary fraction of what Selector resolves to
 	DwellSeconds     int     `json:"dwell_s,omitempty"`
 	TimeoutSeconds   int     `json:"timeout_s,omitempty"`
 	SuccessThreshold float64 `json:"success_threshold,omitempty"`
@@ -107,14 +121,19 @@ type ringSpecReq struct {
 // rings is empty a single ring is synthesized from target. Target is the
 // blast-radius key for the four-eyes gate ("*" ⇒ distinct-approver required).
 type rolloutReq struct {
-	ConfigID         string        `json:"config_id"`
-	Rev              string        `json:"rev"`
-	Target           string        `json:"target"`
-	Rings            []ringSpecReq `json:"rings,omitempty"`
-	DwellSeconds     int           `json:"dwell_s,omitempty"`
-	TimeoutSeconds   int           `json:"timeout_s,omitempty"`
-	SuccessThreshold float64       `json:"success_threshold,omitempty"`
-	FailureThreshold float64       `json:"failure_threshold,omitempty"`
+	ConfigID string        `json:"config_id"`
+	Rev      string        `json:"rev"`
+	Target   string        `json:"target"`
+	Rings    []ringSpecReq `json:"rings,omitempty"`
+	// StartAt optionally defers ring0 (the maintenance-window rollout). Zero means
+	// "start now", so scheduling is opt-in. It defers the DEPLOY, never the four-eyes
+	// gate: a scheduled fleet-wide rollout still parks for its second approver at
+	// create time, because an approval collected after the fact approves nothing.
+	StartAt          time.Time `json:"start_at,omitempty"`
+	DwellSeconds     int       `json:"dwell_s,omitempty"`
+	TimeoutSeconds   int       `json:"timeout_s,omitempty"`
+	SuccessThreshold float64   `json:"success_threshold,omitempty"`
+	FailureThreshold float64   `json:"failure_threshold,omitempty"`
 }
 
 // handleCreateRollout answers POST /v1/rollouts. It requires CapDeploy. A
@@ -150,20 +169,29 @@ func (s *Server) handleCreateRollout(w http.ResponseWriter, r *http.Request) {
 		Rev:       body.Rev,
 		Target:    body.Target,
 		Rings:     rings,
+		StartAt:   body.StartAt,
 		CreatedBy: p.Sub,
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
 
 	// Four-eyes gate on EFFECT, not on spelling. A literal `Target == "*"` test reads
-	// the request's wording; fleetWideEffect resolves the target against live fleet
-	// membership and asks what it actually REACHES. Once an org-default team exists
-	// (VAL-TEAM-006), `team:<org-default>` addresses every device while never spelling
-	// "*", so the literal test would wave a whole-fleet rollout through on ONE approver
-	// — CanTarget cannot catch it (it returns true for any target a fleet-scoped
-	// principal names). This is the single chokepoint every fleet-reaching mutation
-	// shares (fleetwide.go); rollout-create was the one handler still deriving it.
-	if s.fleetWideEffect(r.Context(), s.resolveMembers(r.Context(), body.Target)) {
+	// the request's wording; fleetWideEffect resolves membership and asks what the
+	// rollout actually REACHES. Once an org-default team exists (VAL-TEAM-006),
+	// `team:<org-default>` addresses every device while never spelling "*", so the
+	// literal test would wave a whole-fleet rollout through on ONE approver — CanTarget
+	// cannot catch it (it returns true for any target a fleet-scoped principal names).
+	// This is the single chokepoint every fleet-reaching mutation shares (fleetwide.go).
+	//
+	// REACH IS THE UNION OVER RINGS, NOT Target. Target is a label; the RINGS are what
+	// gets deployed to (startRollout resolves ring.Selector, not Target). Gating on
+	// Target alone left a back door wide enough to drive the whole fleet through:
+	// `{"target":"dev:d1","rings":[{"selector":"*"}]}` — the narrowest target the API
+	// can express, carrying a ring that addresses every device. It passed the gate as
+	// obviously-scoped and deployed fleet-wide on one approver, with the audit row
+	// reading `target: dev:d1`. Same bug class as the whole-fleet team, one field over.
+	reach := s.rolloutReach(r.Context(), body.Target, rings)
+	if s.fleetWideEffect(r.Context(), reach) {
 		// Fleet-wide four-eyes gate: queue a distinct-approver approval and park the
 		// rollout pending. The engine promotes it to ring0 once co-signed.
 		appr, err := s.store.CreateApproval(r.Context(), store.Approval{
@@ -188,9 +216,26 @@ func (s *Server) handleCreateRollout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Scoped rollout: authorize within the principal's team scope, then start.
-	if !p.CanTarget(CapDeploy, body.Target) {
-		writeError(w, r, http.StatusForbidden, "rollout target outside your team scope")
+	// Scoped rollout: authorize EVERY selector that resolves to devices, not just the
+	// one the request calls "target". Authorizing Target alone let a team-scoped admin
+	// name their own team (authorized) and carry a ring selecting a foreign team —
+	// deploying outside their scope while the check looked the other way.
+	for _, sel := range append([]string{body.Target}, ringSelectors(rings)...) {
+		if !p.CanTarget(CapDeploy, sel) {
+			writeError(w, r, http.StatusForbidden, "rollout target outside your team scope")
+			return
+		}
+	}
+	// A scheduled rollout parks until its window opens; the engine starts it on the
+	// tick that passes StartAt. It is NOT "running" in the meantime — reporting it as
+	// running would show a deploy in flight that has touched nothing.
+	if !startAtOK(ro, now) {
+		ro.State = RolloutPending
+		s.storeRollout(ro)
+		s.rolloutMu.Lock()
+		view := s.rolloutView(ro)
+		s.rolloutMu.Unlock()
+		writeJSON(w, r, http.StatusAccepted, view)
 		return
 	}
 	s.storeRollout(ro)
@@ -292,6 +337,7 @@ func (s *Server) buildRings(body rolloutReq) ([]*RingState, error) {
 		rings = append(rings, &RingState{
 			Name:     name,
 			Selector: sel,
+			Pct:      clampFrac(sp.Pct),
 			State:    ringPending,
 			Dwell:    pickDwell(sp.DwellSeconds, body.DwellSeconds),
 			Timeout:  pickTimeout(sp.TimeoutSeconds, body.TimeoutSeconds),
@@ -300,6 +346,72 @@ func (s *Server) buildRings(body rolloutReq) ([]*RingState, error) {
 		})
 	}
 	return rings, nil
+}
+
+// rolloutReach is the rollout's true blast radius: every device any ring will touch,
+// unioned with the declared target. It is what the four-eyes gate measures, because a
+// rollout deploys to its RINGS — Target is only the label the request chose for
+// itself, and a label cannot be trusted to describe a reach.
+//
+// A selector resolveMembers cannot expand contributes nothing, which is safe ONLY
+// because validSelector and resolveMembers are kept in lockstep (see below): an
+// unexpandable selector is rejected at the door rather than silently reaching nothing
+// and looking scoped.
+func (s *Server) rolloutReach(ctx context.Context, target string, rings []*RingState) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(devs []string) {
+		for _, dev := range devs {
+			if !seen[dev] {
+				seen[dev] = true
+				out = append(out, dev)
+			}
+		}
+	}
+	// The target contributes its own resolution: a rollout is authorized and audited
+	// against it, and buildRings synthesizes ring0 from it when no rings are given.
+	add(s.resolveMembers(ctx, target))
+	for _, ring := range rings {
+		add(s.resolveRingMembers(ctx, ring)) // pct-truncated — the set that really ships
+	}
+	return out
+}
+
+// resolveRingMembers is the ONE place a ring's membership is decided: resolve the
+// selector, then apply Pct. Both the four-eyes gate (via rolloutReach) and the engine
+// (via startRollout) call it, so the set that gets approved is by construction the set
+// that gets deployed to. Two separate derivations would be two chances to disagree,
+// and the disagreement would be discovered in production.
+//
+// Truncation is DETERMINISTIC (sorted device ids, take the first ceil(pct·n)): a
+// canary ring must be reproducible — the same 10% every tick, or the ring's tallies
+// count different devices on every evaluation and the thresholds mean nothing. Any
+// pct in (0,1) keeps at least ONE device: a 1%-of-3-devices canary that rounds down to
+// zero would sail through as a vacuously-successful ring and promote straight to the
+// next one, which is the opposite of what a canary is for.
+func (s *Server) resolveRingMembers(ctx context.Context, ring *RingState) []string {
+	members := s.resolveMembers(ctx, ring.Selector)
+	pct := clampFrac(ring.Pct)
+	if pct <= 0 || pct >= 1 || len(members) == 0 {
+		return members
+	}
+	sorted := append([]string(nil), members...)
+	sort.Strings(sorted)
+	n := int(math.Ceil(pct * float64(len(sorted))))
+	if n < 1 {
+		n = 1
+	}
+	return sorted[:n]
+}
+
+// ringSelectors lists each ring's selector — every string that will be resolved to
+// devices at start, and therefore every string that must be authorized.
+func ringSelectors(rings []*RingState) []string {
+	out := make([]string, 0, len(rings))
+	for _, ring := range rings {
+		out = append(out, ring.Selector)
+	}
+	return out
 }
 
 func validSelector(sel string) bool {
@@ -399,13 +511,26 @@ func (s *Server) evaluateRollouts(ctx context.Context, now time.Time) {
 // co-signed, or aborts it if the approval was rejected/expired. Caller holds
 // rolloutMu.
 func (s *Server) maybeStartPending(ctx context.Context, ro *RolloutStatus, now time.Time) {
+	// A rollout can be pending on TWO independent gates — a four-eyes approval and a
+	// scheduled window — and it must clear BOTH. Treating them as one (start as soon as
+	// approved; or start as soon as due) would let a scheduled fleet-wide rollout
+	// deploy on its window without its second approver, or an approved one jump its
+	// maintenance window.
+	if ro.ApprovalID == "" {
+		if startAtOK(ro, now) {
+			s.startRollout(ctx, ro, now)
+		}
+		return
+	}
 	appr, err := s.store.Approval(ctx, ro.ApprovalID)
 	if err != nil {
 		return // approval not yet resolvable; retry next tick
 	}
 	switch appr.State {
 	case "approved":
-		s.startRollout(ctx, ro, now)
+		if startAtOK(ro, now) {
+			s.startRollout(ctx, ro, now)
+		}
 	case "rejected":
 		ro.State = RolloutRolledBack
 		ro.Reason = "four-eyes approval rejected"
@@ -417,9 +542,11 @@ func (s *Server) maybeStartPending(ctx context.Context, ro *RolloutStatus, now t
 // targeting (deterministic), marks the rollout running, and enters the first
 // ring. Caller must hold rolloutMu (or hold the rollout exclusively at create).
 func (s *Server) startRollout(ctx context.Context, ro *RolloutStatus, now time.Time) {
-	// Snapshot membership for ALL rings up front so progression pct is stable.
+	// Snapshot membership for ALL rings up front so progression pct is stable. This is
+	// the SAME resolver the four-eyes gate measured reach with (resolveRingMembers,
+	// pct included) — the set approved is the set deployed to.
 	for _, ring := range ro.Rings {
-		ring.Members = s.resolveMembers(ctx, ring.Selector)
+		ring.Members = s.resolveRingMembers(ctx, ring)
 	}
 	ro.State = RolloutRunning
 	ro.CurrentRing = 0
