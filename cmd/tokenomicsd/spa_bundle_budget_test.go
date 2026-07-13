@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -259,4 +260,30 @@ func TestSPAViewCssSplit(t *testing.T) {
 		mustContain(t, "lazyviews.tsx", lazy, "'"+v+"'")
 	}
 	mustContain(t, "viewcss.ts", readRepoFile(t, "web/src/viewcss.ts"), "export function loadViewCss")
+}
+
+// TestSPAOnlyLandingRouteIsEager pins board #15's invariant: HomeView ("/") is the
+// ONLY route view the router may import statically. Every other view must come from
+// lazyviews.tsx, or it lands back in the eager chunk and re-inflates first paint —
+// which is exactly what happened before: eight views shared one 13.9 KB gz chunk of
+// which a first paint executes exactly one. Adding a `import { XView } from
+// './views/x.jsx'` to router.tsx is the regression this catches.
+func TestSPAOnlyLandingRouteIsEager(t *testing.T) {
+	router := readRepoFile(t, "web/src/router.tsx")
+	staticViewImport := regexp.MustCompile(`(?m)^import\s+\{\s*(\w+)\s*\}\s+from\s+'\./views/`)
+	for _, m := range staticViewImport.FindAllStringSubmatch(router, -1) {
+		if m[1] != "HomeView" {
+			t.Errorf("router.tsx statically imports %s from ./views/ — only HomeView (the landing route) may be eager; route it through lazyviews.tsx", m[1])
+		}
+	}
+
+	// The lazy harness actually carries them.
+	lazy := readRepoFile(t, "web/src/lazyviews.tsx")
+	for _, v := range []string{
+		"FleetView", "UsageView", "EnrollView", "SuggestionsView", "RolloutView",
+		"ApprovalsView", "TeamsView", "SimulatorView", "ConfigsView", "DeployView",
+		"AuditView", "DevDetailView", "DevSkillsView", "SkillView",
+	} {
+		mustContain(t, "lazyviews.tsx", lazy, "export const "+v+" = lazyView")
+	}
 }

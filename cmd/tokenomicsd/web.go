@@ -186,6 +186,15 @@ func main() {
 	// view) — and NOT the lazy view chunks (configs/deploy/detail/skills/audit),
 	// which are fetched only on navigation. Derived from esbuild's metafile so it
 	// stays correct as the chunk graph changes.
+	// Persist esbuild's metafile next to the bundle. It is the ONLY honest source for
+	// "what is actually on first paint and why" (which module pulled which chunk in),
+	// so the bundle-diet work reads it instead of guessing from file names. dist/ is
+	// generated + gitignored, so this costs the repo nothing.
+	if err := os.WriteFile(filepath.Join(distDir, "metafile.json"), []byte(result.Metafile), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "write metafile: %v\n", err)
+		os.Exit(1)
+	}
+
 	if err := writeInitialManifest(distDir, result.Metafile); err != nil {
 		fmt.Fprintf(os.Stderr, "write initial manifest: %v\n", err)
 		os.Exit(1)

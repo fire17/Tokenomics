@@ -9,25 +9,27 @@ import type { ComponentChildren } from 'preact';
 import { signal } from '@preact/signals';
 import { t } from './i18n.js';
 // Initial / light views load eagerly (home + fleet are landing surfaces).
+// HomeView is the landing route ("/") — it is the one view a first paint actually
+// renders, so it alone stays statically imported.
 import { HomeView } from './views/home.jsx';
-import { FleetView } from './views/fleet.jsx';
-import { UsageView } from './views/usage.jsx';
-import { EnrollView } from './views/enroll.jsx';
-import { SuggestionsView } from './views/suggestions.jsx';
-import { RolloutView } from './views/rollout.jsx';
-import { ApprovalsView } from './views/approvals.jsx';
-import { TeamsView } from './views/teams.jsx';
-// Heavy, non-initial-route views are code-split (VAL-SPA-004): loaded on first
-// navigation via dynamic import(). Same names + prop shapes as the real views,
-// so the routing below is unchanged. See lazyviews.tsx.
+// EVERY other route view is code-split (VAL-SPA-004): loaded on first navigation via
+// dynamic import(). Same names + prop shapes as the real views, so the routing below
+// is unchanged. See lazyviews.tsx.
 import {
+  ApprovalsView,
   AuditView,
   ConfigsView,
   DeployView,
   DevDetailView,
   DevSkillsView,
+  EnrollView,
+  FleetView,
+  RolloutView,
   SimulatorView,
   SkillView,
+  SuggestionsView,
+  TeamsView,
+  UsageView,
 } from './lazyviews.jsx';
 
 export const currentRoute = signal(typeof window !== 'undefined' ? window.location.pathname : '/');

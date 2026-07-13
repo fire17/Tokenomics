@@ -70,6 +70,19 @@ function lazyView<P>(load: () => Promise<Record<string, unknown>>, name: string,
 // Names + prop shapes mirror the real views so router.tsx only swaps the import
 // source. `.jsx` specifiers resolve to the `.tsx` sources (repo convention).
 
+// The SECONDARY nav routes. Only "/" (HomeView) is the landing route, so these were
+// pure dead weight on first paint: eight views were bundled into ONE eager chunk
+// (13.9 KB gz) of which a first paint executes exactly one — home. They are ordinary
+// route views, so they ride the same lazy harness as the heavy ones; home stays
+// static (splitting the landing route would only add a round-trip to first paint).
+export const FleetView = lazyView<Record<never, never>>(() => import('./views/fleet.jsx'), 'FleetView');
+export const UsageView = lazyView<Record<never, never>>(() => import('./views/usage.jsx'), 'UsageView');
+export const EnrollView = lazyView<Record<never, never>>(() => import('./views/enroll.jsx'), 'EnrollView');
+export const SuggestionsView = lazyView<Record<never, never>>(() => import('./views/suggestions.jsx'), 'SuggestionsView');
+export const RolloutView = lazyView<Record<never, never>>(() => import('./views/rollout.jsx'), 'RolloutView');
+export const ApprovalsView = lazyView<Record<never, never>>(() => import('./views/approvals.jsx'), 'ApprovalsView');
+export const TeamsView = lazyView<Record<never, never>>(() => import('./views/teams.jsx'), 'TeamsView');
+
 export const SimulatorView = lazyView<Record<never, never>>(() => import('./views/simulator.jsx'), 'SimulatorView', 'simulator');
 export const ConfigsView = lazyView<Record<never, never>>(() => import('./views/configs.jsx'), 'ConfigsView', 'configs');
 export const DeployView = lazyView<Record<never, never>>(() => import('./views/deploy.jsx'), 'DeployView', 'deploy');
