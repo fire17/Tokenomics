@@ -306,11 +306,17 @@ type Input struct {
 	Fingerprint string // Fingerprint of the rec as it is defined TODAY
 }
 
-// InputOf derives the live half of the evidence from a catalog entry. Confidence is
-// detect's own honesty field: it is set (high/unknown/na) whenever a probe ran, and
-// empty exactly when no probe exists for that rec.
+// InputOf derives the live half of the evidence from a catalog entry.
+//
+// Probed reads the snapshot's TYPED honesty flag (CatalogEntry.Unprobeable, set by
+// the engine from detect: false exactly when no rule/signature covered the rec).
+// It deliberately does NOT read Confidence: that field is the CATALOG's static
+// estimate-confidence (low/medium/high, authored per rec), not a detection fact —
+// it is set on every shipped rec, including the unprobed `0shot-distilation`, so
+// keying Probed off it made this honest-unknown path dead code and reported an
+// unproven absence as a proven one.
 func InputOf(c snapshot.CatalogEntry) Input {
-	return Input{ID: c.ID, Present: c.Present, Probed: c.Confidence != "", Fingerprint: Fingerprint(c)}
+	return Input{ID: c.ID, Present: c.Present, Probed: !c.Unprobeable, Fingerprint: Fingerprint(c)}
 }
 
 // Row is the read model: one rec's derived ledger state with the evidence that
@@ -400,14 +406,42 @@ func Classify(in Input, e Entry, now time.Time, ttl time.Duration) Row {
 	return r
 }
 
-// Rows classifies a whole catalog against the ledger, preserving catalog order — the
-// one seam any frontend (headless `recs status --ledger`, TUI, future SPA) reads, so
-// they can never disagree about what is proven.
+// Fingerprinter answers "what, exactly, would we be verifying for this rec today?" —
+// the value a stored verification is checked against. It is INJECTED rather than
+// hard-coded so the ledger can use the sharpest available answer without importing the
+// install engine (the same inversion as ReceiptSource):
+//
+//	P2a's install.Plan.PlanHash is the sharp answer where a rec has an authored spec —
+//	it hashes the actual step commands, declared effects and activation signatures, and
+//	deliberately EXCLUDES prose, so rewording a description does not invalidate a real
+//	test result but changing what the install DOES always does.
+//
+//	Fingerprint (below) is the fallback for the recs with no spec — it can only see the
+//	catalog definition, which is strictly less than the install recipe.
+//
+// A nil Fingerprinter means "use the catalog fallback".
+type Fingerprinter func(snapshot.CatalogEntry) string
+
+// Rows classifies a whole catalog against the ledger using the catalog fallback
+// fingerprint. It is the one seam any frontend (headless `recs status --ledger`, TUI,
+// future SPA) reads, so they can never disagree about what is proven.
 func Rows(catalog []snapshot.CatalogEntry, s Store, now time.Time, ttl time.Duration) []Row {
+	return RowsWith(catalog, s, now, ttl, nil)
+}
+
+// RowsWith is Rows with an injected Fingerprinter — the seam the CLI uses to prefer
+// P2a's PlanHash over the catalog fallback. Catalog order is preserved.
+func RowsWith(catalog []snapshot.CatalogEntry, s Store, now time.Time, ttl time.Duration, fp Fingerprinter) []Row {
 	out := make([]Row, 0, len(catalog))
 	for _, c := range catalog {
 		e, _ := s.Get(c.ID)
-		out = append(out, Classify(InputOf(c), e, now, ttl))
+		in := InputOf(c)
+		if fp != nil {
+			if got := fp(c); got != "" {
+				in.Fingerprint = got
+			}
+		}
+		out = append(out, Classify(in, e, now, ttl))
 	}
 	return out
 }

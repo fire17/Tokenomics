@@ -135,8 +135,15 @@ func ledgerStateOf(t *testing.T, id string) string {
 	return ""
 }
 
-// liveFingerprint asks the engine for the rec as it is defined TODAY and fingerprints
-// it — the same derivation the ledger uses, so a test never hand-types a hash.
+// liveFingerprint resolves the rec's staleness key through the CLI's OWN resolver
+// (planHashFingerprint: PlanHash where a spec exists, catalog fingerprint otherwise),
+// falling back exactly as the read path does.
+//
+// This is not a test convenience — it is the contract. A verification must be RECORDED
+// under the same fingerprint scheme it is later CLASSIFIED under, or the two keys live
+// in different namespaces, never match, and the rec is (correctly, but uselessly)
+// reported stale forever. Recording via ledger.Fingerprint while the CLI classifies via
+// PlanHash is precisely that bug — this test would have shipped it.
 func liveFingerprint(t *testing.T, id string) string {
 	t.Helper()
 	snap, _, ok := assembleSnapshot("native", os.Stderr)
@@ -145,6 +152,9 @@ func liveFingerprint(t *testing.T, id string) string {
 	}
 	for _, c := range snap.Catalog {
 		if c.ID == id {
+			if fp := planHashFingerprint(c); fp != "" {
+				return fp
+			}
 			return ledger.Fingerprint(c)
 		}
 	}

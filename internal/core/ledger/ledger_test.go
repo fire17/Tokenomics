@@ -216,6 +216,72 @@ func TestClassifyUnprobedIsFlagged(t *testing.T) {
 	}
 }
 
+// TestRowsWith_InjectedFingerprint pins the P2a seam: when a sharper staleness key is
+// available (install.Plan.PlanHash — a hash of the real step commands + effects), the
+// ledger uses IT instead of the catalog fallback, WITHOUT importing the install engine.
+//
+// The case that matters: a rec was verified, then its install RECIPE changed. The
+// catalog definition is untouched, so the catalog fingerprint still matches and the
+// fallback would happily keep calling it active-tested — but what we tested is no longer
+// what we would install. The injected fingerprint catches exactly that.
+func TestRowsWith_InjectedFingerprint(t *testing.T) {
+	now := mustTime(t, "2026-07-13T12:00:00Z")
+	cat := []snapshot.CatalogEntry{{ID: "semble", Title: "Semble", Present: true, ActionOptions: []string{"install"}}}
+
+	planHash := "planhash-v1"
+	fp := func(snapshot.CatalogEntry) string { return planHash }
+
+	var s Store
+	if err := s.RecordVerification("semble", Verification{
+		Result: ResultPass, Source: "sandbox", At: now.Add(-time.Hour).Format(time.RFC3339), Fingerprint: planHash,
+	}, now); err != nil {
+		t.Fatalf("RecordVerification: %v", err)
+	}
+
+	rows := RowsWith(cat, s, now, DefaultTTL, fp)
+	if rows[0].State != StateActiveTested {
+		t.Fatalf("verified against the current plan hash: state = %q (%s), want %s", rows[0].State, rows[0].Reason, StateActiveTested)
+	}
+
+	// The install RECIPE changes (new command, new effect) — the catalog entry does not.
+	planHash = "planhash-v2"
+	rows = RowsWith(cat, s, now, DefaultTTL, fp)
+	if rows[0].State != StateInstalledUntested || !rows[0].Stale {
+		t.Fatalf("install recipe changed since the test: state = %q stale = %v, want installed-untested + stale",
+			rows[0].State, rows[0].Stale)
+	}
+
+	// FAIL-CLOSED ACROSS FINGERPRINT SCHEMES. A verification recorded under a PlanHash
+	// cannot be validated by the catalog fingerprint — the two keys live in different
+	// namespaces, so they never match. The ledger must therefore report the rec as
+	// UNPROVEN (stale), not as tested. Claiming "active-tested" on a key we cannot
+	// actually compare would be the single most dishonest thing this package could do.
+	fallback := Rows(cat, s, now, DefaultTTL)
+	if fallback[0].State != StateInstalledUntested || !fallback[0].Stale {
+		t.Fatalf("a plan-hash verification read through the catalog fingerprint must fail CLOSED: state = %q stale = %v",
+			fallback[0].State, fallback[0].Stale)
+	}
+
+	// A rec with NO authored spec (17 of 20 today): the resolver returns "", so BOTH the
+	// recording and the classification use the catalog fingerprint. Same scheme on both
+	// sides → the verification validates normally. This is the invariant that keeps the
+	// fail-closed rule above from degenerating into "everything is always stale":
+	// WHATEVER resolver records a verification must be the one that classifies it.
+	none := func(snapshot.CatalogEntry) string { return "" }
+	var specless Store
+	if err := specless.RecordVerification("semble", Verification{
+		Result: ResultPass, Source: "sandbox", At: now.Add(-time.Hour).Format(time.RFC3339),
+		Fingerprint: Fingerprint(cat[0]), // recorded under the catalog scheme
+	}, now); err != nil {
+		t.Fatalf("RecordVerification: %v", err)
+	}
+	rows = RowsWith(cat, specless, now, DefaultTTL, none)
+	if rows[0].State != StateActiveTested || rows[0].Stale {
+		t.Fatalf("same fingerprint scheme on both sides must validate: state = %q stale = %v (%s)",
+			rows[0].State, rows[0].Stale, rows[0].Reason)
+	}
+}
+
 // TestForwardTolerance: a store written by a NEWER tokenomics — unknown schema
 // version, unknown entry fields, an entry for a rec this build has never heard of —
 // loads without error and SURVIVES a save round-trip byte-for-byte in its unknown
@@ -296,7 +362,10 @@ func TestRowsAndCounts(t *testing.T) {
 	cat := []snapshot.CatalogEntry{
 		{ID: "a", Title: "A", Present: true, Confidence: "high", ActionOptions: []string{"install"}},
 		{ID: "b", Title: "B", Present: false, Confidence: "high"},
-		{ID: "c", Title: "C", Present: false}, // no probe ran (empty confidence)
+		// No probe ran for c. The engine marks that TYPED (Unprobeable), from detect's
+		// own declaration — NOT inferred from an empty Confidence, which is the
+		// catalog's static estimate-confidence and is set on every shipped rec.
+		{ID: "c", Title: "C", Present: false, Unprobeable: true, UnprobedReason: "no detection probe exists for this rec — presence is UNKNOWN, not absent"},
 	}
 	var s Store
 	if err := s.RecordVerification("a", Verification{Result: ResultPass, Source: "sandbox", At: now.Add(-time.Hour).Format(time.RFC3339), Fingerprint: Fingerprint(cat[0])}, now); err != nil {

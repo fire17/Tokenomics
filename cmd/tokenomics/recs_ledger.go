@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"tokenomics/internal/core/install"
 	"tokenomics/internal/core/ledger"
 	"tokenomics/internal/core/recoverride"
 	"tokenomics/internal/core/snapshot"
@@ -20,6 +21,27 @@ import (
 type LedgerRow struct {
 	recoverride.Effective
 	Ledger ledger.Row `json:"ledger"`
+}
+
+// planHashFingerprint is the ledger's staleness key, resolved to the SHARPEST evidence
+// available per rec (agreed with LANE-P2A, 2026-07-13):
+//
+//	rec HAS an authored install spec → install.Plan.PlanHash — a hash of the actual step
+//	  commands, declared effects and activation signatures. It excludes prose, so
+//	  rewording a description never invalidates a real test result, while any change to
+//	  what the install DOES always invalidates it. That is a strictly stronger staleness
+//	  signal than the catalog definition, and stronger than an artifact version (which
+//	  cannot even be known until execute lands).
+//
+//	rec has NO spec (17 of 20 today) → "" , so the ledger falls back to its own catalog
+//	  fingerprint. ErrNoSpec is an expected state here, not an error to report: a rec
+//	  nobody has written an installer for is a normal thing to hold an opinion about.
+func planHashFingerprint(c snapshot.CatalogEntry) string {
+	plan, err := install.PlanFor(c.ID)
+	if err != nil {
+		return "" // includes ErrNoSpec — fall back to the catalog fingerprint
+	}
+	return plan.PlanHash
 }
 
 // recsLedger renders the ledger view of `tokenomics recs status --ledger [--json]`:
@@ -38,7 +60,7 @@ func recsLedger(merged []recoverride.Effective, ordered []snapshot.CatalogEntry,
 			now = t
 		}
 	}
-	rows := ledger.Rows(ordered, store, now, ledger.DefaultTTL)
+	rows := ledger.RowsWith(ordered, store, now, ledger.DefaultTTL, planHashFingerprint)
 	byID := make(map[string]ledger.Row, len(rows))
 	for _, r := range rows {
 		byID[r.ID] = r
