@@ -54,13 +54,15 @@ const Provenance = "authored"
 type CaseKind string
 
 const (
-	// KindSolo: install one rec into a clean image; prove it activates. The baseline.
+	// KindSolo installs one rec into a clean image and proves it activates. The baseline.
 	KindSolo CaseKind = "solo"
-	// KindCoexist: install two recs in a GIVEN ORDER; prove BOTH are active afterwards.
-	// This is the needs-ordering proof, and the second rec's success is the boring half.
+	// KindCoexist installs two recs in a GIVEN ORDER and proves BOTH are active
+	// afterwards. This is the needs-ordering proof, and the second rec's success is
+	// the boring half — the first rec still being active is the one that catches a
+	// clobbering writer.
 	KindCoexist CaseKind = "coexist"
-	// KindRefusal: attempt an incompatible pair; prove the engine refuses (or that the
-	// damage is real and detected).
+	// KindRefusal attempts an incompatible pair and proves the engine refuses (or that
+	// the damage is real and detected).
 	KindRefusal CaseKind = "refusal"
 )
 
@@ -69,9 +71,9 @@ const (
 type Expectation string
 
 const (
-	// ExpectAllActive: every rec named in the case is active at the end.
+	// ExpectAllActive asserts every rec named in the case is active at the end.
 	ExpectAllActive Expectation = "all-active"
-	// ExpectRefused: the install engine declines the second install.
+	// ExpectRefused asserts the install engine declines the second install.
 	ExpectRefused Expectation = "refused"
 )
 
@@ -116,6 +118,9 @@ type Step struct {
 // item: it makes the plan look incomplete when it is, in fact, complete.
 type CaseStatus string
 
+// Why a case can or cannot be run. spec-missing is REAL backlog (author the spec);
+// not-installable never becomes runnable (a practice rec has no artifact to install),
+// and conflating the two parks impossible work on the board forever.
 const (
 	StatusRunnable       CaseStatus = "runnable"
 	StatusSpecMissing    CaseStatus = "spec-missing"

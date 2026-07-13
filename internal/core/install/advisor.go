@@ -29,6 +29,9 @@ import (
 // importing it (the string values are the contract between the two).
 type Verdict string
 
+// The two verdicts worth telling an operator about. NeedsOrdering is a serialization
+// requirement (install them one after the other), not a refusal; Incompatible is the
+// catalog's authored ground truth that the two recs must not both be installed.
 const (
 	VerdictNeedsOrdering Verdict = "needs-ordering"
 	VerdictIncompatible  Verdict = "incompatible"

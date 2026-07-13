@@ -433,8 +433,13 @@ func TestDeterminism(t *testing.T) {
 			}
 		}
 	}
-	if DefaultImage().Fingerprint() != DefaultImage().Fingerprint() {
-		t.Fatal("image fingerprint is not stable")
+	// Two INDEPENDENTLY constructed images must fingerprint identically — that is what
+	// makes a verification receipt re-checkable months later. (Bound to variables, not
+	// compared inline: `f() != f()` reads to a linter as x != x, and it isn't.)
+	fpA := DefaultImage().Fingerprint()
+	fpB := DefaultImage().Fingerprint()
+	if fpA != fpB {
+		t.Fatalf("image fingerprint is not stable: %q vs %q", fpA, fpB)
 	}
 	if first.Provenance != "authored" {
 		t.Fatalf("provenance = %q, want authored — nothing here has ever run", first.Provenance)

@@ -13,6 +13,7 @@ import (
 // grouping of a plan.
 type StepKind string
 
+// The step kinds a spec may declare, in the order a plan runs them.
 const (
 	KindPreflight StepKind = "preflight" // read-only probe (is the dep here? is it already installed?)
 	KindDep       StepKind = "dep"       // install a prerequisite (package manager, runtime)
@@ -33,6 +34,8 @@ var stepKinds = map[StepKind]bool{
 // did not see listed.
 type EffectScope string
 
+// The scopes a step's write can land in. The harness scope is the consent-gated one
+// (hard rule 2): a dry-run plan projects those writes and never performs them.
 const (
 	ScopeNone       EffectScope = "none"        // nothing written (a probe)
 	ScopeToolConfig EffectScope = "tool-config" // under safeio.ConfigPath — always allowed (hard rule 2)
@@ -47,6 +50,7 @@ var effectScopes = map[EffectScope]bool{
 // EffectOp is what a step does to a path.
 type EffectOp string
 
+// What a step does to a path. Only OpRead is guaranteed side-effect-free.
 const (
 	OpRead   EffectOp = "read"
 	OpCreate EffectOp = "create"

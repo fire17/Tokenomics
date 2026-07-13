@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+// ImageSpec is the G13 versioned base image a sandbox case runs in.
+//
 // G13 — THE VERSIONED BASE IMAGE.
 //
 // The sandbox is only worth anything if a red result means "the rec is broken" and not
@@ -61,6 +63,9 @@ type ImageSpec struct {
 // obvious hole.
 const placeholderDigest = "sha256:PLACEHOLDER-RESOLVE-BEFORE-FIRST-RUN"
 
+// DefaultImage is the image every case runs in today. Its digest is a LOUD placeholder
+// that Validate rejects — resolving it needs a registry this package must not touch, so
+// the suite fails until ADR-E7 lands rather than pretending a fake digest is real.
 func DefaultImage() ImageSpec {
 	return ImageSpec{
 		Version:           "1",
