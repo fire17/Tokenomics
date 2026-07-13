@@ -20,73 +20,161 @@ export type ApiOperationId =
   'delete_v1_configs_default' |
   'delete_v1_configs_id' |
   'delete_v1_enroll_token_id' |
+  'delete_v1_plans_id' |
+  'delete_v1_segments_id' |
+  'delete_v1_teams_id' |
+  'get_v1_activity' |
   'get_v1_approvals' |
   'get_v1_configs' |
   'get_v1_desired' |
   'get_v1_devs_id_skills' |
+  'get_v1_devs_id_usage_daily' |
+  'get_v1_econ_catalog' |
+  'get_v1_econ_ledger' |
+  'get_v1_enroll_funnel' |
   'get_v1_enroll_tokens' |
+  'get_v1_fleet_anomalies' |
+  'get_v1_fleet_compliance' |
   'get_v1_fleet_events' |
+  'get_v1_fleet_nba' |
+  'get_v1_fleet_usage_daily' |
   'get_v1_fleet_usage_timeseries' |
+  'get_v1_fleet_usage_unit' |
   'get_v1_fleet_versions' |
   'get_v1_friends' |
   'get_v1_healthz' |
   'get_v1_inbox' |
   'get_v1_inventory_dev' |
+  'get_v1_notifications' |
   'get_v1_nudge' |
   'get_v1_openapi_json' |
+  'get_v1_org_settings' |
+  'get_v1_plans' |
+  'get_v1_plans_id' |
   'get_v1_releases_v' |
+  'get_v1_reports_receipt' |
+  'get_v1_rollouts' |
+  'get_v1_rollouts_id' |
+  'get_v1_segments' |
+  'get_v1_segments_id' |
   'get_v1_skills_sha256' |
+  'get_v1_teams' |
+  'get_v1_teams_id' |
   'get_v1_trust' |
   'post_v1_approvals_id_approve' |
+  'post_v1_approvals_id_cancel' |
   'post_v1_approvals_id_reject' |
   'post_v1_configs' |
   'post_v1_configs_id_preview' |
   'post_v1_devs_id_revoke' |
   'post_v1_enroll' |
   'post_v1_enroll_token' |
+  'post_v1_fleet_bulk_deploy' |
+  'post_v1_fleet_bulk_revoke' |
+  'post_v1_notifications_id_read' |
+  'post_v1_notifications_read-all' |
   'post_v1_outbox' |
+  'post_v1_plans' |
+  'post_v1_plans_id_compile' |
   'post_v1_renew' |
   'post_v1_report' |
+  'post_v1_reports_receipt_verify' |
+  'post_v1_rollouts' |
+  'post_v1_rollouts_id_abort' |
+  'post_v1_rollouts_id_rollback' |
+  'post_v1_rollouts_preview' |
+  'post_v1_segments' |
   'post_v1_suggestions_id_accept' |
   'post_v1_suggestions_id_reject' |
+  'post_v1_teams' |
   'put_v1_configs_id_default' |
-  'put_v1_skills_sha256';
+  'put_v1_devs_id_tags' |
+  'put_v1_devs_id_team' |
+  'put_v1_org_settings' |
+  'put_v1_plans_id' |
+  'put_v1_segments_id' |
+  'put_v1_skills_sha256' |
+  'put_v1_teams_id';
 
 export const API_OPERATIONS: Record<ApiOperationId, ApiOperation> = {
   'delete_v1_configs_default': { method: 'DELETE', path: '/v1/configs/default', summary: 'Clear the org default (four-eyes).' },
   'delete_v1_configs_id': { method: 'DELETE', path: '/v1/configs/{id}', summary: 'Delete a content-addressed config rev.' },
   'delete_v1_enroll_token_id': { method: 'DELETE', path: '/v1/enroll/token/{id}', summary: 'Revoke an enrollment token.' },
+  'delete_v1_plans_id': { method: 'DELETE', path: '/v1/plans/{id}', summary: 'Delete one of the caller\'s plans.' },
+  'delete_v1_segments_id': { method: 'DELETE', path: '/v1/segments/{id}', summary: 'Delete a segment.' },
+  'delete_v1_teams_id': { method: 'DELETE', path: '/v1/teams/{id}', summary: 'Delete a team (member devices are honestly unassigned).' },
+  'get_v1_activity': { method: 'GET', path: '/v1/activity', summary: 'Recent activity backfill (ids identical to the SSE event ids).' },
   'get_v1_approvals': { method: 'GET', path: '/v1/approvals', summary: 'Pending four-eyes approval queue.' },
   'get_v1_configs': { method: 'GET', path: '/v1/configs', summary: 'List named configs + the org default.' },
   'get_v1_desired': { method: 'GET', path: '/v1/desired', summary: 'Signed per-dev desired-state pull (ETag/304).' },
   'get_v1_devs_id_skills': { method: 'GET', path: '/v1/devs/{id}/skills', summary: 'Device skill roster (no blob content).' },
+  'get_v1_devs_id_usage_daily': { method: 'GET', path: '/v1/devs/{id}/usage/daily', summary: 'One device\'s per-day usage trend (consent-gated).' },
+  'get_v1_econ_catalog': { method: 'GET', path: '/v1/econ/catalog', summary: 'The real econ method catalog with provenance marks (never ProvMeasured).' },
+  'get_v1_econ_ledger': { method: 'GET', path: '/v1/econ/ledger', summary: 'Provenance ledger: every band with its true mark + measurement gap.' },
+  'get_v1_enroll_funnel': { method: 'GET', path: '/v1/enroll/funnel', summary: 'Enrollment funnel counts (uncomputable stages omitted).' },
   'get_v1_enroll_tokens': { method: 'GET', path: '/v1/enroll/tokens', summary: 'List outstanding enrollment tokens.' },
+  'get_v1_fleet_anomalies': { method: 'GET', path: '/v1/fleet/anomalies', summary: 'Spend-spike anomalies from per-device usage.daily_series.' },
+  'get_v1_fleet_compliance': { method: 'GET', path: '/v1/fleet/compliance', summary: 'Fleet compliance from reconcile briefs agents actually push.' },
   'get_v1_fleet_events': { method: 'GET', path: '/v1/fleet/events', summary: 'Admin fleet-events SSE stream.' },
+  'get_v1_fleet_nba': { method: 'GET', path: '/v1/fleet/nba', summary: 'Fleet next-best-action from consented compliance posture (honest empty).' },
+  'get_v1_fleet_usage_daily': { method: 'GET', path: '/v1/fleet/usage/daily', summary: 'Fleet per-day usage series (zero-fill disclosed, coverage-stamped).' },
   'get_v1_fleet_usage_timeseries': { method: 'GET', path: '/v1/fleet/usage/timeseries', summary: 'Fleet usage/cost time series over ?from/?to/?bucket, with coverage metadata.' },
+  'get_v1_fleet_usage_unit': { method: 'GET', path: '/v1/fleet/usage/unit', summary: 'Unit economics: $/1M and $/active-day (no fabricated $/session).' },
   'get_v1_fleet_versions': { method: 'GET', path: '/v1/fleet/versions', summary: 'Pre-aggregated version-drift histogram.' },
   'get_v1_friends': { method: 'GET', path: '/v1/friends', summary: 'Agent authoritative friend-edge read (mTLS).' },
   'get_v1_healthz': { method: 'GET', path: '/v1/healthz', summary: 'Liveness/readiness probe (unauthenticated).' },
   'get_v1_inbox': { method: 'GET', path: '/v1/inbox', summary: 'Agent inbox pull (mTLS).' },
   'get_v1_inventory_dev': { method: 'GET', path: '/v1/inventory/{dev}', summary: 'Per-device consented inventory subset.' },
+  'get_v1_notifications': { method: 'GET', path: '/v1/notifications', summary: 'The calling admin\'s notification feed (paged, newest-first).' },
   'get_v1_nudge': { method: 'GET', path: '/v1/nudge', summary: 'Agent nudge SSE stream (mTLS).' },
   'get_v1_openapi_json': { method: 'GET', path: '/v1/openapi.json', summary: 'This OpenAPI document (RES-22).' },
+  'get_v1_org_settings': { method: 'GET', path: '/v1/org/settings', summary: 'Org settings (sso stub, branding, retention, defaults; no audit_days, no secret).' },
+  'get_v1_plans': { method: 'GET', path: '/v1/plans', summary: 'List the calling admin\'s Levers plans.' },
+  'get_v1_plans_id': { method: 'GET', path: '/v1/plans/{id}', summary: 'One of the caller\'s plans by id.' },
   'get_v1_releases_v': { method: 'GET', path: '/v1/releases/{v}', summary: 'Signed release pointer.' },
+  'get_v1_reports_receipt': { method: 'GET', path: '/v1/reports/receipt', summary: 'Measured-only savings receipt over ?from/?to, audit-chain anchored.' },
+  'get_v1_rollouts': { method: 'GET', path: '/v1/rollouts', summary: 'List rollouts (creation order).' },
+  'get_v1_rollouts_id': { method: 'GET', path: '/v1/rollouts/{id}', summary: 'Ring-by-ring rollout status.' },
+  'get_v1_segments': { method: 'GET', path: '/v1/segments', summary: 'List dynamic segments (paged).' },
+  'get_v1_segments_id': { method: 'GET', path: '/v1/segments/{id}', summary: 'One segment by id.' },
   'get_v1_skills_sha256': { method: 'GET', path: '/v1/skills/{sha256}', summary: 'Skill blob content (capability + consent gated).' },
+  'get_v1_teams': { method: 'GET', path: '/v1/teams', summary: 'List teams (paged).' },
+  'get_v1_teams_id': { method: 'GET', path: '/v1/teams/{id}', summary: 'One team by id.' },
   'get_v1_trust': { method: 'GET', path: '/v1/trust', summary: 'Root-signed trust-bundle fallback.' },
   'post_v1_approvals_id_approve': { method: 'POST', path: '/v1/approvals/{id}/approve', summary: 'Co-sign a four-eyes op.' },
+  'post_v1_approvals_id_cancel': { method: 'POST', path: '/v1/approvals/{id}/cancel', summary: 'Requester-cancel of an own pending approval (withdraws, never applies).' },
   'post_v1_approvals_id_reject': { method: 'POST', path: '/v1/approvals/{id}/reject', summary: 'Reject a four-eyes op.' },
   'post_v1_configs': { method: 'POST', path: '/v1/configs', summary: 'Save a policy as a content-addressed rev (dedupes).' },
   'post_v1_configs_id_preview': { method: 'POST', path: '/v1/configs/{id}/preview', summary: 'Preview the diff + fleet delta of an edited policy.' },
   'post_v1_devs_id_revoke': { method: 'POST', path: '/v1/devs/{id}/revoke', summary: 'Revoke/offboard a device: denylist its certs + purge friend edges/blocks.' },
   'post_v1_enroll': { method: 'POST', path: '/v1/enroll', summary: 'Device enrollment (token-authed).' },
   'post_v1_enroll_token': { method: 'POST', path: '/v1/enroll/token', summary: 'Mint a single-use enrollment token.' },
+  'post_v1_fleet_bulk_deploy': { method: 'POST', path: '/v1/fleet/bulk/deploy', summary: 'Bulk deploy over an explicit dev_id[] (per-device CanTarget; fleet-wide effect ⇒ four-eyes).' },
+  'post_v1_fleet_bulk_revoke': { method: 'POST', path: '/v1/fleet/bulk/revoke', summary: 'Bulk revoke over an explicit dev_id[] (per-device CanTarget; fleet-wide effect ⇒ four-eyes).' },
+  'post_v1_notifications_id_read': { method: 'POST', path: '/v1/notifications/{id}/read', summary: 'Mark one of the caller\'s notifications read.' },
+  'post_v1_notifications_read-all': { method: 'POST', path: '/v1/notifications/read-all', summary: 'Mark the caller\'s whole feed read.' },
   'post_v1_outbox': { method: 'POST', path: '/v1/outbox', summary: 'Agent outbox send (mTLS); dedupes on client_uuid.' },
+  'post_v1_plans': { method: 'POST', path: '/v1/plans', summary: 'Save a Levers plan for the calling admin.' },
+  'post_v1_plans_id_compile': { method: 'POST', path: '/v1/plans/{id}/compile', summary: 'Compile a plan to a deployable policy config ({config_id, rev}).' },
   'post_v1_renew': { method: 'POST', path: '/v1/renew', summary: 'Device cert renewal (mTLS-authed).' },
   'post_v1_report': { method: 'POST', path: '/v1/report', summary: 'Agent central-report ingest (mTLS); cr2, natural-key idempotent.' },
+  'post_v1_reports_receipt_verify': { method: 'POST', path: '/v1/reports/receipt/verify', summary: 'Verify a supplied receipt artifact against its anchor (compute-only).' },
+  'post_v1_rollouts': { method: 'POST', path: '/v1/rollouts', summary: 'Create a staged ring/wave rollout (fleet-wide ⇒ four-eyes).' },
+  'post_v1_rollouts_id_abort': { method: 'POST', path: '/v1/rollouts/{id}/abort', summary: 'Abort a rollout (halts + rolls back).' },
+  'post_v1_rollouts_id_rollback': { method: 'POST', path: '/v1/rollouts/{id}/rollback', summary: 'Manually roll a rollout back to the prior rev.' },
+  'post_v1_rollouts_preview': { method: 'POST', path: '/v1/rollouts/preview', summary: 'Dry-run blast radius for a ring spec (writes nothing).' },
+  'post_v1_segments': { method: 'POST', path: '/v1/segments', summary: 'Create a dynamic segment (closed, validated predicate).' },
   'post_v1_suggestions_id_accept': { method: 'POST', path: '/v1/suggestions/{id}/accept', summary: 'Accept a config suggestion (writes an org-config-draft).' },
   'post_v1_suggestions_id_reject': { method: 'POST', path: '/v1/suggestions/{id}/reject', summary: 'Reject a config suggestion.' },
+  'post_v1_teams': { method: 'POST', path: '/v1/teams', summary: 'Create a team.' },
   'put_v1_configs_id_default': { method: 'PUT', path: '/v1/configs/{id}/default', summary: 'Set the org default (four-eyes).' },
+  'put_v1_devs_id_tags': { method: 'PUT', path: '/v1/devs/{id}/tags', summary: 'Replace a device\'s tag set.' },
+  'put_v1_devs_id_team': { method: 'PUT', path: '/v1/devs/{id}/team', summary: 'Assign a device to a team (the Dev.TeamID writer).' },
+  'put_v1_org_settings': { method: 'PUT', path: '/v1/org/settings', summary: 'Update org settings (sensitive set parks pending behind four-eyes).' },
+  'put_v1_plans_id': { method: 'PUT', path: '/v1/plans/{id}', summary: 'Update one of the caller\'s plans.' },
+  'put_v1_segments_id': { method: 'PUT', path: '/v1/segments/{id}', summary: 'Update a segment\'s name/predicate.' },
   'put_v1_skills_sha256': { method: 'PUT', path: '/v1/skills/{sha256}', summary: 'Skill blob upload (streamed CAS, ≤5MB).' },
+  'put_v1_teams_id': { method: 'PUT', path: '/v1/teams/{id}', summary: 'Rename a team.' },
 };
 
 // ---- Component schemas (walked from OpenAPI `components.schemas`) -----------

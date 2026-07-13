@@ -36,10 +36,10 @@ import (
 // A file NOT in this list (a rec's own skill dir, say) is that rec's to overwrite.
 func sharedContainers() map[string]string {
 	return map[string]string{
-		"~/.claude.json":                            "the harness's global config — holds every MCP server entry",
-		"~/.mcp.json":                               "project-local MCP server entries",
-		".mcp.json":                                 "project-local MCP server entries",
-		"~/.claude/settings.json":                   "harness settings — holds statusLine, hooks, permissions",
+		"~/.claude.json":          "the harness's global config — holds every MCP server entry",
+		"~/.mcp.json":             "project-local MCP server entries",
+		".mcp.json":               "project-local MCP server entries",
+		"~/.claude/settings.json": "harness settings — holds statusLine, hooks, permissions",
 		"~/.claude/plugins/installed_plugins.json":  "every installed plugin",
 		"~/.claude/plugins/known_marketplaces.json": "every registered plugin marketplace",
 	}
@@ -79,7 +79,8 @@ func checkMergeSafety(recID string, st Step) error {
 				"install %q: step %q declares a write to the SHARED container %s (%s) but its command %s — "+
 					"that OVERWRITES every other rec's entry, and serializing the installs cannot save it. "+
 					"Use a merging command (e.g. `claude mcp add`, `claude plugin install`, or a jq read-modify-write)",
-				recID, st.ID, e.Path, why, bad)
+				recID, st.ID, e.Path, why, bad,
+			)
 		}
 	}
 	return nil

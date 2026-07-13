@@ -101,7 +101,7 @@ func TestJudge_CatchesTheSilentClobber(t *testing.T) {
 
 	clobbered := Outcome{
 		CaseID:    c.ID,
-		InstallOK: map[string]bool{"semble": true, "codebase-memory-mcp": true}, // both "worked"
+		InstallOK: map[string]bool{"semble": true, "codebase-memory-mcp": true},  // both "worked"
 		Active:    map[string]bool{"semble": false, "codebase-memory-mcp": true}, // but semble is GONE
 	}
 	v := Judge(c, clobbered)

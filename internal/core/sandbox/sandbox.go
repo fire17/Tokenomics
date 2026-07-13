@@ -8,7 +8,7 @@
 // The runtime is ADR-E7 and stays fire17-gated; when it lands it implements Runner, and
 // nothing in this file changes.
 //
-// WHAT P2B ACTUALLY HAS TO PROVE
+// # WHAT P2B ACTUALLY HAS TO PROVE
 //
 // The collision engine (internal/core/collide) predicts, statically, that two recs contend
 // for a surface. A prediction is not a proof. The sandbox is where a prediction becomes a
@@ -336,7 +336,8 @@ func BuildTestPlan(catalog []snapshot.CatalogEntry, m collide.Matrix, img ImageS
 			// BOTH orders. The pair claims coexistence; coexistence is order-dependent, and
 			// the failure mode (a clobbered entry in a shared file) only shows up in the
 			// rec installed FIRST. One order proves half of nothing.
-			plan.Cases = append(plan.Cases,
+			plan.Cases = append(
+				plan.Cases,
 				coexistCase(pair, pair.A, pair.B),
 				coexistCase(pair, pair.B, pair.A),
 			)
@@ -419,14 +420,16 @@ func classify(c Case, category map[string]string) (CaseStatus, string) {
 		if practiceCategories[category[st.RecID]] {
 			return StatusNotInstallable, fmt.Sprintf(
 				"%s is a %s rec — a PRACTICE, not an artifact: there is nothing to install, so no install spec can ever exist and no sandbox case can run. This collision is ECONOMIC (the recs pull the same lever, so counting both double-counts the saving) and is enforced by the compounding engine, not by an installer — the place to prove it is an engine unit test, not a container",
-				st.RecID, category[st.RecID])
+				st.RecID, category[st.RecID],
+			)
 		}
 	}
 	for _, st := range c.Steps {
 		if st.PlanHash == "" {
 			return StatusSpecMissing, fmt.Sprintf(
 				"%s is an installable artifact but has no authored install spec yet (install.SpecIDs has %d) — a real P2a work item; the collision is real and cannot be exercised until it lands",
-				st.RecID, len(install.SpecIDs()))
+				st.RecID, len(install.SpecIDs()),
+			)
 		}
 	}
 	return StatusRunnable, ""

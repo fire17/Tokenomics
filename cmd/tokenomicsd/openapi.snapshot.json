@@ -85,6 +85,17 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/v1/activity": {
+      "get": {
+        "operationId": "get_v1_activity",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Recent activity backfill (ids identical to the SSE event ids)."
+      }
+    },
     "/v1/approvals": {
       "get": {
         "operationId": "get_v1_approvals",
@@ -105,6 +116,17 @@
           }
         },
         "summary": "Co-sign a four-eyes op."
+      }
+    },
+    "/v1/approvals/{id}/cancel": {
+      "post": {
+        "operationId": "post_v1_approvals_id_cancel",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Requester-cancel of an own pending approval (withdraws, never applies)."
       }
     },
     "/v1/approvals/{id}/reject": {
@@ -215,6 +237,61 @@
         "summary": "Device skill roster (no blob content)."
       }
     },
+    "/v1/devs/{id}/tags": {
+      "put": {
+        "operationId": "put_v1_devs_id_tags",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Replace a device's tag set."
+      }
+    },
+    "/v1/devs/{id}/team": {
+      "put": {
+        "operationId": "put_v1_devs_id_team",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Assign a device to a team (the Dev.TeamID writer)."
+      }
+    },
+    "/v1/devs/{id}/usage/daily": {
+      "get": {
+        "operationId": "get_v1_devs_id_usage_daily",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "One device's per-day usage trend (consent-gated)."
+      }
+    },
+    "/v1/econ/catalog": {
+      "get": {
+        "operationId": "get_v1_econ_catalog",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "The real econ method catalog with provenance marks (never ProvMeasured)."
+      }
+    },
+    "/v1/econ/ledger": {
+      "get": {
+        "operationId": "get_v1_econ_ledger",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Provenance ledger: every band with its true mark + measurement gap."
+      }
+    },
     "/v1/enroll": {
       "post": {
         "operationId": "post_v1_enroll",
@@ -224,6 +301,17 @@
           }
         },
         "summary": "Device enrollment (token-authed)."
+      }
+    },
+    "/v1/enroll/funnel": {
+      "get": {
+        "operationId": "get_v1_enroll_funnel",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Enrollment funnel counts (uncomputable stages omitted)."
       }
     },
     "/v1/enroll/token": {
@@ -259,6 +347,50 @@
         "summary": "List outstanding enrollment tokens."
       }
     },
+    "/v1/fleet/anomalies": {
+      "get": {
+        "operationId": "get_v1_fleet_anomalies",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Spend-spike anomalies from per-device usage.daily_series."
+      }
+    },
+    "/v1/fleet/bulk/deploy": {
+      "post": {
+        "operationId": "post_v1_fleet_bulk_deploy",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Bulk deploy over an explicit dev_id[] (per-device CanTarget; fleet-wide effect ⇒ four-eyes)."
+      }
+    },
+    "/v1/fleet/bulk/revoke": {
+      "post": {
+        "operationId": "post_v1_fleet_bulk_revoke",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Bulk revoke over an explicit dev_id[] (per-device CanTarget; fleet-wide effect ⇒ four-eyes)."
+      }
+    },
+    "/v1/fleet/compliance": {
+      "get": {
+        "operationId": "get_v1_fleet_compliance",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Fleet compliance from reconcile briefs agents actually push."
+      }
+    },
     "/v1/fleet/events": {
       "get": {
         "operationId": "get_v1_fleet_events",
@@ -270,6 +402,28 @@
         "summary": "Admin fleet-events SSE stream."
       }
     },
+    "/v1/fleet/nba": {
+      "get": {
+        "operationId": "get_v1_fleet_nba",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Fleet next-best-action from consented compliance posture (honest empty)."
+      }
+    },
+    "/v1/fleet/usage/daily": {
+      "get": {
+        "operationId": "get_v1_fleet_usage_daily",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Fleet per-day usage series (zero-fill disclosed, coverage-stamped)."
+      }
+    },
     "/v1/fleet/usage/timeseries": {
       "get": {
         "operationId": "get_v1_fleet_usage_timeseries",
@@ -279,6 +433,17 @@
           }
         },
         "summary": "Fleet usage/cost time series over ?from/?to/?bucket, with coverage metadata."
+      }
+    },
+    "/v1/fleet/usage/unit": {
+      "get": {
+        "operationId": "get_v1_fleet_usage_unit",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Unit economics: $/1M and $/active-day (no fabricated $/session)."
       }
     },
     "/v1/fleet/versions": {
@@ -336,6 +501,39 @@
         "summary": "Per-device consented inventory subset."
       }
     },
+    "/v1/notifications": {
+      "get": {
+        "operationId": "get_v1_notifications",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "The calling admin's notification feed (paged, newest-first)."
+      }
+    },
+    "/v1/notifications/read-all": {
+      "post": {
+        "operationId": "post_v1_notifications_read-all",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Mark the caller's whole feed read."
+      }
+    },
+    "/v1/notifications/{id}/read": {
+      "post": {
+        "operationId": "post_v1_notifications_id_read",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Mark one of the caller's notifications read."
+      }
+    },
     "/v1/nudge": {
       "get": {
         "operationId": "get_v1_nudge",
@@ -358,6 +556,26 @@
         "summary": "This OpenAPI document (RES-22)."
       }
     },
+    "/v1/org/settings": {
+      "get": {
+        "operationId": "get_v1_org_settings",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Org settings (sso stub, branding, retention, defaults; no audit_days, no secret)."
+      },
+      "put": {
+        "operationId": "put_v1_org_settings",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Update org settings (sensitive set parks pending behind four-eyes)."
+      }
+    },
     "/v1/outbox": {
       "post": {
         "operationId": "post_v1_outbox",
@@ -367,6 +585,66 @@
           }
         },
         "summary": "Agent outbox send (mTLS); dedupes on client_uuid."
+      }
+    },
+    "/v1/plans": {
+      "get": {
+        "operationId": "get_v1_plans",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "List the calling admin's Levers plans."
+      },
+      "post": {
+        "operationId": "post_v1_plans",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Save a Levers plan for the calling admin."
+      }
+    },
+    "/v1/plans/{id}": {
+      "delete": {
+        "operationId": "delete_v1_plans_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Delete one of the caller's plans."
+      },
+      "get": {
+        "operationId": "get_v1_plans_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "One of the caller's plans by id."
+      },
+      "put": {
+        "operationId": "put_v1_plans_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Update one of the caller's plans."
+      }
+    },
+    "/v1/plans/{id}/compile": {
+      "post": {
+        "operationId": "post_v1_plans_id_compile",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Compile a plan to a deployable policy config ({config_id, rev})."
       }
     },
     "/v1/releases/{v}": {
@@ -400,6 +678,141 @@
           }
         },
         "summary": "Agent central-report ingest (mTLS); cr2, natural-key idempotent."
+      }
+    },
+    "/v1/reports/receipt": {
+      "get": {
+        "operationId": "get_v1_reports_receipt",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Measured-only savings receipt over ?from/?to, audit-chain anchored."
+      }
+    },
+    "/v1/reports/receipt/verify": {
+      "post": {
+        "operationId": "post_v1_reports_receipt_verify",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Verify a supplied receipt artifact against its anchor (compute-only)."
+      }
+    },
+    "/v1/rollouts": {
+      "get": {
+        "operationId": "get_v1_rollouts",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "List rollouts (creation order)."
+      },
+      "post": {
+        "operationId": "post_v1_rollouts",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Create a staged ring/wave rollout (fleet-wide ⇒ four-eyes)."
+      }
+    },
+    "/v1/rollouts/preview": {
+      "post": {
+        "operationId": "post_v1_rollouts_preview",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Dry-run blast radius for a ring spec (writes nothing)."
+      }
+    },
+    "/v1/rollouts/{id}": {
+      "get": {
+        "operationId": "get_v1_rollouts_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Ring-by-ring rollout status."
+      }
+    },
+    "/v1/rollouts/{id}/abort": {
+      "post": {
+        "operationId": "post_v1_rollouts_id_abort",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Abort a rollout (halts + rolls back)."
+      }
+    },
+    "/v1/rollouts/{id}/rollback": {
+      "post": {
+        "operationId": "post_v1_rollouts_id_rollback",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Manually roll a rollout back to the prior rev."
+      }
+    },
+    "/v1/segments": {
+      "get": {
+        "operationId": "get_v1_segments",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "List dynamic segments (paged)."
+      },
+      "post": {
+        "operationId": "post_v1_segments",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Create a dynamic segment (closed, validated predicate)."
+      }
+    },
+    "/v1/segments/{id}": {
+      "delete": {
+        "operationId": "delete_v1_segments_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Delete a segment."
+      },
+      "get": {
+        "operationId": "get_v1_segments_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "One segment by id."
+      },
+      "put": {
+        "operationId": "put_v1_segments_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Update a segment's name/predicate."
       }
     },
     "/v1/skills/{sha256}": {
@@ -442,6 +855,55 @@
           }
         },
         "summary": "Reject a config suggestion."
+      }
+    },
+    "/v1/teams": {
+      "get": {
+        "operationId": "get_v1_teams",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "List teams (paged)."
+      },
+      "post": {
+        "operationId": "post_v1_teams",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Create a team."
+      }
+    },
+    "/v1/teams/{id}": {
+      "delete": {
+        "operationId": "delete_v1_teams_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Delete a team (member devices are honestly unassigned)."
+      },
+      "get": {
+        "operationId": "get_v1_teams_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "One team by id."
+      },
+      "put": {
+        "operationId": "put_v1_teams_id",
+        "responses": {
+          "default": {
+            "description": "See DESIGN §; responses are JSON error envelopes on failure."
+          }
+        },
+        "summary": "Rename a team."
       }
     },
     "/v1/trust": {

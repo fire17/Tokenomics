@@ -264,6 +264,11 @@ type Rec struct {
 // Verdict is a pair's classification.
 type Verdict string
 
+// The three verdicts a contended pair can carry. Compatible means the two recs
+// touch no common slot. NeedsOrdering means they share one and can coexist ONLY
+// if every writer merges and the installs are serialized — an unproven claim,
+// which is why it outranks Incompatible in the sandbox matrix. Incompatible is
+// authored ground truth (the catalog declares it) and needs no file analysis.
 const (
 	Compatible    Verdict = "compatible"
 	NeedsOrdering Verdict = "needs-ordering"
