@@ -23,7 +23,9 @@ import (
 //	tokenomics recs move <id> <pos>     — move one rec to 1-based position <pos>
 //	tokenomics recs set <id> <status>   — override a rec's status (see recs_override.go)
 //	tokenomics recs status [--json]     — detected vs effective status + provenance
+//	tokenomics recs status --ledger     — + P2c ledger state (idea-only / installed-untested / active-tested)
 //	tokenomics recs add --title …       — author a new local rec (see recs_add.go)
+//	tokenomics recs install <id> --dry-run  — print the dry-run install plan (see recs_install.go)
 //	tokenomics recs reset               — clear the custom order (revert to Rank order)
 //	tokenomics recs path                — print the rec_order.json path
 //
@@ -64,6 +66,8 @@ func runRecs(args []string, stdout, stderr *os.File) int {
 		return runRecsStatus(rest, stdout, stderr)
 	case "add":
 		return runRecsAdd(rest, stdout, stderr)
+	case "install":
+		return runRecsInstall(rest, stdout, stderr)
 	case "reset", "clear":
 		if err := tui.SaveRecOrder(nil); err != nil {
 			fmt.Fprintf(stderr, "recs: reset: %v\n", err)
