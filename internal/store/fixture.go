@@ -146,9 +146,15 @@ func Seed() (*Fixture, error) {
 	m.putRelease(rel)
 
 	// ---- Reports (inventory surface, ReportFields-bounded keys) -------------
+	// TAINTED AT WRITE (VAL-RCPT-008, D-002). Seed() runs unconditionally, so these
+	// rows sit in EVERY live server — and their data is perfectly well-formed, so
+	// nothing about their SHAPE betrays them. Only this marker does. A money or
+	// savings figure that silently included them would be a fabricated figure on a
+	// document a customer takes to their finance team; readers of money/anomaly/trend
+	// surfaces exclude them and disclose the exclusion.
 	m.reports[repKey("dev-bob", base)] = Report{
 		DevID: "dev-bob", Rev: revA, GeneratedAt: base, EffCurrent: 2.1, EffDesired: 3.4, DeltaRatio: 1.62,
-		ReceivedAt: base,
+		ReceivedAt: base, Synthetic: true,
 		Fields: map[string]any{
 			// inventory scope (bob consented)
 			"inventory.system.os":         "linux",
@@ -172,7 +178,7 @@ func Seed() (*Fixture, error) {
 	}
 	m.reports[repKey("dev-alice", base)] = Report{
 		DevID: "dev-alice", Rev: revB, GeneratedAt: base, EffCurrent: 3.0, EffDesired: 3.0, DeltaRatio: 1.0,
-		ReceivedAt: base,
+		ReceivedAt: base, Synthetic: true, // fixture row — tainted at write (VAL-RCPT-008)
 		Fields: map[string]any{
 			"inventory.system.os":    "darwin",
 			"inventory.agent_ver":    "1.4.0",
@@ -262,6 +268,10 @@ func (f *Fixture) SeedPreviewSpend() {
 			GeneratedAt: base,
 			ReceivedAt:  base,
 			EffCurrent:  1.0,
+			// Tainted at write (VAL-RCPT-008): this spend is SEEDED, not reported. It is
+			// legitimate weight for a config-preview delta (a what-if over a shape), and
+			// fabricated input for anything that states dollars as measured fact.
+			Synthetic: true,
 			Usage: []UsageRow{{
 				Model:       "claude",
 				InputTokens: tokens,

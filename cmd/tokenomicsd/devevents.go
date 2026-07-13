@@ -111,6 +111,11 @@ func devEvents(srv *server.Server, mem *store.Memory) http.HandlerFunc {
 				EffCurrent:  sr.EffCurrent,
 				EffDesired:  sr.EffDesired,
 				ReceivedAt:  time.Now().UTC(),
+				// TAINTED AT WRITE (VAL-RCPT-008, D-002): this report was typed into a dev
+				// seam, not measured on a device. The taint is PERSISTED with the row (a
+				// boot flag would be laundered away by the next restart), so every money /
+				// savings / anomaly reader can exclude it and say that it did.
+				Synthetic: true,
 			}
 			if sr.EffCurrent > 0 && sr.EffDesired > 0 {
 				rep.DeltaRatio = sr.EffDesired / sr.EffCurrent
