@@ -175,6 +175,12 @@ func (s InstallSpec) Validate() error {
 		if st.TimeoutSeconds < 0 {
 			return fmt.Errorf("install %q: step %q has a negative timeout", s.RecID, st.ID)
 		}
+		// Merge safety (mergesafety.go): a step writing a SHARED harness container must
+		// not truncate it. Serialization cannot rescue a non-merging writer — it would
+		// simply destroy the previous rec's entry in an orderly fashion.
+		if err := checkMergeSafety(s.RecID, st); err != nil {
+			return err
+		}
 		for _, e := range st.Effects {
 			if strings.TrimSpace(e.Path) == "" {
 				return fmt.Errorf("install %q: step %q has an effect with no path", s.RecID, st.ID)

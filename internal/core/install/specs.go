@@ -6,13 +6,20 @@ import (
 	"tokenomics/internal/core/detect"
 )
 
-// The pilot spec set (P2a). Three recs, chosen because their activation
-// signatures ALREADY exist in detect.signatureTable() — so "installed" is proven
-// by the same detector the rest of the product uses, with zero new detection code:
+// The pilot spec set (P2a). Four recs, chosen because their activation signatures
+// ALREADY exist in detect.signatureTable() — so "installed" is proven by the same
+// detector the rest of the product uses, with zero new detection code:
 //
-//	caveman  → skill_dir   (shipped as a marketplace PLUGIN — see the detection gap on cavemanSpec)
-//	ponytail → skill_dir   (a Claude skill)
-//	semble   → mcp|binary  (a uvx-run MCP server that also exposes a CLI)
+//	caveman             → skill_dir   (actually a marketplace PLUGIN — see cavemanSpec)
+//	ponytail            → skill_dir   (a Claude skill)
+//	semble              → mcp|binary  (a uvx-run MCP server that also exposes a CLI)
+//	codebase-memory-mcp → mcp         (a pipx-installed MCP server)
+//
+// The two MCP recs are the one real needs-ordering pair the collision engine finds:
+// both register into ~/.claude.json#mcpServers. Speccing BOTH is what lets P2b actually
+// test the coexistence claim rather than predict it. Both merge (`claude mcp add`) —
+// enforced statically by mergesafety.go, because ordering cannot rescue a truncating
+// writer.
 //
 // Every command below is Provenance "authored": written, NEVER executed anywhere
 // (this package cannot execute). They stay unverified until a sandbox run (P2b)
@@ -167,70 +174,102 @@ func cavemanSpec() InstallSpec {
 	}
 }
 
+// mcpServerSpec builds a spec for a rec distributed as an MCP server registered with
+// the harness via `claude mcp add`.
+//
+// The registration step is the interesting one: it MODIFIES ~/.claude.json, a SHARED
+// container holding every rec's MCP entry. It uses `claude mcp add` — a read-modify-write
+// that MERGES — never a redirect that would truncate the file. Not a style preference: a
+// truncating writer destroys every other rec's server entry, and no amount of
+// serialization saves it. mergesafety.go now enforces that statically, so a future spec
+// cannot regress the class.
+func mcpServerSpec(recID, server, summary string, requires []Requirement, dep Step) InstallSpec {
+	return InstallSpec{
+		RecID:      recID,
+		Harness:    "claude",
+		Provenance: "authored",
+		Summary:    summary,
+		Requires:   requires,
+		Steps: []Step{
+			{
+				ID:          "preflight-present",
+				Kind:        KindPreflight,
+				Description: "skip early if the server is already registered",
+				Command:     "claude mcp list 2>/dev/null | grep -q '^" + server + "' && echo already-installed",
+				Effects:     []Effect{{Path: "~/.claude.json", Op: OpRead, Scope: ScopeHarness}},
+				Idempotent:  true,
+			},
+			dep,
+			{
+				ID:          "register-mcp",
+				Kind:        KindConfigure,
+				Description: "add the MCP server to the Claude harness (HARNESS WRITE — consent-gated; MERGES, never truncates)",
+				Command:     "claude mcp add " + server + " --scope user -- " + server,
+				Effects:     []Effect{{Path: "~/.claude.json", Op: OpModify, Scope: ScopeHarness}},
+				Idempotent:  false,
+				Rollback:    "claude mcp remove " + server + " --scope user",
+			},
+			{
+				ID:          "verify-mcp",
+				Kind:        KindVerify,
+				Description: "prove the server is registered and answers",
+				Command:     "claude mcp list 2>/dev/null | grep -q '^" + server + "'",
+				Effects:     []Effect{{Path: "~/.claude.json", Op: OpRead, Scope: ScopeHarness}},
+				Idempotent:  true,
+			},
+		},
+		Activation: detect.SignaturesForID(recID),
+		Rollback: []Step{{
+			ID:          "unregister-mcp",
+			Kind:        KindConfigure,
+			Description: "remove the MCP server registration",
+			Command:     "claude mcp remove " + server + " --scope user",
+			Effects:     []Effect{{Path: "~/.claude.json", Op: OpModify, Scope: ScopeHarness}},
+			Idempotent:  true,
+		}},
+		Notes: "registration edits ~/.claude.json — a SHARED container. It MERGES (claude mcp add); a truncating write here would drop every other rec's MCP server. This rec is half of the one real needs-ordering pair the collision engine finds.",
+	}
+}
+
 // specs is the authored pilot set, keyed by rec id.
 func specs() map[string]InstallSpec {
 	return map[string]InstallSpec{
 		"caveman": cavemanSpec(),
+		// codebase-memory-mcp is the OTHER half of the semble mcpServers pair — the one
+		// real needs-ordering collision in the shipped catalog. Speccing it is what lets
+		// P2b actually TEST the coexistence claim instead of predicting it (LANE-P2C's
+		// sandbox harness reports every collision case blocked on a missing spec).
+		"codebase-memory-mcp": mcpServerSpec("codebase-memory-mcp", "codebase-memory-mcp",
+			"Install codebase-memory-mcp as an MCP server so repo structure is recalled instead of re-read.",
+			[]Requirement{
+				{Binary: "pipx", Why: "install the server on its own isolated python", Hint: "brew install pipx"},
+				{Binary: "claude", Why: "register the MCP server with the Claude harness", Hint: "install Claude Code"},
+			},
+			Step{
+				ID:          "install-package",
+				Kind:        KindDep,
+				Description: "install the server package in an isolated environment",
+				Command:     "pipx install codebase-memory-mcp",
+				Effects:     []Effect{{Path: "~/.local/pipx/venvs/codebase-memory-mcp", Op: OpCreate, Scope: ScopeSystem}},
+				Idempotent:  true,
+			}),
 		"ponytail": skillSpec("ponytail",
 			"https://github.com/DietrichGebert/ponytail.git",
 			"Install the ponytail minimalism ruleset as a Claude skill."),
-		"semble": {
-			RecID:      "semble",
-			Harness:    "claude",
-			Provenance: "authored",
-			Summary:    "Install Semble as an MCP server (uvx-run) so code search stops burning grep/read tokens.",
-			Requires: []Requirement{
+		"semble": mcpServerSpec("semble", "semble",
+			"Install Semble as an MCP server (uvx-run) so code search stops burning grep/read tokens.",
+			[]Requirement{
 				{Binary: "uv", Why: "run the semble MCP server via uvx", Hint: "brew install uv"},
 				{Binary: "claude", Why: "register the MCP server with the Claude harness", Hint: "install Claude Code"},
 			},
-			Steps: []Step{
-				{
-					ID:          "preflight-present",
-					Kind:        KindPreflight,
-					Description: "skip early if semble is already a registered MCP server",
-					Command:     "claude mcp list 2>/dev/null | grep -q '^semble' && echo already-installed",
-					Effects:     []Effect{{Path: "~/.claude.json", Op: OpRead, Scope: ScopeHarness}},
-					Idempotent:  true,
-				},
-				{
-					ID:          "warm-package",
-					Kind:        KindDep,
-					Description: "pre-fetch the semble package into the uv cache so first use is not a cold install",
-					Command:     "uvx --from 'semble[mcp]' semble --help >/dev/null",
-					Effects:     []Effect{{Path: "~/.cache/uv", Op: OpModify, Scope: ScopeSystem}},
-					Idempotent:  true,
-				},
-				{
-					ID:          "register-mcp",
-					Kind:        KindConfigure,
-					Description: "add the semble MCP server to the Claude harness (HARNESS WRITE — consent-gated)",
-					Command:     "claude mcp add semble --scope user -- uvx --from 'semble[mcp]' semble mcp",
-					Effects:     []Effect{{Path: "~/.claude.json", Op: OpModify, Scope: ScopeHarness}},
-					Idempotent:  false,
-					Rollback:    "claude mcp remove semble --scope user",
-				},
-				{
-					ID:          "verify-mcp",
-					Kind:        KindVerify,
-					Description: "prove the server is registered and answers",
-					Command:     "claude mcp list 2>/dev/null | grep -q '^semble'",
-					Effects:     []Effect{{Path: "~/.claude.json", Op: OpRead, Scope: ScopeHarness}},
-					Idempotent:  true,
-				},
-			},
-			Activation: detect.SignaturesForID("semble"),
-			Rollback: []Step{
-				{
-					ID:          "unregister-mcp",
-					Kind:        KindConfigure,
-					Description: "remove the semble MCP server registration",
-					Command:     "claude mcp remove semble --scope user",
-					Effects:     []Effect{{Path: "~/.claude.json", Op: OpModify, Scope: ScopeHarness}},
-					Idempotent:  true,
-				},
-			},
-			Notes: "mcp registration edits ~/.claude.json — the one write in this spec that a per-file diff preview must show verbatim.",
-		},
+			Step{
+				ID:          "warm-package",
+				Kind:        KindDep,
+				Description: "pre-fetch the semble package into the uv cache so first use is not a cold install",
+				Command:     "uvx --from 'semble[mcp]' semble --help >/dev/null",
+				Effects:     []Effect{{Path: "~/.cache/uv", Op: OpModify, Scope: ScopeSystem}},
+				Idempotent:  true,
+			}),
 	}
 }
 

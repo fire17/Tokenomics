@@ -73,8 +73,8 @@ func TestValidate_NonIdempotentWithRollbackPasses(t *testing.T) {
 // Every shipped pilot spec must pass its own gate.
 func TestPilotSpecsValidate(t *testing.T) {
 	ids := SpecIDs()
-	if len(ids) != 3 {
-		t.Fatalf("expected 3 pilot specs, got %d (%v)", len(ids), ids)
+	if len(ids) != 4 {
+		t.Fatalf("expected 4 pilot specs, got %d (%v)", len(ids), ids)
 	}
 	for _, s := range Specs() {
 		if err := s.Validate(); err != nil {
