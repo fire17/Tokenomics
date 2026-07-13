@@ -25,6 +25,11 @@ const (
 	// SigStatusline matches when the ~/.claude/settings.json statusLine.command
 	// references <name> (substring match) — how a statusline tool like cship shows up.
 	SigStatusline SigKind = "statusline"
+	// SigPlugin matches a Claude PLUGIN installed from a marketplace: an entry keyed
+	// "<plugin>@<marketplace>" in ~/.claude/plugins/installed_plugins.json. A plugin
+	// ships its skills under ~/.claude/plugins/cache/<marketplace>/<plugin>/, NOT under
+	// ~/.claude/skills/ — so SigSkillDir cannot see it (the caveman false-absent bug).
+	SigPlugin SigKind = "plugin"
 )
 
 // Signature is one presence test: a kind plus its parameter (the binary name,
@@ -55,7 +60,12 @@ func signatureTable() map[string][]Signature {
 		"cship": {{Kind: SigBinary, Param: "cship"}, {Kind: SigStatusline, Param: "cship"}},
 		// No-brainer skills ship as Claude skills.
 		"ponytail": {{Kind: SigSkillDir, Param: "ponytail"}},
-		"caveman":  {{Kind: SigSkillDir, Param: "caveman"}},
+		// caveman is distributed as a marketplace PLUGIN (installed_plugins.json →
+		// "caveman@caveman", skills under plugins/cache/…), but a user may equally
+		// drop it in as a plain skill dir. Detect BOTH — present if either fires.
+		// Before the plugin signature existed, a correctly installed, actively
+		// running caveman detected as ABSENT.
+		"caveman": {{Kind: SigPlugin, Param: "caveman"}, {Kind: SigSkillDir, Param: "caveman"}},
 		// Semble ships primarily as a pip/uvx MCP server (uvx --from semble[mcp]
 		// semble) that also exposes a `semble` CLI on PATH, and optionally as a
 		// Claude skill — detect any of the three (present if ANY matches).
@@ -119,9 +129,43 @@ func evalSignature(srcs Sources, sig Signature) bool {
 		return srcs.FileExists(filepath.Join(srcs.Home, ".cargo", "bin", sig.Param))
 	case SigStatusline:
 		return statuslineReferences(srcs, sig.Param)
+	case SigPlugin:
+		return pluginInstalled(srcs, sig.Param)
 	default:
 		return false
 	}
+}
+
+// pluginInstalled reports whether a Claude plugin named name is installed from any
+// marketplace: ~/.claude/plugins/installed_plugins.json keys it "<plugin>@<marketplace>"
+// (e.g. "caveman@caveman"), so the marketplace half is matched with a wildcard — a
+// plugin installed from a fork or a renamed marketplace still counts as present.
+// installed_plugins.json is the AUTHORITATIVE record (the cache dir can hold a stale
+// download for an uninstalled plugin), so it is the only file consulted.
+func pluginInstalled(srcs Sources, name string) bool {
+	if srcs.ReadFile == nil || srcs.Home == "" || name == "" {
+		return false
+	}
+	data, err := srcs.ReadFile(filepath.Join(srcs.Home, ".claude", "plugins", "installed_plugins.json"))
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Plugins map[string]json.RawMessage `json:"plugins"`
+	}
+	if json.Unmarshal(data, &doc) != nil {
+		return false
+	}
+	for key := range doc.Plugins {
+		plugin, _, found := strings.Cut(key, "@")
+		if !found {
+			plugin = key // tolerate a marketplace-less key rather than missing a real install
+		}
+		if plugin == name {
+			return true
+		}
+	}
+	return false
 }
 
 // skillDirPresent reports whether a Claude skill named name is installed either

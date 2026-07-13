@@ -416,6 +416,8 @@
       "placeholder": "**(mock — placeholder, now at the bottom of the Methods section — details TBD.)**\n\n**Bestow - Auto-0Shot-Distilation** distills **Early HF Waves OPT** and other patterns from creations into a single zero-shot tokenomics lever. The distillation patterns it draws on are real entries from the creations registry: **nexus**, **AutoCompact**, **tracks**, **doctrine**, **cship**, and **identify**.\n\nEverything here — the multiplier, formula, confidence, detection, and action wiring — is a **mock value**; the user will supply the real details later. Detection is intentionally not wired, so this entry renders **not present** rather than a false green.",
       "scope": "Saves across all sessions (distills patterns · mock)",
       "savings_percent": 50,
+      "unprobeable": true,
+      "unprobed_reason": "placeholder rec: no shipped artifact and no on-disk trace exists to probe — presence is UNKNOWN, not absent",
       "plane": "consumption",
       "provenance": "assumed",
       "sections": {

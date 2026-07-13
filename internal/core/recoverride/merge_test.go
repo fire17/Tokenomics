@@ -87,3 +87,33 @@ func TestMergeAndActiveSet(t *testing.T) {
 		t.Errorf("b/c should not be active: %v", on)
 	}
 }
+
+// Detection honesty survives the override merge: an UNPROBED rec's "not-installed"
+// is an unproven absence, and Merge carries that typed flag through so no consumer
+// renders it as a measured fact. The status vocabulary is unchanged (the flag is
+// additive), so the active set and the economics are untouched.
+func TestMerge_CarriesUnprobeableThrough(t *testing.T) {
+	cat := []snapshot.CatalogEntry{
+		{ID: "probed-absent", Present: false},
+		{ID: "unprobed", Present: false, Unprobeable: true, UnprobedReason: "no probe exists"},
+		{ID: "probed-present", Present: true},
+	}
+	got := recoverride.Merge(cat, recoverride.Store{})
+	if len(got) != 3 {
+		t.Fatalf("merge dropped entries: %+v", got)
+	}
+	if got[0].Unprobeable || got[2].Unprobeable {
+		t.Error("a probed rec was marked unprobeable")
+	}
+	if !got[1].Unprobeable || got[1].UnprobedReason == "" {
+		t.Fatal("the unprobed rec lost its honesty flag in the merge — its absence now reads as proven")
+	}
+	// Vocabulary and active-set semantics unchanged: unprobed still resolves to
+	// not-installed and is NOT active.
+	if got[1].Detected != recoverride.StatusNotInstalled || got[1].Active() {
+		t.Errorf("unprobed rec changed status semantics: detected=%q active=%v", got[1].Detected, got[1].Active())
+	}
+	if got[2].Detected != recoverride.StatusActive || !got[2].Active() {
+		t.Errorf("probed-present rec regressed: %+v", got[2])
+	}
+}

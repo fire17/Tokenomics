@@ -245,17 +245,33 @@ func catalog(cat *registry.CatalogRegistry, det detect.Result) []snapshot.Catalo
 	list := cat.List()
 	out := make([]snapshot.CatalogEntry, 0, len(list))
 	for _, rec := range list {
-		present := false
+		// Three-valued detection: a rec whose probe never RAN is not "absent", it is
+		// UNKNOWN. probed is false exactly when no rule/signature covered this rec —
+		// today the placeholder method rec `0shot-distilation` (detect.Methods only
+		// evaluates the three real method rules). We never invent a probe to paper
+		// over the gap; we state it (detect.UnprobeableReason).
+		present, probed := false, false
 		if rec.Category == "method" {
-			present = methods[rec.ID].Present
+			m, ok := methods[rec.ID]
+			present, probed = m.Present, ok
 		} else {
-			present = tools[rec.ID].Present
+			t, ok := tools[rec.ID]
+			present, probed = t.Present, ok
+		}
+		var unprobedReason string
+		if !probed {
+			var ok bool
+			if unprobedReason, ok = detect.UnprobeableReason(rec.ID); !ok {
+				unprobedReason = detect.GenericUnprobedReason
+			}
 		}
 		entry := snapshot.CatalogEntry{
 			ID:                  rec.ID,
 			Title:               rec.Title,
 			Category:            rec.Category,
 			Present:             present,
+			Unprobeable:         !probed,
+			UnprobedReason:      unprobedReason,
 			Confidence:          rec.Confidence,
 			EffectiveMultiplier: rec.EffectiveMultiplier,
 			Formula:             rec.Formula,

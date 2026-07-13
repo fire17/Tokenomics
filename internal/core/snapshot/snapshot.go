@@ -266,6 +266,16 @@ type CatalogEntry struct {
 	// user-editable without any logic change.
 	IncompatibleWith []string `json:"incompatible_with,omitempty"`
 
+	// --- Detection honesty (additive, forward-tolerant; SchemaVersion stays "1") --
+	// Unprobeable reports that NO detection probe ran for this rec, so Present=false
+	// means "nothing looked", NOT "proven absent". It is the difference between an
+	// unproven and a proven absence, and it exists so no consumer renders the former
+	// as the latter (today: the placeholder method rec `0shot-distilation`, which
+	// detect.Methods never evaluates). UnprobedReason carries detect's stated why.
+	// Both omitempty: a normally-probed rec adds zero bytes to the JSON.
+	Unprobeable    bool   `json:"unprobeable,omitempty"`
+	UnprobedReason string `json:"unprobed_reason,omitempty"`
+
 	// --- Authored-recommendation fields (LOCAL RECOMMENDATION AUTHORING) ------
 	// These mirror the new registry.Recommendation fields so a locally-authored rec
 	// carries its full detail into the snapshot for any frontend to render. Source

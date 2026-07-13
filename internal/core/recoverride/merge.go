@@ -19,6 +19,16 @@ type Effective struct {
 	Effective string    `json:"effective"`          // detected, or the override's status
 	Origin    string    `json:"origin"`             // OriginDetected|OriginUser
 	Override  *Override `json:"override,omitempty"` // set iff the user overrode this rec
+
+	// Unprobeable/UnprobedReason carry the snapshot's detection-honesty flags through
+	// this surface: NO probe ran for this rec, so Detected="not-installed" means
+	// "nothing looked", not "proven absent" (today: the placeholder method rec
+	// 0shot-distilation). The status VOCABULARY is deliberately unchanged — Detected
+	// still drives the active set and the economics exactly as before — but a consumer
+	// can now tell an unproven absence from a proven one instead of rendering both as
+	// a flat "not-installed". Both omitempty: a probed rec is byte-identical to before.
+	Unprobeable    bool   `json:"unprobeable,omitempty"`
+	UnprobedReason string `json:"unprobed_reason,omitempty"`
 }
 
 // Active reports whether the rec's EFFECTIVE status puts it in the active set —
@@ -64,7 +74,11 @@ func Merge(catalog []snapshot.CatalogEntry, s Store) []Effective {
 			o := o
 			ov = &o
 		}
-		out = append(out, Resolve(e.ID, DetectedStatus(e), ov))
+		eff := Resolve(e.ID, DetectedStatus(e), ov)
+		// Carry detection honesty through untouched: an unprobed rec's "not-installed"
+		// is an UNPROVEN absence, and this surface now says so.
+		eff.Unprobeable, eff.UnprobedReason = e.Unprobeable, e.UnprobedReason
+		out = append(out, eff)
 	}
 	return out
 }

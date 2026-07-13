@@ -134,6 +134,11 @@ func runRecsStatus(args []string, stdout, stderr *os.File) int {
 		if e.Origin == recoverride.OriginUser {
 			tag = "  (user override; detected " + e.Detected + ")"
 		}
+		// An unprobed rec's "not-installed" is an UNPROVEN absence — say so rather than
+		// let the line read as a measured fact (detect.UnprobeableReason).
+		if e.Unprobeable {
+			tag += "  (detection: UNKNOWN — no probe exists for this rec)"
+		}
 		econ := ""
 		if ce, ok := byID[e.ID]; ok {
 			econ = fmt.Sprintf("  %3d%%", ce.SavingsPercent())
