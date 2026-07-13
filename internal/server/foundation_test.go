@@ -222,7 +222,15 @@ func TestMission003Stubs_RegisteredAndGated(t *testing.T) {
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("anon GET %s = %d, want 401", path, resp.StatusCode)
 		}
-		// Authenticated admin → 501 (scaffolded, honestly not-implemented).
+		// Authenticated admin → either an HONEST 501 (still scaffolded) or a real
+		// answer (the handler landed). What must NEVER happen is 404 (the route fell
+		// out of the table) or 5xx-other (a handler that panics or half-answers).
+		//
+		// This deliberately does NOT pin 501: handlers land one lane at a time, and a
+		// guard that forces them to stay unimplemented would have to be weakened by
+		// whoever lands the first one — which is how an authz assertion gets deleted in
+		// passing. The load-bearing halves are the two that survive implementation:
+		// the route is REGISTERED, and it is AUTH-GATED (401 above).
 		req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)
 		req.Header.Set("X-Dev-Role", "Admin")
 		req.Header.Set("X-Dev-Sub", "alice")
@@ -231,8 +239,13 @@ func TestMission003Stubs_RegisteredAndGated(t *testing.T) {
 			t.Fatalf("admin GET %s: %v", path, err)
 		}
 		resp2.Body.Close()
-		if resp2.StatusCode != http.StatusNotImplemented {
-			t.Fatalf("admin GET %s = %d, want 501 stub", path, resp2.StatusCode)
+		switch {
+		case resp2.StatusCode == http.StatusNotImplemented:
+			// still a stub — honest
+		case resp2.StatusCode >= 200 && resp2.StatusCode < 300:
+			// landed — real answer
+		default:
+			t.Fatalf("admin GET %s = %d, want 501 (honest stub) or 2xx (landed handler) — never 404/5xx", path, resp2.StatusCode)
 		}
 	}
 }

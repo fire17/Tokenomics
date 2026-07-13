@@ -433,7 +433,8 @@ func (m *Memory) writeSnapshotDB(path string) error {
 	if _, err := db.Exec(
 		`INSERT INTO fleet_snapshot (id, state, updated_at) VALUES (1, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at`,
-		b, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		b, time.Now().UTC().Format(time.RFC3339Nano),
+	); err != nil {
 		return err
 	}
 	m.lastSnap = sum

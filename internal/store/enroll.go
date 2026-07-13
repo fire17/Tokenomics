@@ -21,6 +21,12 @@ type EnrollToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UsedAt    *time.Time `json:"used_at,omitempty"`
 	Revoked   bool       `json:"revoked,omitempty"`
+	// TeamID scopes a minted token to a team: a device that consumes it lands in
+	// that team at enroll (VAL-TEAM-006). Empty ⇒ enroll falls back to the org
+	// default team, else honestly unassigned. Additive field; round-trips in the
+	// durable snapshot with the rest of the token row (persist.go). Bound by
+	// SetEnrollTokenTeam so a token never carries a nonexistent team id.
+	TeamID string `json:"team_id,omitempty"`
 }
 
 // Used reports whether the token has been burned.

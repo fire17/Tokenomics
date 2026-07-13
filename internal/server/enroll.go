@@ -48,8 +48,10 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 
 	now := s.now()
 	// Burn the token FIRST (single-use, hashed compare). A wrong/expired/used/
-	// revoked token is uniformly rejected so nothing is issued.
-	if _, err := s.store.ConsumeEnrollToken(r.Context(), hashToken(req.Token), now); err != nil {
+	// revoked token is uniformly rejected so nothing is issued. The burned row
+	// carries any team the minting admin scoped it to (VAL-TEAM-006).
+	tok, err := s.store.ConsumeEnrollToken(r.Context(), hashToken(req.Token), now)
+	if err != nil {
 		s.writeTokenError(w, r, err)
 		return
 	}
@@ -77,10 +79,29 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "consent init failed")
 		return
 	}
+	// VAL-ORG-004 (mission-003): usage_sharing is the consent posture a NEW device
+	// STARTS from — but the consent chokepoint is ABSOLUTE, so the default NEVER
+	// auto-grants a scope the device did not consent to. Enrollment therefore grants
+	// inventory ONLY (above), never usage, whatever the org default is; a device that
+	// did not consent is provably NOT granted usage. The setting still BITES: when the
+	// org default is share-on we record that the usage-sharing default was offered to
+	// this device (audit) — a setting-driven, observable enroll effect that grants
+	// nothing. The device must still GrantConsent(usage) itself. (A stronger,
+	// device-facing advisory belongs in the DesiredState wire shape — a future additive
+	// step outside this lane's scope.)
+	if settings, serr := s.store.OrgSettings(r.Context()); serr == nil && settings.Defaults.UsageSharing {
+		s.audit(r, devID, "", "consent.default.usage_sharing", devID, "offered=true")
+	}
 	if err := s.store.PutCert(r.Context(), store.DeviceCert{Serial: serial, DevID: devID, NotAfter: notAfter, IssuedAt: now}); err != nil {
 		writeError(w, r, http.StatusInternalServerError, "cert record failed")
 		return
 	}
+	// Team-at-enroll (VAL-TEAM-006): the token-scoped team wins; otherwise the org
+	// default team (VAL-ORG-004); otherwise the device is honestly unassigned. A
+	// team that was deleted between mint and enroll (or a stale org default) degrades
+	// to the next fallback rather than dangling — SetDevTeam refuses a nonexistent
+	// team id, so an ErrNotFound just means "leave unassigned".
+	s.assignEnrollTeam(r, devID, tok.TeamID)
 	floor, _ := s.store.DesiredVersion(r.Context(), devID)
 
 	writeJSON(w, r, http.StatusOK, enroll.Response{
@@ -155,6 +176,10 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 type mintTokenRequest struct {
 	Name string `json:"name"`
 	TTL  string `json:"ttl,omitempty"` // Go duration string, e.g. "1h"; clamped ≤24h
+	// Team scopes the token to a team: a device enrolling with it lands in that team
+	// (VAL-TEAM-006 token-scoped override). Empty ⇒ the device falls back to the org
+	// default team, else honestly unassigned. The team must exist at mint time.
+	Team string `json:"team,omitempty"`
 }
 
 // mintTokenResponse returns the plaintext token EXACTLY ONCE (it is never stored
@@ -168,6 +193,7 @@ type mintTokenResponse struct {
 	Token      string    `json:"token"`
 	ExpiresAt  time.Time `json:"expires_at"`
 	InstallCmd string    `json:"install_cmd"`
+	Team       string    `json:"team,omitempty"` // echoes the token-scoped team (VAL-TEAM-006)
 }
 
 // tokenListItem is a listed token — never a plaintext value (VAL-ENROLL-006).
@@ -205,6 +231,17 @@ func (s *Server) handleMintEnrollToken(w http.ResponseWriter, r *http.Request) {
 			ttl = d
 		}
 	}
+	// A team-scoped mint must name an existing team (VAL-TEAM-006). Minting requires
+	// CapManageAdmins (Owner/Admin — fleet scope), so this is not a team-scoped
+	// escalation vector. Validate BEFORE minting so a bad team never leaves an
+	// orphan token.
+	team := strings.TrimSpace(req.Team)
+	if team != "" {
+		if _, err := s.store.Team(r.Context(), team); err != nil {
+			writeError(w, r, http.StatusBadRequest, "unknown team")
+			return
+		}
+	}
 	plaintext, err := newEnrollTokenSecret()
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "token generation failed")
@@ -215,6 +252,13 @@ func (s *Server) handleMintEnrollToken(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "token mint failed")
 		return
+	}
+	if team != "" {
+		if err := s.store.SetEnrollTokenTeam(r.Context(), tok.ID, team); err != nil {
+			writeError(w, r, http.StatusInternalServerError, "token team bind failed")
+			return
+		}
+		tok.TeamID = team
 	}
 	// The install command mirrors `tokenomics agent enroll`'s required flags:
 	// server URL from the request host, the display-once token, and the server's
@@ -227,7 +271,7 @@ func (s *Server) handleMintEnrollToken(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, r, http.StatusCreated, mintTokenResponse{
 		ID: tok.ID, Name: tok.Name, Token: plaintext, ExpiresAt: tok.ExpiresAt,
-		InstallCmd: installCmd,
+		InstallCmd: installCmd, Team: tok.TeamID,
 	})
 }
 
@@ -316,6 +360,30 @@ func (s *Server) handleRevokeEnrollToken(w http.ResponseWriter, r *http.Request)
 }
 
 // ---- helpers ---------------------------------------------------------------
+
+// assignEnrollTeam places a freshly enrolled device in its team (VAL-TEAM-006):
+// the token-scoped team first, else the org default team, else honestly
+// unassigned. Each candidate is attempted in turn; SetDevTeam fails closed on a
+// nonexistent team, so a deleted/stale team simply falls through to the next
+// candidate rather than dangling. Team assignment is best-effort — it never fails
+// the enrollment itself (the device is already registered and certificated).
+func (s *Server) assignEnrollTeam(r *http.Request, devID, tokenTeam string) {
+	candidates := make([]string, 0, 2)
+	if t := strings.TrimSpace(tokenTeam); t != "" {
+		candidates = append(candidates, t)
+	}
+	if set, err := s.store.OrgSettings(r.Context()); err == nil {
+		if t := strings.TrimSpace(set.Defaults.DefaultTeam); t != "" {
+			candidates = append(candidates, t)
+		}
+	}
+	for _, team := range candidates {
+		if err := s.store.SetDevTeam(r.Context(), devID, team); err == nil {
+			return // assigned
+		}
+	}
+	// No candidate resolved to a live team → device stays honestly unassigned.
+}
 
 // writeTokenError maps a token-consume error to a uniform 4xx that does not
 // distinguish the failure mode (a caller cannot probe token state).

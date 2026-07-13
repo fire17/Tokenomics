@@ -1,13 +1,16 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"math"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"tokenomics/internal/store"
@@ -30,6 +33,7 @@ type fleetDevRow struct {
 	AgentVer     string       `json:"agent_ver,omitempty"`
 	CLIVer       string       `json:"cli_ver,omitempty"`
 	TeamID       string       `json:"team_id,omitempty"`
+	Tags         []string     `json:"tags,omitempty"` // admin-set device tags (VAL-SEG-001)
 	EnrolledAt   string       `json:"enrolled_at,omitempty"`
 	LastSeen     string       `json:"last_seen,omitempty"`
 	Consents     consentInfo  `json:"consents"`
@@ -61,7 +65,14 @@ func (s *Server) handleFleetList(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(devs, func(i, j int) bool { return devs[i].DevID < devs[j].DevID })
 
+	// Server-side fleet filters (VAL-TEAM-005, VAL-SEG-002/004/007): ?team=/?tag=/
+	// ?segment= compose (AND), filter on the SERVER (never ship the whole roster),
+	// and page under the filter. A KNOWN filter with an unknown value yields an
+	// honest EMPTY set (the subset is simply empty), never the unfiltered fleet. An
+	// UNKNOWN query param is ignored — only these keys are read (forward-tolerance).
 	q := r.URL.Query()
+	devs = s.filterFleet(r.Context(), devs, q)
+
 	limit := 100
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -108,6 +119,10 @@ func (s *Server) handleFleetList(w http.ResponseWriter, r *http.Request) {
 	if summary != nil && summary.Freeze {
 		h.Write([]byte("frozen"))
 	}
+	// Fold the active filter into the ETag so a filtered request never 304s against
+	// an unfiltered (or differently-filtered) cached response, and an unknown param
+	// hashes identically to no param (same result set → safe to reuse).
+	h.Write([]byte(fleetFilterKey(q)))
 	h.Write([]byte(cursor + "|" + strconv.Itoa(limit)))
 	etag := `"fleet-` + hex.EncodeToString(h.Sum(nil))[:32] + `"`
 	if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
@@ -168,6 +183,7 @@ func (s *Server) fleetRow(r *http.Request, p Principal, d store.Dev, dd devDeriv
 		AgentVer:     d.AgentVer,
 		CLIVer:       d.CLIVer,
 		TeamID:       d.TeamID,
+		Tags:         d.Tags,
 		EnrolledAt:   d.EnrolledAt.UTC().Format(time.RFC3339),
 		LastSeen:     d.LastSeen.UTC().Format(time.RFC3339),
 		Consents:     dd.Consents,
@@ -188,4 +204,59 @@ func (s *Server) fleetRow(r *http.Request, p Principal, d store.Dev, dd devDeriv
 		}
 	}
 	return row
+}
+
+// filterFleet applies the composable server-side fleet filters (team, tag,
+// segment) to an already-sorted dev slice. Presence is decided by q.Has so a
+// present-but-empty value (e.g. ?team=) is a real filter (unassigned devices),
+// never a silent no-op that returns the whole fleet. An unknown segment id
+// resolves to an honest empty set (never the unfiltered fleet).
+func (s *Server) filterFleet(ctx context.Context, devs []store.Dev, q url.Values) []store.Dev {
+	if q.Has("team") {
+		team := q.Get("team")
+		devs = keepDevs(devs, func(d store.Dev) bool { return d.TeamID == team })
+	}
+	if q.Has("tag") {
+		tag := q.Get("tag")
+		devs = keepDevs(devs, func(d store.Dev) bool { return devHasTag(d, tag) })
+	}
+	if q.Has("segment") {
+		id := q.Get("segment")
+		seg, err := s.store.Segment(ctx, id)
+		if err != nil {
+			return []store.Dev{} // unknown segment id → honest empty, not the fleet
+		}
+		devs = keepDevs(devs, func(d store.Dev) bool { return seg.Match.Matches(d) })
+	}
+	return devs
+}
+
+// keepDevs returns the subset of devs satisfying keep, preserving order. It
+// allocates a fresh backing array so it never aliases the caller's slice.
+func keepDevs(devs []store.Dev, keep func(store.Dev) bool) []store.Dev {
+	out := make([]store.Dev, 0, len(devs))
+	for _, d := range devs {
+		if keep(d) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// fleetFilterKey is a canonical fingerprint of the ACTIVE known filters (presence
+// + value), used to key the ETag. Unknown params are excluded, so an unknown
+// param yields the same key as no param (identical result set).
+func fleetFilterKey(q url.Values) string {
+	var b strings.Builder
+	for _, k := range []string{"team", "tag", "segment"} {
+		b.WriteByte('|')
+		b.WriteString(k)
+		if q.Has(k) {
+			b.WriteByte('=')
+			b.WriteString(q.Get(k))
+		} else {
+			b.WriteByte('!')
+		}
+	}
+	return b.String()
 }

@@ -2,8 +2,24 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 )
+
+// OpOrgSettingsSet is the four-eyes op kind for a SENSITIVE org-settings mutation
+// (sso / retention / defaults). Like OpOrgDefaultSet it parks PENDING and only
+// takes effect once a DISTINCT approver co-signs — its effect is applied in
+// applyOpLocked (memory.go) via applyOrgSettingsLocked below (mission-003,
+// VAL-ORG-002/003). The non-sensitive branding half is applied directly by the
+// PUT handler and never rides an approval.
+const OpOrgSettingsSet = "org-settings-set"
+
+// ErrNotRequester is returned when someone other than a pending approval's
+// original requester tries to cancel it. The requester-cancel path is gated on
+// approved_by == me.sub; a non-requester is refused (VAL-CANCEL-001). Handlers
+// map it to 403.
+var ErrNotRequester = errors.New("store: only the requester may cancel this approval")
 
 // Org settings singleton (mission-003, VAL-ORG-*). The de-facto object the v2
 // SPA's read-only org hub already spells out (web2/src/org/settings.tsx), with
@@ -104,4 +120,87 @@ func (m *Memory) SetOrgSettings(ctx context.Context, s OrgSettings) error {
 	}
 	m.orgSettings = &s
 	return nil
+}
+
+// pendingOrgSettings is the SENSITIVE-section delta a four-eyes approval carries
+// in its Payload["settings"] (JSON). Only the sections a PUT actually touched are
+// non-nil, so the co-sign merges the delta onto the CURRENT settings and never
+// clobbers a branding change that landed directly in between (VAL-ORG-002/003).
+// It deliberately has NO branding (that is the non-sensitive, apply-directly
+// half) and NO sso client-secret field (FORK-7, VAL-ORG-006).
+type pendingOrgSettings struct {
+	SSO       *OrgSSO       `json:"sso,omitempty"`
+	Retention *OrgRetention `json:"retention,omitempty"`
+	Defaults  *OrgDefaults  `json:"defaults,omitempty"`
+}
+
+// MarshalPendingOrgSettings encodes the sensitive-section delta a PUT parked
+// behind four-eyes so applyOrgSettingsLocked can replay it on co-sign. It is the
+// server lane's single entry point for building the approval payload — keeping
+// the payload grammar in one place beside the applier that reads it.
+func MarshalPendingOrgSettings(sso *OrgSSO, retention *OrgRetention, defaults *OrgDefaults) (string, error) {
+	b, err := json.Marshal(pendingOrgSettings{SSO: sso, Retention: retention, Defaults: defaults})
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// applyOrgSettingsLocked replays a co-signed sensitive-settings delta onto the
+// current singleton. Caller (applyOpLocked, memory.go) HOLDS m.mu, so it touches
+// m.orgSettings directly and never re-locks. It merges section-by-section: a nil
+// section leaves the current value untouched (so a retention-only approval does
+// not wipe a separately-set default_role). UpdatedBy is the INITIATOR (a.ApprovedBy
+// at apply time; Approved2By is not stamped until ResolveApproval returns).
+func (m *Memory) applyOrgSettingsLocked(a *Approval) error {
+	var delta pendingOrgSettings
+	if raw := a.Payload["settings"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &delta); err != nil {
+			return err
+		}
+	}
+	cur := DefaultOrgSettings()
+	if m.orgSettings != nil {
+		cur = *m.orgSettings
+	}
+	if delta.SSO != nil {
+		cur.SSO = *delta.SSO
+	}
+	if delta.Retention != nil {
+		cur.Retention = *delta.Retention
+	}
+	if delta.Defaults != nil {
+		cur.Defaults = *delta.Defaults
+	}
+	cur.UpdatedBy = a.ApprovedBy
+	cur.UpdatedAt = m.now()
+	m.orgSettings = &cur
+	return nil
+}
+
+// CancelApproval WITHDRAWS a pending four-eyes approval at its original
+// requester's request (approved_by == requester). It NEVER applies the underlying
+// op — cancel is not a four-eyes bypass (VAL-CANCEL-001). Errors, in precedence:
+// ErrNotFound (unknown id), ErrNotRequester (a non-requester → 403), then honest
+// 4xx on a non-pending (ErrAlreadyResolved) or expired (ErrApprovalExpired)
+// approval. On success the approval moves to state="cancelled" and is gone from
+// the pending queue.
+func (m *Memory) CancelApproval(ctx context.Context, id, requester string) (Approval, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a, ok := m.approvals[id]
+	if !ok {
+		return Approval{}, ErrNotFound
+	}
+	if a.ApprovedBy != requester {
+		return *a, ErrNotRequester
+	}
+	if a.State != "pending" {
+		return *a, ErrAlreadyResolved
+	}
+	if !a.ExpiresAt.IsZero() && m.now().After(a.ExpiresAt) {
+		return *a, ErrApprovalExpired
+	}
+	a.State = "cancelled"
+	return *a, nil
 }

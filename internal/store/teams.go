@@ -132,6 +132,27 @@ func (m *Memory) SetDevTeam(ctx context.Context, devID, teamID string) error {
 	return nil
 }
 
+// SetEnrollTokenTeam binds an enrollment token to a team so a device that later
+// consumes it lands in that team at enroll (VAL-TEAM-006, the token-scoped
+// override). teamID "" clears the binding. A non-empty teamID must name an
+// existing team (ErrNotFound otherwise) so a token can never carry a dangling
+// team id; an unknown token id is ErrNotFound.
+func (m *Memory) SetEnrollTokenTeam(ctx context.Context, tokenID, teamID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	tok, ok := m.enrollTokens[tokenID]
+	if !ok {
+		return ErrNotFound
+	}
+	if teamID != "" {
+		if _, ok := m.teams[teamID]; !ok {
+			return ErrNotFound
+		}
+	}
+	tok.TeamID = teamID
+	return nil
+}
+
 // errRequired is the uniform missing-required-field error the mission-003
 // entity writers share; handlers map it to 400.
 func errRequired(field string) error {

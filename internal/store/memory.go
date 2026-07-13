@@ -655,6 +655,13 @@ func (m *Memory) applyOpLocked(a *Approval) error {
 	case OpOrgDefaultClear:
 		m.clearOrgDefaultLocked()
 		return nil
+	case OpOrgSettingsSet:
+		// A co-signed SENSITIVE org-settings change (sso/retention/defaults) applies
+		// here, exactly like OpOrgDefaultSet — parked PENDING by W-ORG's PUT handler
+		// and merged onto the singleton only now, on the distinct approver's co-sign
+		// (mission-003, VAL-ORG-002/003). The applier lives beside the payload grammar
+		// in orgsettings.go.
+		return m.applyOrgSettingsLocked(a)
 	case OpAssign:
 		// A fleet-wide assignment's co-sign FLIPS the pending assignment to active
 		// (VAL-DEPLOY-003/004): until here it does not execute. The approval carries

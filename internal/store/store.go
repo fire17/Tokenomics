@@ -568,6 +568,10 @@ type Store interface {
 	RenameTeam(ctx context.Context, id, name string) (Team, error)
 	DeleteTeam(ctx context.Context, id string) error
 	SetDevTeam(ctx context.Context, devID, teamID string) error
+	// SetEnrollTokenTeam binds an enroll token to a team so a device consuming it
+	// lands in that team at enroll (VAL-TEAM-006); "" clears it, a nonexistent
+	// team or token is ErrNotFound.
+	SetEnrollTokenTeam(ctx context.Context, tokenID, teamID string) error
 
 	// Device tags + dynamic segments (VAL-SEG-001/003/004). SetDevTags REPLACES
 	// the tag set. Segment predicates are the CLOSED SegmentMatch grammar,

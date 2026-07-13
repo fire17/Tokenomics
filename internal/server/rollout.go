@@ -283,7 +283,7 @@ func (s *Server) buildRings(body rolloutReq) ([]*RingState, error) {
 			return nil, errors.New("ring selector is required")
 		}
 		if !validSelector(sel) {
-			return nil, errors.New("ring selector must be \"*\", \"team:<id>\" or \"dev:<id>\"")
+			return nil, errors.New("ring selector must be \"*\", \"team:<id>\", \"dev:<id>\", \"tag:<t>\" or \"segment:<id>\"")
 		}
 		name := sp.Name
 		if name == "" {
@@ -306,11 +306,15 @@ func validSelector(sel string) bool {
 	if sel == "*" {
 		return true
 	}
-	if id, ok := strings.CutPrefix(sel, "team:"); ok && id != "" {
-		return true
-	}
-	if id, ok := strings.CutPrefix(sel, "dev:"); ok && id != "" {
-		return true
+	// Every grammar accepted here MUST be expandable by resolveMembers — that function is
+	// what the four-eyes chokepoint measures reach with, and a selector it cannot expand
+	// resolves to the empty set, i.e. "reaches nothing". Accepting a grammar the resolver
+	// does not know would let a whole-fleet target look scoped and skip the second
+	// approver. Keep the two in lockstep.
+	for _, prefix := range []string{"team:", "dev:", "tag:", "segment:"} {
+		if id, ok := strings.CutPrefix(sel, prefix); ok && id != "" {
+			return true
+		}
 	}
 	return false
 }
@@ -581,12 +585,29 @@ func classifyReport(rep store.Report, targetRev string, enteredAt time.Time) str
 	return "pending"
 }
 
-// resolveMembers expands a ring selector into the set of device ids it targets,
-// from fleet targeting: "*" = all devices, "team:<id>" = the team, "dev:<id>" =
-// the single device. Sorted for deterministic membership.
+// resolveMembers expands a ring selector into the set of device ids it targets:
+// "*" = all devices, "team:<id>" = the team, "dev:<id>" = the single device,
+// "tag:<t>" = every device carrying the tag, "segment:<id>" = the segment's
+// membership (W-SEG's resolvers, VAL-SEG-005). Sorted for deterministic membership.
+//
+// EVERY selector grammar must be resolvable HERE, because this is what the four-eyes
+// chokepoint measures: fleetWideEffect asks what a target actually REACHES, and a
+// selector this function cannot expand resolves to the empty set — which reads as
+// "reaches nothing" and would wave a whole-fleet tag through on one approver. A new
+// grammar therefore lands in this function or it does not land at all.
 func (s *Server) resolveMembers(ctx context.Context, selector string) []string {
 	if id, ok := strings.CutPrefix(selector, "dev:"); ok {
 		return []string{id}
+	}
+	if tag, ok := strings.CutPrefix(selector, "tag:"); ok {
+		return s.resolveTag(ctx, tag)
+	}
+	if segID, ok := strings.CutPrefix(selector, "segment:"); ok {
+		ids, err := s.resolveSegment(ctx, segID)
+		if err != nil {
+			return nil // unknown/unreadable segment reaches nothing (honest empty)
+		}
+		return ids
 	}
 	devs, err := s.store.Devs(ctx)
 	if err != nil {

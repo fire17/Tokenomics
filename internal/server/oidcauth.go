@@ -152,6 +152,24 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "principal provisioning failed")
 		return
 	}
+	// VAL-ORG-004 (mission-003): a freshly-provisioned admin STARTS at the org's
+	// default_role, not the hardcoded least-privilege viewer, when the org set one.
+	// UpsertAdmin always creates at viewer; we elevate ONLY on first provision, only
+	// to a KNOWN role, and fall back to viewer (logging) on any error — a bad org
+	// setting must never block a login. This is the "newly-provisioned admin" bite
+	// the org-settings default claims; W-ORG owns VAL-ORG-004, this is its seam.
+	if created {
+		if settings, serr := s.store.OrgSettings(r.Context()); serr == nil {
+			dr := Role(settings.Defaults.DefaultRole)
+			if _, known := roleCaps[dr]; known && dr != RoleViewer && dr != admin.Role {
+				if aerr := s.admins.SetAdminRole(r.Context(), admin.Sub, dr); aerr == nil {
+					admin.Role = dr
+				} else {
+					s.log.WarnContext(r.Context(), "org default_role apply failed", "err", aerr, "role", dr)
+				}
+			}
+		}
+	}
 	sid, sess, err := s.sessions.create(admin.Sub, admin.Email, false)
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "session create failed")
