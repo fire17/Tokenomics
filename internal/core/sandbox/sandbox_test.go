@@ -240,6 +240,62 @@ func TestReceipts_FeedTheLedgerWithTheHashWeInstalledFrom(t *testing.T) {
 	}
 }
 
+// TestReceipts_StampedNotRecomputed pins the PlanHash-namespace contract (LANE-P2A §6c):
+// the verification's Fingerprint is a VERBATIM COPY of the receipt's PlanHash, and the
+// receipt records what the runner ACTUALLY INSTALLED FROM — not what the plan pinned, and
+// never a hash re-derived at write time.
+//
+// The failure this prevents: a spec is edited AFTER a passing sandbox run. A recomputed
+// hash would derive from TODAY's spec, match the stored verification, and silently
+// RE-VALIDATE a pass that the edit invalidated. Stamped at install, the hash stops matching
+// the moment the spec changes and the rec correctly falls back to installed-untested.
+func TestReceipts_StampedNotRecomputed(t *testing.T) {
+	p := buildPlan(t)
+	c, ok := findCase(p, "solo:semble")
+	if !ok {
+		t.Fatal("missing solo:semble")
+	}
+	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
+	planned := c.Steps[0].PlanHash
+
+	// PLAN DRIFT: the runner installed from a DIFFERENT recipe than the plan pinned (the
+	// spec was edited between plan-build and run). We must record what actually ran.
+	drifted := Outcome{
+		CaseID:            c.ID,
+		InstallOK:         map[string]bool{"semble": true},
+		Active:            map[string]bool{"semble": true},
+		InstalledPlanHash: map[string]string{"semble": "hash-of-what-actually-ran"},
+	}
+	receipts, verifications := Receipts(c, drifted, Judge(c, drifted), now)
+
+	if receipts[0].PlanHash != "hash-of-what-actually-ran" {
+		t.Fatalf("receipt must record the hash ACTUALLY installed from, got %q (planned was %q)",
+			receipts[0].PlanHash, planned)
+	}
+	if receipts[0].PlanHash == planned {
+		t.Fatal("guard: the drift case must not coincide with the planned hash")
+	}
+	if !strings.Contains(receipts[0].Detail, "PLAN DRIFT") {
+		t.Fatalf("a plan/run hash mismatch must be stated, not swallowed: %q", receipts[0].Detail)
+	}
+	// The verification copies the receipt's hash VERBATIM — same namespace by construction.
+	if verifications[0].Fingerprint != receipts[0].PlanHash {
+		t.Fatalf("verification fingerprint %q must be a verbatim copy of the receipt's plan hash %q",
+			verifications[0].Fingerprint, receipts[0].PlanHash)
+	}
+
+	// No drift reported by the runner → fall back to the planned hash, no false alarm.
+	quiet := Outcome{CaseID: c.ID, InstallOK: map[string]bool{"semble": true}, Active: map[string]bool{"semble": true}}
+	receipts, verifications = Receipts(c, quiet, Judge(c, quiet), now)
+	if receipts[0].PlanHash != planned || verifications[0].Fingerprint != planned {
+		t.Fatalf("without a runner-reported hash, fall back to the planned one: receipt=%q verification=%q want=%q",
+			receipts[0].PlanHash, verifications[0].Fingerprint, planned)
+	}
+	if strings.Contains(receipts[0].Detail, "PLAN DRIFT") {
+		t.Fatal("no drift must not report drift")
+	}
+}
+
 // TestImage_PlaceholderDigestIsRejected: the digest is UNRESOLVED (resolving it needs a
 // registry this package must not touch). Validate must fail closed on it, so nobody can
 // run the sandbox against a floating base and mistake the results for evidence.

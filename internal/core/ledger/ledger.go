@@ -79,6 +79,16 @@ type Receipt struct {
 	InstalledAt string `json:"installed_at"`      // RFC3339 UTC
 	OK          bool   `json:"ok"`
 	Detail      string `json:"detail,omitempty"` // short, human, SECRET-FREE
+	// PlanHash is the install recipe this attempt ACTUALLY RAN — stamped by the executor
+	// at install time, never re-derived by a reader (LANE-P2A design §6c).
+	//
+	// It is the staleness key's origin, and the reason the chain has to be stamped rather
+	// than recomputed: recomputing derives from TODAY's spec, so a spec edited AFTER a
+	// passing sandbox run would produce a hash that matches the stored verification and
+	// silently RE-VALIDATE it. Stamped at install, the hash stops matching the instant the
+	// spec changes, and the rec correctly falls back to installed-untested and asks to be
+	// re-verified. A verification's Fingerprint is a verbatim copy of this field.
+	PlanHash string `json:"plan_hash,omitempty"`
 }
 
 // ReceiptSource is how an installer feeds the ledger without the ledger importing it.

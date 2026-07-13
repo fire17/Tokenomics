@@ -137,6 +137,15 @@ type Outcome struct {
 	Active    map[string]bool `json:"active"`
 	Refused   bool            `json:"refused"` // the engine declined an install
 	InstallOK map[string]bool `json:"install_ok"`
+	// InstalledPlanHash is, per rec, the plan hash the runner ACTUALLY installed from —
+	// stamped by the executor at install time (LANE-P2A design §6c), not re-derived.
+	//
+	// It exists separately from the Case's Step.PlanHash because the two can DIFFER: the
+	// step hash is pinned when the plan is BUILT, and a spec can be edited between build
+	// and run. What we must record is what actually ran. When a runner does not report it,
+	// the planned hash is used and the drift is invisible — which is why a reporting
+	// runner is the contract and a silent one is a downgrade.
+	InstalledPlanHash map[string]string `json:"installed_plan_hash,omitempty"`
 	// Detail is short, human, SECRET-FREE (VAL-SAFETY-001 applies to sandbox output too).
 	Detail string `json:"detail,omitempty"`
 }
@@ -195,12 +204,21 @@ func Receipts(c Case, o Outcome, v Verdict, now time.Time) ([]ledger.Receipt, []
 
 	for _, st := range c.Steps {
 		ok := o.InstallOK[st.RecID]
+		// The hash we ACTUALLY installed from wins over the one the plan pinned. They differ
+		// when a spec was edited between plan-build and run; recording the planned hash then
+		// would attribute the run to a recipe it never executed.
+		hash, drift := installedHash(st, o)
+		detail := fmt.Sprintf("sandbox case %s (%s)", c.ID, c.Kind)
+		if drift {
+			detail += "; PLAN DRIFT: the spec changed between plan and run — recorded the hash actually installed"
+		}
 		receipts = append(receipts, ledger.Receipt{
 			RecID:       st.RecID,
 			Method:      "install-engine",
 			InstalledAt: stamp,
 			OK:          ok,
-			Detail:      fmt.Sprintf("sandbox case %s (%s)", c.ID, c.Kind),
+			PlanHash:    hash,
+			Detail:      detail,
 		})
 	}
 
@@ -214,16 +232,31 @@ func Receipts(c Case, o Outcome, v Verdict, now time.Time) ([]ledger.Receipt, []
 	if v.Pass {
 		result = ledger.ResultPass
 	}
-	for _, st := range c.Steps {
+	// The verification's Fingerprint is a VERBATIM COPY of the receipt's PlanHash — never a
+	// recomputed one. Same namespace by construction: the ledger compares it against the
+	// current plan hash and stales the pass the moment the recipe changes, which is exactly
+	// the behaviour we want and exactly what a re-derivation at classify time would destroy.
+	for _, r := range receipts {
 		verifications = append(verifications, ledger.Verification{
 			Result:      result,
 			Source:      "sandbox",
 			At:          stamp,
-			Fingerprint: st.PlanHash, // the recipe we ACTUALLY installed from
+			Fingerprint: r.PlanHash,
 			Detail:      fmt.Sprintf("case %s: %s", c.ID, v.Reason),
 		})
 	}
 	return receipts, verifications
+}
+
+// installedHash returns the plan hash to record for a step: what the runner reports it
+// ACTUALLY installed from, falling back to the hash the plan pinned when the runner is
+// silent. drift reports that the two disagree — the spec was edited between plan and run.
+func installedHash(st Step, o Outcome) (hash string, drift bool) {
+	actual := o.InstalledPlanHash[st.RecID]
+	if actual == "" {
+		return st.PlanHash, false
+	}
+	return actual, actual != st.PlanHash
 }
 
 // BuildTestPlan turns a catalog + the collision matrix into the executable plan. Pure:
