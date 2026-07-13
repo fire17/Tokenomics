@@ -152,7 +152,10 @@ function StageForPlan({ plan, methods, claim }: { plan: Plan; methods: Method[];
       <section class="ro-block" aria-label={t('rollouts.schedule.heading')}>
         <div class="ro-block-head"><h3>{t('rollouts.schedule.heading')}</h3></div>
         <div class="ro-schedule">
-          <DatePicker value={when} onChange={(v) => setWhen(v)} label={t('rollouts.schedule.when')} withTime withTz />
+          {/* min = today: a rollout cannot be scheduled into the past (the picker
+              accepted a past date before, staging a request the server would reject). */}
+          <DatePicker value={when} onChange={(v) => setWhen(v)} label={t('rollouts.schedule.when')}
+            min={new Date().toISOString().slice(0, 10)} withTime withTz />
           <button class="ro-btn" onClick={() => setStaged(true)}>{t('rollouts.execute')}</button>
         </div>
         {fourEyes && <p class="ro-fourEyes">{t('rollouts.execute.fourEyes')}</p>}

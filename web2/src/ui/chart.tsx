@@ -6,6 +6,7 @@
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { useKitCss } from './kitcss.js';
+import { t } from '../i18n.js';
 
 // ---- scale + tick helpers --------------------------------------------------
 
@@ -82,6 +83,15 @@ export function Sparkline({ data, width = 96, height = 28, color = 'var(--accent
   const y = (v: number) => scale(v, min, max, height - pad, pad);
   const line = data.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   const fill = area ? `${line} L${x(data.length - 1).toFixed(1)} ${height - pad} L${x(0).toFixed(1)} ${height - pad} Z` : '';
+  // One sample is a POINT, not a line: a single-vertex path renders as nothing at all.
+  if (data.length === 1) {
+    return (
+      <svg class="kit-spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
+        role="img" aria-label={ariaLabel}>
+        <circle cx={width / 2} cy={height / 2} r="3" fill={color} />
+      </svg>
+    );
+  }
   return (
     <svg class="kit-spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
@@ -117,12 +127,17 @@ function YAxis({ g, min, max, fmt, ticks }: { g: Geom; min: number; max: number;
 
 function XLabels({ g, labels }: { g: Geom; labels: string[] }) {
   const p = plot(g);
-  // Thin the labels so they never collide: show at most ~8.
+  // Thin the labels so they never collide: show at most ~8 — and NEVER force the last
+  // tick when the stride already put one right next to it (that collision was the
+  // unreadable overlap at the right edge of every windowed chart).
   const stepN = Math.ceil(labels.length / 8);
+  const last = labels.length - 1;
+  const lastStrided = last - (last % stepN);
+  const showLast = last - lastStrided >= Math.ceil(stepN / 2);
   return (
     <g class="kit-axis" aria-hidden="true">
       {labels.map((lab, i) => {
-        if (i % stepN !== 0 && i !== labels.length - 1) return null;
+        if (i % stepN !== 0 && !(i === last && showLast)) return null;
         const x = scale(i, 0, Math.max(1, labels.length - 1), p.x0, p.x1);
         return <text key={i} x={x} y={p.y0 + 16} class="kit-tick" text-anchor="middle">{lab}</text>;
       })}
@@ -162,6 +177,10 @@ export interface LineChartProps {
 
 export function LineChart({ series, xLabels, height = 220, fmtY = (v) => String(Math.round(v)), fmtTipX, ariaLabel }: LineChartProps) {
   useKitCss('chart');
+  // A line needs two points to BE a line. With one bucket the old render drew axes
+  // around an empty plot — which reads as "broken", not as "we only have one sample".
+  // Draw the sample as a dot and say so (honesty creed: never imply data we lack).
+  const sparse = xLabels.length < 2;
   const svgRef = useRef<SVGSVGElement>(null);
   const { tip, setTip } = useTip();
   const W = 640;
@@ -218,13 +237,18 @@ export function LineChart({ series, xLabels, height = 220, fmtY = (v) => String(
             return (
               <g key={si}>
                 {band ? <path d={band} fill={c} opacity={0.12} /> : null}
-                <path d={line} fill="none" stroke={c} stroke-width="2" vector-effect="non-scaling-stroke"
-                  stroke-linejoin="round" stroke-linecap="round" />
+                {sparse ? (
+                  s.values.map((v, i) => <circle key={i} cx={X(i)} cy={Y(v)} r="4" fill={c} />)
+                ) : (
+                  <path d={line} fill="none" stroke={c} stroke-width="2" vector-effect="non-scaling-stroke"
+                    stroke-linejoin="round" stroke-linecap="round" />
+                )}
               </g>
             );
           })}
           {tip ? <line class="kit-cursor" x1={(tip.x / (svgRef.current?.getBoundingClientRect().width ?? W)) * W} x2={(tip.x / (svgRef.current?.getBoundingClientRect().width ?? W)) * W} y1={p.y1} y2={p.y0} /> : null}
         </svg>
+        {sparse ? <p class="kit-chart-note" role="status">{t('kit.chart.sparse', { n: xLabels.length })}</p> : null}
         <TipLayer tip={tip} />
       </div>
     </ChartFrame>

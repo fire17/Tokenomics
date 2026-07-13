@@ -4,6 +4,7 @@
 // center). The nav rail collapses behind a disclosure ≤700px (Esc / outside click
 // dismiss). Present on every hub.
 import { useState, useEffect } from 'preact/hooks';
+import { sessionExpired } from './api.js';
 import { SpineBar } from './bar/spine.js';
 import { Outlet, route, navigate, HUB_ORDER } from './router.js';
 import { t } from './i18n.js';
@@ -47,6 +48,26 @@ export function Shell() {
 
   return (
     <div class={`app-frame${navOpen ? ' nav-open' : ''}`}>
+      {/* Skip-link: focuses whatever <main class="hub"> the router mounted — no hub
+          has to carry an id, and it keeps working as hubs come and go. */}
+      <button
+        type="button"
+        class="skip-link"
+        onClick={() => {
+          const m = document.querySelector('main.hub') as HTMLElement | null;
+          if (!m) return;
+          m.tabIndex = -1;
+          m.focus();
+        }}
+      >{t('chrome.skip')}</button>
+      {/* A dead session used to leave every panel saying "sign in as an admin" with
+          no way to do it. One banner, one action. */}
+      {sessionExpired.value ? (
+        <div class="reauth-bar" role="alert">
+          <span>{t('auth.expired')}</span>
+          <a class="btn-accent" href="/v1/auth/login">{t('auth.signin')}</a>
+        </div>
+      ) : null}
       <div class="spine-region">
         <button
           type="button"

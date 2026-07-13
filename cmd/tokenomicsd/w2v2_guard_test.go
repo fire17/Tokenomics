@@ -668,3 +668,71 @@ func TestV2LeversRolloutsB2(t *testing.T) {
 		}
 	}
 }
+
+// TestV2WaveC pins the five P1 defects the authed browser pass found, each with the
+// red-proof that would catch its return:
+//   - a 1-bucket series renders a DOT + an honest note (a 1-vertex polyline paints
+//     NOTHING — the chart read as broken under a caption claiming data),
+//   - the hub reveal animation does not FILL (a filling transform animation makes
+//     every panel a permanent stacking context, which trapped the DatePicker popover
+//     behind the next panel — mouse users could not pick a date at all),
+//   - the visually-hidden data table cannot force the page wide (a <table> ignores
+//     width:1px; it dragged the 360px viewport to 1215px),
+//   - a never-set timestamp reads as "—", not "Jan 1, 1" (Go's zero time is a VALID
+//     date, so the raw formatter happily rendered year 1),
+//   - a stale lazy chunk (server rebuilt under an open tab) shows a reload prompt
+//     instead of a blank hub.
+func TestV2WaveC(t *testing.T) {
+	chart := readRepoFile(t, "web2/src/ui/chart.tsx")
+	appCSS := readRepoFile(t, "web2/src/styles/app.css")
+	chartCSS := readRepoFile(t, "web2/src/ui/chart.css")
+	i18n := readRepoFile(t, "web2/src/i18n.ts")
+	router := readRepoFile(t, "web2/src/router.tsx")
+	shell := readRepoFile(t, "web2/src/shell.tsx")
+	api := readRepoFile(t, "web2/src/api.ts")
+	stage := readRepoFile(t, "web2/src/rollouts/stage.tsx")
+
+	// P1-1: the insufficient-data state exists in the kit AND in Pulse's sparkline.
+	mustContain(t, "ui/chart.tsx", chart, "const sparse = xLabels.length < 2")
+	mustContain(t, "ui/chart.tsx", chart, "kit-chart-note")
+	mustContain(t, "i18n.ts", i18n, "'kit.chart.sparse'")
+	mustContain(t, "pulse/sparkline.tsx", readRepoFile(t, "web2/src/pulse/sparkline.tsx"), "values.length === 1")
+
+	// P1-2: the reveal must not FILL — `both` re-creates the stacking-context trap.
+	mustContain(t, "app.css", appCSS, "animation: hub-settle 260ms var(--ease) backwards;")
+	if strings.Contains(appCSS, "animation: hub-settle 260ms var(--ease) both;") {
+		t.Error("app.css reveal is back to fill-mode `both` — every panel becomes a permanent stacking context and popovers (DatePicker) get painted over by the next panel")
+	}
+	// The defensive half: a panel holding an open popover outranks its later siblings.
+	mustContain(t, "ui/controls.css", readRepoFile(t, "web2/src/ui/controls.css"), ".panel:has(.kit-date-pop)")
+
+	// P1-3: the sr-only TABLE must not size to its content (it forced 1215px @360px).
+	mustContain(t, "ui/chart.css", chartCSS, "table.kit-sr-only { table-layout: fixed; }")
+	mustContain(t, "ui/table.css", readRepoFile(t, "web2/src/ui/table.css"), "table.kit-sr-only { table-layout: fixed; }")
+	// The chrome spine itself has to be allowed to shrink (it was the 664px baseline).
+	mustContain(t, "app.css", appCSS, ".app-frame, .spine-region, .nav-rail, .hub { min-inline-size: 0; }")
+
+	// P1-4: the zero-time guard lives in the v2 formatter seam (v1's fmtDate is not ours).
+	mustContain(t, "i18n.ts", i18n, "export function fmtDate")
+	mustContain(t, "i18n.ts", i18n, "d.getUTCFullYear() <= 1")
+
+	// P1-5: a rejected dynamic import becomes an honest reload prompt, not a blank hub.
+	mustContain(t, "router.tsx", router, ".catch(")
+	mustContain(t, "router.tsx", router, "setStale(true)")
+	mustContain(t, "router.tsx", router, "app.stale.reload")
+	mustContain(t, "i18n.ts", i18n, "'app.stale.title'")
+
+	// P2-6: a 401 raises ONE re-auth banner in the chrome with a real sign-in action.
+	mustContain(t, "api.ts", api, "export const sessionExpired")
+	mustContain(t, "api.ts", api, "if (res.status === 401) sessionExpired.value = true;")
+	mustContain(t, "shell.tsx", shell, "sessionExpired.value")
+	mustContain(t, "shell.tsx", shell, "/v1/auth/login")
+	// P3-13: the skip link.
+	mustContain(t, "shell.tsx", shell, "skip-link")
+
+	// P2-7: a rollout cannot be scheduled into the past.
+	mustContain(t, "rollouts/stage.tsx", stage, "min={new Date().toISOString().slice(0, 10)}")
+
+	// P2-10: the NDJSON export saves under a real filename, not "true".
+	mustContain(t, "trust/audit.tsx", readRepoFile(t, "web2/src/trust/audit.tsx"), `download="audit-export.ndjson"`)
+}

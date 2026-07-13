@@ -5,10 +5,19 @@
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+/* A <table> ignores width:1px — auto table layout sizes to its content, so the
+ * visually-hidden data table (the chart/table text alternative) still forced the
+ * PAGE 1215px wide at a 360px viewport. table-layout:fixed makes the 1px stick. */
+table.kit-sr-only { table-layout: fixed; }
 
 .kit-chart { inline-size: 100%; }
 .kit-chart-box { position: relative; inline-size: 100%; }
 .kit-svg { display: block; inline-size: 100%; overflow: visible; }
+/* the honest "not enough data yet" line, laid over the (nearly empty) plot */
+.kit-chart-note {
+  position: absolute; inset-block-start: 50%; inset-inline: 0; transform: translateY(-50%);
+  margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--ink-3);
+}
 
 .kit-grid { stroke: var(--hairline); stroke-width: 1; }
 .kit-tick { fill: var(--ink-3); font-size: var(--fs-micro); font-family: var(--font-mono); }

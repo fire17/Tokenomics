@@ -102,7 +102,7 @@ export default function Spend() {
         <div class="panel-head">
           <h2>{t('spend.tm.title')}</h2>
           <span class="tm-window readout">
-            {fmtDate(dayLabels[i0])} – {fmtDate(dayLabels[i1])} · {t('spend.days', { n: i1 - i0 + 1 })}
+            {fmtDate(dayLabels[i0])} – {fmtDate(dayLabels[i1])} · {(i1 - i0 + 1) === 1 ? t('spend.day') : t('spend.days', { n: i1 - i0 + 1 })}
           </span>
         </div>
         <TimeMachine i0={i0} i1={i1} labels={dayLabels} onChange={(a, b) => setWin([a, b])} />
@@ -151,7 +151,7 @@ export default function Spend() {
           <div class="unit-grid">
             <StatInstrument label={t('spend.perM')} value={fmtCurrency(ue.perMillion)} caption={t('spend.perMcap')} />
             <StatInstrument label={t('spend.perSession')} value={fmtCurrency(ue.perSession)} caption={t('spend.perSessionCap')} />
-            <StatInstrument label={t('spend.perActiveDay')} value={fmtCurrency(ue.perActiveDay)} caption={t('spend.days', { n: ue.days })} />
+            <StatInstrument label={t('spend.perActiveDay')} value={fmtCurrency(ue.perActiveDay)} caption={ue.days === 1 ? t('spend.day') : t('spend.days', { n: ue.days })} />
           </div>
         </section>
       </div>

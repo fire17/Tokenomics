@@ -16,6 +16,15 @@ export function Sparkline({
   label: string;
 }) {
   if (values.length === 0) return null;
+  // One sample: draw the point. A 1-vertex polyline paints NOTHING, which reads as a
+  // broken chart rather than "we have one bucket so far" (the caller says which).
+  if (values.length === 1) {
+    return (
+      <svg class="spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+        <circle cx={width / 2} cy={height / 2} r="3" fill={stroke} />
+      </svg>
+    );
+  }
   const max = Math.max(...values);
   const min = Math.min(...values);
   const span = max - min || 1;

@@ -2,10 +2,16 @@
 // registry + DTO types from the v1 SPA (web/src/api.gen.ts) — one source of truth
 // for the wire shapes; no second copy to drift. In W0 no v2 hub is wired to a live
 // route (see wired.ts), so this is just the fetch seam the hub lanes bind against.
+import { signal } from '@preact/signals';
 import { API_OPERATIONS, type ApiOperationId } from '../../web/src/api.gen.js';
 
 export { API_OPERATIONS };
 export type { ApiOperationId };
+
+/** The session died (any 401 from the admin plane). The chrome shows ONE re-auth
+ *  banner instead of every panel independently saying "sign in as an admin" while
+ *  offering no way to actually do it. */
+export const sessionExpired = signal(false);
 
 /** GET a same-origin JSON endpoint. Sends the session cookie; rejects on non-2xx
  *  so callers surface a real error state (never a silent false-empty). */
@@ -15,6 +21,8 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
     headers: { accept: 'application/json' },
     signal,
   });
+  if (res.status === 401) sessionExpired.value = true;
+  if (res.ok) sessionExpired.value = false;
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${path}`);
   return res.json() as Promise<T>;
 }
@@ -65,6 +73,7 @@ export async function apiMutate<T>(method: 'POST' | 'PUT' | 'DELETE', path: stri
     });
   };
   let res = await send();
+  if (res.status === 401) sessionExpired.value = true;
   if (res.status === 403) {
     await getMe(true); // refresh a possibly-stale CSRF token, then retry once
     res = await send();

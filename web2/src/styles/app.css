@@ -17,6 +17,35 @@ html, body {
 
 #app { min-height: 100vh; }
 
+/* Nothing in the app may force the viewport wider than it is (mobile overflow: the
+ * grid children default to min-content, which no amount of per-hub CSS can undo). */
+.app-frame, .spine-region, .nav-rail, .hub { min-inline-size: 0; }
+.hub { overflow-x: hidden; }
+
+/* Skip-link: off-screen until focused, then the first thing you can act on. */
+.skip-link {
+  position: absolute; inset-block-start: -100%; inset-inline-start: var(--sp-3); z-index: 100;
+  font: inherit; font-size: var(--fs-sm); font-weight: 650;
+  color: var(--accent-contrast-ink); background: var(--accent-strong);
+  border: 0; border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); cursor: pointer;
+}
+.skip-link:focus-visible { inset-block-start: var(--sp-2); }
+
+/* The session is dead — ONE banner with the one action that fixes it. */
+.reauth-bar {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  background: color-mix(in srgb, var(--warn) 16%, var(--surface));
+  border-block-end: 1px solid var(--hairline);
+  font-size: var(--fs-sm); color: var(--ink);
+}
+
+/* The chunk under this tab was re-hashed by a rebuild (see router.tsx). */
+.stale-chunk { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); max-inline-size: 52ch; }
+.stale-chunk h1 { font-size: var(--fs-xl); margin: 0; }
+.stale-chunk p { margin: 0; color: var(--ink-2); }
+
 /* Focus is always visible and on the accent (a11y — every interaction keyboardable). */
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -151,7 +180,13 @@ html, body {
  *    to a hub's <main> (or a grid) and its direct children settle in sequence.
  *    prefers-reduced-motion collapses every duration to the final state (tokens.css). */
 @keyframes hub-settle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.reveal > * { animation: hub-settle 260ms var(--ease) both; }
+/* `backwards`, NOT `both`: a FILLING transform animation makes every panel a
+ * permanent stacking context, which trapped popovers (the DatePicker calendar was
+ * painted over by the next panel and could not be clicked at all). `backwards`
+ * still applies the from-state before the delay — the staggered entrance is
+ * unchanged — but the animation stops filling once it ends, so the context goes
+ * away and overlays can escape their panel again. */
+.reveal > * { animation: hub-settle 260ms var(--ease) backwards; }
 .reveal > *:nth-child(1) { animation-delay: 0ms; }
 .reveal > *:nth-child(2) { animation-delay: 60ms; }
 .reveal > *:nth-child(3) { animation-delay: 120ms; }
@@ -232,6 +267,14 @@ html, body {
 }
 @media (max-width: 700px) {
   .app-frame { grid-template-columns: 1fr; grid-template-areas: "spine" "nav" "hub"; }
+  /* The spine never shrank: a nowrap brand + a nowrap caption + the control cluster
+     held it at 664px wide, so EVERY hub scrolled sideways on a phone. Drop the
+     caption (it is a readout, not a control), let the brand wrap, keep the BAR —
+     it is the identity element and the one thing that must survive. */
+  .spine { gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); min-inline-size: 0; }
+  .spine-brand { white-space: normal; }
+  .spine-cap { display: none; }
+  .spine-bar { min-inline-size: 0; }
   .nav-toggle { display: inline-grid; }
   .nav-rail { display: none; }
   .app-frame.nav-open .nav-rail {

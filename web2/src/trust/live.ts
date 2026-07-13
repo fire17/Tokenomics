@@ -79,8 +79,9 @@ export async function fetchAudit(limit = 200, signal?: AbortSignal): Promise<Aud
 export interface VerifyResult { ok: boolean; broken_at: number; count: number; }
 
 /** Server-side chain verification (?verify): re-walks prev_hash/entry_hash and
- *  reports the first broken seq (0 ⇒ intact) — the tamper-evident proof. */
-export async function verifyChain(signal?: AbortSignal): Promise<VerifyResult | null> {
-  const r = await getJSON<VerifyResult>('/v1/audit?verify=1', signal);
-  return r.ok ? r.data : null;
+ *  reports the first broken seq (0 ⇒ intact) — the tamper-evident proof. Surfaces
+ *  the failure status (403/500/…) so the caller can render an honest outcome
+ *  instead of going silent on error. */
+export async function verifyChain(signal?: AbortSignal): Promise<{ ok: true; data: VerifyResult } | { ok: false; status: number }> {
+  return getJSON<VerifyResult>('/v1/audit?verify=1', signal);
 }

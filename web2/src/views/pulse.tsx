@@ -48,6 +48,11 @@ function SpendPanel() {
       {state.kind === 'ok' && (
         <div>
           <Sparkline values={state.points} label={t('pulse.spend.title')} />
+          {/* One bucket is not a trend. Say so, instead of drawing an invisible line
+              under a caption that claims a series (honesty creed). */}
+          {state.points.length < 2 && (
+            <p class="muted" role="status">{t('kit.chart.sparse', { n: state.points.length })}</p>
+          )}
           <p class="muted readout">
             {t('pulse.spend.tokens', { n: fmtNumber(state.points.reduce((a, b) => a + b, 0)) })}
             {' · '}

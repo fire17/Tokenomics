@@ -5,7 +5,7 @@
  * prefers-reduced-motion + focus-visible (app.css) apply for free. 11px floor holds.
  * All rules are scoped under .view-levers so the chunk never leaks onto another hub. */
 
-.view-levers { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
+.view-levers { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; min-inline-size: 0; }
 .view-levers .lev-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-block-end: var(--sp-4); }
 .view-levers .lev-panel-head h2 { font-size: var(--fs-lg); margin: 0; letter-spacing: -0.01em; }
 .view-levers .lev-panel-head p { margin: var(--sp-1) 0 0; color: var(--ink-2); font-size: var(--fs-sm); max-inline-size: 74ch; }
@@ -55,7 +55,7 @@
 /* vitals: the instrument cluster (a dash, not boxed KPI tiles) */
 .view-levers .sim-vitals {
   display: grid;
-  grid-template-columns: minmax(170px, 0.9fr) 2fr auto;
+  grid-template-columns: minmax(min(170px, 100%), 0.9fr) 2fr auto;
   align-items: center;
   gap: var(--sp-5);
   padding: var(--sp-4) var(--sp-5);
@@ -66,6 +66,8 @@
     radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 46%),
     var(--panel-2);
 }
+.view-levers .sim-vitals > * { min-inline-size: 0; }
+.view-levers .sim-vitals > .kit-seg { flex-wrap: wrap; max-inline-size: 100%; }
 .view-levers .sim-hero { display: flex; flex-direction: column; gap: 2px; }
 .view-levers .sim-hero-num {
   font-size: clamp(32px, 5vw, var(--fs-readout));
@@ -180,7 +182,7 @@
 .view-levers .lev-group-head::after { content: ""; flex: 1; block-size: 1px; background: var(--hairline); }
 .view-levers .lev-group-count { font-size: var(--fs-micro); color: var(--ink-3); font-weight: 600; letter-spacing: 0; }
 
-.view-levers .lev-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-3); }
+.view-levers .lev-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--sp-3); }
 .view-levers .lev-card {
   appearance: none; inline-size: 100%; text-align: start;
   display: flex; flex-direction: column; gap: var(--sp-2);
@@ -214,6 +216,7 @@
 
 /* ==== plans + goal columns ============================================== */
 .view-levers .lev-cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--sp-5); }
+.view-levers .lev-cols > .panel { min-inline-size: 0; }
 
 .view-levers .lev-plans-save { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; margin-block-end: var(--sp-4); }
 .view-levers .lev-plans-stack { font-size: var(--fs-sm); color: var(--ink-3); margin-inline-start: auto; }

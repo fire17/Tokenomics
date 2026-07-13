@@ -6,6 +6,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { loadRouteCss } from './ui/cssloader.js';
+import { t } from './i18n.js';
 
 export const BASE = '/v2/';
 
@@ -52,18 +53,38 @@ addEventListener('popstate', () => {
 export function Outlet() {
   const hub = route.value;
   const [View, setView] = useState<ComponentType | null>(null);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
     let live = true;
     setView(null);
-    Promise.all([loadRouteCss(hub), HUBS[hub]()]).then(([, mod]) => {
-      if (live) setView(() => mod.default);
-    });
+    setStale(false);
+    Promise.all([loadRouteCss(hub), HUBS[hub]()])
+      .then(([, mod]) => {
+        if (live) setView(() => mod.default);
+      })
+      .catch(() => {
+        // The server rebuilt and re-hashed the chunks under an open tab, so this
+        // import() 404s. The hub used to render BLANK — no error, no hint, nothing.
+        // Say what happened and offer the one action that fixes it.
+        if (live) setStale(true);
+      });
     return () => {
       live = false;
     };
   }, [hub]);
 
+  if (stale) {
+    return (
+      <main class="hub" role="alert">
+        <div class="stale-chunk">
+          <h1>{t('app.stale.title')}</h1>
+          <p>{t('app.stale.body')}</p>
+          <button type="button" class="btn-accent" onClick={() => location.reload()}>{t('app.stale.reload')}</button>
+        </div>
+      </main>
+    );
+  }
   if (!View) return <main class="hub" aria-busy="true" />;
   return <View />;
 }

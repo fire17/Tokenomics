@@ -30,6 +30,7 @@ export function AuditStory() {
   const [state, setState] = useState<AuditState>({ kind: 'loading' });
   const [nonce, setNonce] = useState(0);
   const [verify, setVerify] = useState<VerifyResult | null>(null);
+  const [verifyErr, setVerifyErr] = useState<number | null>(null);
   const [verifying, setVerifying] = useState(false);
 
   useEffect(() => {
@@ -41,10 +42,17 @@ export function AuditStory() {
 
   async function runVerify() {
     setVerifying(true);
+    setVerifyErr(null);
     try {
       const r = await verifyChain();
-      setVerify(r);
-      if (r) pushToast({ title: r.ok ? t('trust.audit.intact') : t('trust.audit.broken', { seq: r.broken_at }), tone: r.ok ? 'success' : 'error' });
+      if (r.ok) {
+        setVerify(r.data);
+        pushToast({ title: r.data.ok ? t('trust.audit.intact') : t('trust.audit.broken', { seq: r.data.broken_at }), tone: r.data.ok ? 'success' : 'error' });
+      } else {
+        setVerify(null);
+        setVerifyErr(r.status);
+        pushToast({ title: r.status === 403 ? t('trust.audit.forbidden') : t('trust.audit.error'), tone: 'error' });
+      }
     } finally {
       setVerifying(false);
     }
@@ -85,17 +93,25 @@ export function AuditStory() {
         <span class="trust-chip">{t('trust.audit.nEntries', { n: state.count })}</span>
         <span class="trust-chain-link" aria-hidden="true">→</span>
         <span class="trust-chip trust-chip-head mono" title={head?.entry_hash}>{head ? short(head.entry_hash) : '—'}</span>
-        {verify ? (
-          <span class={`trust-verify-badge ${verify.ok ? 'is-ok' : 'is-broken'}`}>
-            {verify.ok ? t('trust.audit.intact') : t('trust.audit.broken', { seq: verify.broken_at })}
-          </span>
-        ) : null}
       </div>
       <div class="trust-audit-actions">
         <button type="button" class="tt-btn" disabled={verifying} onClick={runVerify}>{verifying ? t('trust.audit.verifying') : t('trust.audit.verify')}</button>
-        <a class="tt-btn" href={AUDIT_EXPORT_URL} download>{t('trust.audit.ndjson')}</a>
+        <a class="tt-btn" href={AUDIT_EXPORT_URL} download="audit-export.ndjson">{t('trust.audit.ndjson')}</a>
         <button type="button" class="tt-btn" onClick={() => downloadCsv(entries)}>{t('trust.audit.csv')}</button>
       </div>
+      {verify || verifyErr != null ? (
+        <p role="status" class={`trust-verify-badge ${verify ? (verify.ok ? 'is-ok' : 'is-broken') : 'is-broken'}`}>
+          {verify
+            ? verify.ok
+              ? verify.count === 0
+                ? t('trust.audit.empty')
+                : `${t('trust.audit.intact')} — ${t('trust.audit.nEntries', { n: verify.count })}`
+              : t('trust.audit.broken', { seq: verify.broken_at })
+            : verifyErr === 403
+              ? t('trust.audit.forbidden')
+              : t('trust.audit.error')}
+        </p>
+      ) : null}
       {entries.length === 0 ? (
         <EmptyState icon="◫" title={t('trust.audit.empty')} body={t('trust.audit.emptyBody')} live />
       ) : (

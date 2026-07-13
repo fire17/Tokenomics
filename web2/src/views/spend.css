@@ -4,9 +4,10 @@
  * hub layout and the time-machine scrubber. Common bits are scoped under
  * .view-spend so they never collide with another hub's chunk. */
 
-.view-spend { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; }
+.view-spend { display: flex; flex-direction: column; gap: var(--sp-5); max-inline-size: 1180px; min-inline-size: 0; }
 .view-spend .panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
@@ -41,7 +42,9 @@
 .view-spend .btn-quiet:hover { color: var(--ink); border-color: var(--accent); }
 
 .spend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
-.unit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-3); }
+.spend-grid > .panel { min-inline-size: 0; }
+.unit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--sp-3); }
+.unit-grid > * { min-inline-size: 0; }
 
 /* -- the time-machine scrubber ---------------------------------------------- */
 .tm { padding-block: var(--sp-2); }

@@ -61,11 +61,16 @@ export interface FunnelStage {
 }
 
 /** minted → enrolled → reporting → converged, derived from the live summary +
- *  token count. A stage with no source figure is null, never a fabricated number. */
-export function funnel(summary: FleetSummary | undefined, minted: number | undefined): FunnelStage[] {
+ *  token count. `enrolled` is the actual roster size (devs.length) — NOT
+ *  summary.aggregate_devs, which counts only the narrower subset of devices
+ *  that contribute to the aggregate multiplier (active + consent-granted +
+ *  priced); using that field as "enrolled" undercounts and can read as fewer
+ *  enrolled than reporting. A stage with no source figure is null, never a
+ *  fabricated number. */
+export function funnel(summary: FleetSummary | undefined, minted: number | undefined, totalDevs: number): FunnelStage[] {
   return [
     { key: 'minted', count: minted ?? null },
-    { key: 'enrolled', count: summary?.aggregate_devs ?? null },
+    { key: 'enrolled', count: totalDevs },
     { key: 'reporting', count: summary?.online ?? null },
     { key: 'converged', count: summary?.on_latest ?? null },
   ];

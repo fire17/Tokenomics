@@ -5,7 +5,20 @@
 // The number/date/currency formatters are the PROVEN v1 Intl.* seam, re-exported so
 // v2 carries no formatting library either (VAL-UI-008) — reuse, not a second copy.
 
-export { fmtNumber, fmtPercent, fmtCurrency, fmtDate, setLocale } from '../../web/src/i18n.js';
+export { fmtNumber, fmtPercent, fmtCurrency, setLocale } from '../../web/src/i18n.js';
+import { fmtDate as fmtDateBase } from '../../web/src/i18n.js';
+
+/** fmtDate + the zero-time guard. Go marshals a never-set time.Time as
+ *  "0001-01-01T00:00:00Z", and a JS epoch-0 is just as unset — both are VALID dates,
+ *  so the raw formatter rendered them as "Jan 1, 1" / "Jan 1, 1970" and the fleet
+ *  drawer claimed devices had enrolled in year 1. An unknown time reads as unknown. */
+export function fmtDate(value: string | number | Date, opts?: Intl.DateTimeFormatOptions): string {
+  if (value === '' || value === null || value === undefined) return '—';
+  const d = value instanceof Date ? value : new Date(value);
+  const ms = d.getTime();
+  if (isNaN(ms) || ms <= 0 || d.getUTCFullYear() <= 1) return '—';
+  return fmtDateBase(d, opts);
+}
 
 export type Catalog = Record<string, string>;
 
@@ -23,6 +36,16 @@ export const en: Catalog = {
   'nav.org': 'Org',
   'nav.loopHint': 'Observe → Understand → Decide → Act → Verify',
 
+  // chrome: the skip link, the dead-session banner, and the rebuilt-under-you notice
+  'chrome.skip': 'Skip to content',
+  'auth.expired': 'Your session has ended — you are signed out.',
+  'auth.signin': 'Sign in',
+  'app.stale.title': 'Tokenomics updated',
+  'app.stale.body': 'The server shipped a new build while this tab was open, so this page could not load. Reload to pick it up — nothing you did was lost.',
+  'app.stale.reload': 'Reload',
+  // charts: one bucket is not a series (the honest insufficient-data state)
+  'kit.chart.sparse': 'Only {n} sample so far — collecting. The point is drawn; a trend needs at least two.',
+
   // the spine
   'spine.label': 'Fleet context bar — sectioned token consumption',
   'spine.cap': '{sections} sections · ×{mult} projected',
@@ -39,6 +62,7 @@ export const en: Catalog = {
   'spend.tm.end': 'Window end',
   'spend.tm.hint': 'Drag a handle (or arrow-key a focused handle; ⇧ jumps a week) to window every panel below — and the bar-spine above replays that range.',
   'spend.days': '{n} days',
+  'spend.day': '1 day',
   'spend.live': 'Tokens per day',
   'spend.liveTag': 'live',
   'spend.loading': 'Loading fleet usage…',

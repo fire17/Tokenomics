@@ -62,7 +62,7 @@ function SummaryStrip({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
   return (
     <section class="panel fleet-summary" aria-label={t('fleet.summary')}>
       <StatInstrument label={t('fleet.mult')} value={s.aggregate_multiplier != null ? `×${s.aggregate_multiplier.toFixed(2)}` : '—'} />
-      <StatInstrument label={t('fleet.online')} value={`${fmtNumber(s.online)} / ${fmtNumber(s.aggregate_devs)}`} caption={t('fleet.onlineCap')} />
+      <StatInstrument label={t('fleet.online')} value={`${fmtNumber(s.online)} / ${fmtNumber(st.devs.length)}`} caption={t('fleet.onlineCap')} />
       <StatInstrument label={t('fleet.onLatest')} value={fmtNumber(s.on_latest)} />
       <StatInstrument label={t('fleet.drift')} value={fmtNumber(s.drift)} />
       <StatInstrument label={t('fleet.pending')} value={fmtNumber(s.pending)} />
@@ -71,7 +71,7 @@ function SummaryStrip({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
 }
 
 function Funnel({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
-  const stages = funnel(st.summary, st.minted);
+  const stages = funnel(st.summary, st.minted, st.devs.length);
   return (
     <section class="panel" aria-label={t('fleet.funnel')}>
       <div class="panel-head">
