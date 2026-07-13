@@ -69,14 +69,22 @@ func runRecsSet(args []string, stdout, stderr *os.File) int {
 // uses. With --json it emits the []recoverride.Effective array (id/detected/
 // effective/origin/override) — the machine-readable provenance surface.
 //
-//	tokenomics recs status [--json] [--provider <name>]
+//	tokenomics recs status [--json] [--ledger] [--provider <name>]
+//
+// --ledger is the ADDITIVE P2c extension (see recs_ledger.go): each rec also carries
+// its status-ledger classification — idea-only / installed-untested / active-tested —
+// with the evidence behind it. Without the flag the output is byte-for-byte the
+// original contract, so no existing consumer moves.
 func runRecsStatus(args []string, stdout, stderr *os.File) int {
 	asJSON := false
+	withLedger := false
 	provider := "native"
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--json":
 			asJSON = true
+		case "--ledger":
+			withLedger = true
 		case "--provider":
 			if i+1 < len(args) {
 				i++
@@ -100,6 +108,10 @@ func runRecsStatus(args []string, stdout, stderr *os.File) int {
 	// Honor the persisted display order so status output matches `recs list`.
 	ordered := tui.ApplyRecOrder(snap.Catalog, tui.LoadRecOrder())
 	merged := recoverride.Merge(ordered, store)
+
+	if withLedger {
+		return recsLedger(merged, ordered, asJSON, stdout, stderr)
+	}
 
 	if asJSON {
 		data, err := json.MarshalIndent(merged, "", "  ")
