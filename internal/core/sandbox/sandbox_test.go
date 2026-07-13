@@ -158,24 +158,55 @@ func TestSoloBaselines(t *testing.T) {
 	}
 }
 
-// TestBlockedCasesAreKeptNotDropped: the semble+codebase-memory-mcp collision is REAL, but
-// codebase-memory-mcp has no authored install spec yet — so the case cannot run today. It
-// must stay in the plan, visibly blocked, with an honest reason. Dropping it would make the
-// plan look complete while silently hiding a known collision, and "silent truncation reads
-// as coverage" is exactly the failure this whole endgame exists to kill.
+// TestMergeLossPairIsRunnable is a PROGRESS LOCK. Both halves of the semble +
+// codebase-memory-mcp pair now carry authored install specs (P2a, 05dee64), so the only
+// pair in the product where a real merge-loss bug can be CAUGHT rather than predicted is
+// executable in both install orders.
+//
+// It is asserted, not assumed: if a spec is ever removed or renamed, this pair silently
+// stops being testable and the collision goes back to being a prediction. That regression
+// must break a test, not a sandbox run nobody scheduled.
+func TestMergeLossPairIsRunnable(t *testing.T) {
+	p := buildPlan(t)
+	for _, id := range []string{
+		"coexist:semble+codebase-memory-mcp",
+		"coexist:codebase-memory-mcp+semble",
+	} {
+		c, ok := findCase(p, id)
+		if !ok {
+			t.Fatalf("missing %q", id)
+		}
+		if executable, why := IsExecutable(c); !executable {
+			t.Fatalf("%s must be RUNNABLE — both recs have install specs now: %s", id, why)
+		}
+		for _, st := range c.Steps {
+			if st.PlanHash == "" {
+				t.Fatalf("%s: step for %s has no plan hash", id, st.RecID)
+			}
+		}
+	}
+}
+
+// TestBlockedCasesAreKeptNotDropped: a collision whose recs have no authored install spec
+// is REAL but not yet exercisable. It must stay in the plan, visibly blocked, with an
+// honest reason naming the rec and the cause. Dropping it would make the plan look
+// complete while silently hiding a known collision — and "silent truncation reads as
+// coverage" is exactly the failure this endgame exists to kill.
+//
+// The refusal pairs (claude-codex-deferral) are the live example today.
 func TestBlockedCasesAreKeptNotDropped(t *testing.T) {
 	p := buildPlan(t)
 	runnable, blocked := Runnable(p)
 
-	c, ok := findCase(p, "coexist:semble+codebase-memory-mcp")
+	c, ok := findCase(p, "refusal:claude-codex-deferral+codex-utilization")
 	if !ok {
 		t.Fatal("the known collision case must be in the plan whether or not it can run")
 	}
 	executable, why := IsExecutable(c)
 	if executable {
-		t.Skip("codebase-memory-mcp gained an install spec — the case is now runnable, which is the goal")
+		t.Skip("claude-codex-deferral gained an install spec — the case is now runnable, which is the goal")
 	}
-	if !strings.Contains(why, "codebase-memory-mcp") || !strings.Contains(why, "no authored install spec") {
+	if !strings.Contains(why, "claude-codex-deferral") || !strings.Contains(why, "no authored install spec") {
 		t.Fatalf("blocked reason must name the rec and the cause, got %q", why)
 	}
 	var inBlocked bool
