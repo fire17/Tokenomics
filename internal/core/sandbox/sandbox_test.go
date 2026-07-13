@@ -1,0 +1,312 @@
+package sandbox
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"tokenomics/internal/core/collide"
+	"tokenomics/internal/core/install"
+	"tokenomics/internal/core/ledger"
+	"tokenomics/internal/core/providers"
+	"tokenomics/internal/core/snapshot"
+)
+
+func shippedCatalog(t *testing.T) []snapshot.CatalogEntry {
+	t.Helper()
+	var out []snapshot.CatalogEntry
+	for _, r := range providers.DefaultCatalog().List() {
+		out = append(out, snapshot.CatalogEntry{ID: r.ID, Title: r.Title, IncompatibleWith: r.IncompatibleWith})
+	}
+	return out
+}
+
+func buildPlan(t *testing.T) Plan {
+	t.Helper()
+	cat := shippedCatalog(t)
+	return BuildTestPlan(cat, collide.AnalyzeCatalog(cat), DefaultImage())
+}
+
+func findCase(p Plan, id string) (Case, bool) {
+	for _, c := range p.Cases {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return Case{}, false
+}
+
+// TestCoexistCase_BothOrdersAndProbesTheFirstRec is the load-bearing test of the harness.
+//
+// collide predicts semble and codebase-memory-mcp both rewrite ~/.claude.json#mcpServers.
+// The predicted failure is that the SECOND install overwrites the FIRST rec's entry. So:
+//
+//  1. both install orders must be planned — A-then-B and B-then-A fail differently, and
+//     one order proves half of nothing;
+//  2. each case must probe the FIRST-installed rec with MustBeActive — a harness that only
+//     checks the rec it just installed would watch the clobber happen and report success.
+func TestCoexistCase_BothOrdersAndProbesTheFirstRec(t *testing.T) {
+	p := buildPlan(t)
+
+	for _, want := range []struct{ first, second string }{
+		{"semble", "codebase-memory-mcp"},
+		{"codebase-memory-mcp", "semble"},
+	} {
+		id := "coexist:" + want.first + "+" + want.second
+		c, ok := findCase(p, id)
+		if !ok {
+			t.Fatalf("missing case %q — both install orders must be planned", id)
+		}
+		if c.Kind != KindCoexist || c.Expect != ExpectAllActive {
+			t.Fatalf("%s: kind=%q expect=%q, want coexist/all-active", id, c.Kind, c.Expect)
+		}
+		// Install order is exactly as named.
+		if len(c.Steps) != 2 || c.Steps[0].RecID != want.first || c.Steps[1].RecID != want.second {
+			t.Fatalf("%s: steps = %+v, want %s then %s", id, c.Steps, want.first, want.second)
+		}
+		// THE assertion: the first rec must be probed and required active AFTER the second
+		// install rewrote the shared file.
+		var firstProbe *Probe
+		for i := range c.Probes {
+			if c.Probes[i].RecID == want.first {
+				firstProbe = &c.Probes[i]
+			}
+		}
+		if firstProbe == nil {
+			t.Fatalf("%s: the FIRST-installed rec is not probed — the clobber would go unnoticed", id)
+		}
+		if !firstProbe.MustBeActive {
+			t.Fatalf("%s: probe on %s does not assert it is still active — that is the whole test", id, want.first)
+		}
+		if len(firstProbe.Signatures) == 0 {
+			t.Fatalf("%s: probe on %s has no activation signatures", id, want.first)
+		}
+	}
+}
+
+// TestJudge_CatchesTheSilentClobber: the exact predicted failure — the second rec installs
+// fine, but the first one is gone. Both installs "succeeded"; the pair is still broken. A
+// judge that trusted install success would pass this.
+func TestJudge_CatchesTheSilentClobber(t *testing.T) {
+	p := buildPlan(t)
+	c, ok := findCase(p, "coexist:semble+codebase-memory-mcp")
+	if !ok {
+		t.Fatal("missing the coexist case")
+	}
+
+	clobbered := Outcome{
+		CaseID:    c.ID,
+		InstallOK: map[string]bool{"semble": true, "codebase-memory-mcp": true}, // both "worked"
+		Active:    map[string]bool{"semble": false, "codebase-memory-mcp": true}, // but semble is GONE
+	}
+	v := Judge(c, clobbered)
+	if v.Pass {
+		t.Fatal("judge passed a run where the first rec was silently clobbered — both installs reported OK, so install status alone must never be the verdict")
+	}
+	if !strings.Contains(v.Reason, "semble") {
+		t.Fatalf("verdict must name the rec that vanished, got %q", v.Reason)
+	}
+
+	healthy := Outcome{
+		CaseID:    c.ID,
+		InstallOK: map[string]bool{"semble": true, "codebase-memory-mcp": true},
+		Active:    map[string]bool{"semble": true, "codebase-memory-mcp": true},
+	}
+	if v := Judge(c, healthy); !v.Pass {
+		t.Fatalf("a run where both recs are active must pass, got %q", v.Reason)
+	}
+}
+
+// TestRefusalCase: an incompatible pair asserts a REFUSAL. Not refusing is the failure.
+func TestRefusalCase(t *testing.T) {
+	p := buildPlan(t)
+	c, ok := findCase(p, "refusal:claude-codex-deferral+codex-utilization")
+	if !ok {
+		t.Fatalf("missing refusal case for the authored-incompatible pair; cases = %d", len(p.Cases))
+	}
+	if c.Expect != ExpectRefused {
+		t.Fatalf("expect = %q, want %q", c.Expect, ExpectRefused)
+	}
+	if v := Judge(c, Outcome{CaseID: c.ID, Refused: true}); !v.Pass {
+		t.Fatalf("a refused incompatible install must PASS, got %q", v.Reason)
+	}
+	v := Judge(c, Outcome{CaseID: c.ID, Refused: false})
+	if v.Pass {
+		t.Fatal("an incompatible pair that was NOT refused must fail the case")
+	}
+	if !strings.Contains(v.Reason, "NOT REFUSED") {
+		t.Fatalf("verdict should say the block did not happen, got %q", v.Reason)
+	}
+}
+
+// TestSoloBaselines: every rec with an authored spec gets a baseline case, ranked above
+// pair work. Without a baseline, a pair failure is uninterpretable.
+func TestSoloBaselines(t *testing.T) {
+	p := buildPlan(t)
+	for _, id := range install.SpecIDs() {
+		c, ok := findCase(p, "solo:"+id)
+		if !ok {
+			t.Fatalf("no baseline case for %q, which HAS an install spec", id)
+		}
+		if c.Kind != KindSolo || len(c.Steps) != 1 || c.Steps[0].PlanHash == "" {
+			t.Fatalf("solo:%s malformed: %+v", id, c)
+		}
+	}
+	// Baselines run first.
+	if len(p.Cases) > 0 && !strings.HasPrefix(p.Cases[0].ID, "solo:") {
+		t.Fatalf("plan must lead with baselines, got %q", p.Cases[0].ID)
+	}
+}
+
+// TestBlockedCasesAreKeptNotDropped: the semble+codebase-memory-mcp collision is REAL, but
+// codebase-memory-mcp has no authored install spec yet — so the case cannot run today. It
+// must stay in the plan, visibly blocked, with an honest reason. Dropping it would make the
+// plan look complete while silently hiding a known collision, and "silent truncation reads
+// as coverage" is exactly the failure this whole endgame exists to kill.
+func TestBlockedCasesAreKeptNotDropped(t *testing.T) {
+	p := buildPlan(t)
+	runnable, blocked := Runnable(p)
+
+	c, ok := findCase(p, "coexist:semble+codebase-memory-mcp")
+	if !ok {
+		t.Fatal("the known collision case must be in the plan whether or not it can run")
+	}
+	executable, why := IsExecutable(c)
+	if executable {
+		t.Skip("codebase-memory-mcp gained an install spec — the case is now runnable, which is the goal")
+	}
+	if !strings.Contains(why, "codebase-memory-mcp") || !strings.Contains(why, "no authored install spec") {
+		t.Fatalf("blocked reason must name the rec and the cause, got %q", why)
+	}
+	var inBlocked bool
+	for _, b := range blocked {
+		if b.ID == c.ID {
+			inBlocked = true
+		}
+	}
+	if !inBlocked {
+		t.Fatal("a case that cannot run must be reported as BLOCKED, not omitted")
+	}
+	if len(runnable)+len(blocked) != len(p.Cases) {
+		t.Fatalf("Runnable dropped cases: %d + %d != %d", len(runnable), len(blocked), len(p.Cases))
+	}
+}
+
+// TestReceipts_FeedTheLedgerWithTheHashWeInstalledFrom: a sandbox verification must be
+// stamped with the PlanHash it ACTUALLY installed from — the ledger stales a pass whose
+// fingerprint no longer matches, so a recomputed hash would let a run performed against an
+// edited recipe masquerade as current evidence.
+func TestReceipts_FeedTheLedgerWithTheHashWeInstalledFrom(t *testing.T) {
+	p := buildPlan(t)
+	c, ok := findCase(p, "solo:semble")
+	if !ok {
+		t.Fatal("missing solo:semble")
+	}
+	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
+
+	pass := Outcome{CaseID: c.ID, InstallOK: map[string]bool{"semble": true}, Active: map[string]bool{"semble": true}}
+	receipts, verifications := Receipts(c, pass, Judge(c, pass), now)
+
+	if len(receipts) != 1 || receipts[0].RecID != "semble" || !receipts[0].OK {
+		t.Fatalf("receipt = %+v, want one OK receipt for semble", receipts)
+	}
+	if len(verifications) != 1 || verifications[0].Result != ledger.ResultPass || verifications[0].Source != "sandbox" {
+		t.Fatalf("verification = %+v, want one sandbox pass", verifications)
+	}
+	want := c.Steps[0].PlanHash
+	if want == "" {
+		t.Fatal("guard: semble's plan hash should be non-empty")
+	}
+	if verifications[0].Fingerprint != want {
+		t.Fatalf("verification fingerprint = %q, want the plan hash we installed from (%q)", verifications[0].Fingerprint, want)
+	}
+
+	// A FAILING run still produces evidence — "we tried and it broke" is a fact.
+	fail := Outcome{CaseID: c.ID, InstallOK: map[string]bool{"semble": true}, Active: map[string]bool{"semble": false}}
+	_, failVerifications := Receipts(c, fail, Judge(c, fail), now)
+	if len(failVerifications) != 1 || failVerifications[0].Result != ledger.ResultFail {
+		t.Fatalf("a failed case must record a FAIL verification, got %+v", failVerifications)
+	}
+
+	// A refusal case proves something about the ENGINE, not about the rec — it must record
+	// no verification, or the ledger inflates with evidence it never earned.
+	rc, ok := findCase(p, "refusal:claude-codex-deferral+codex-utilization")
+	if !ok {
+		t.Fatal("missing refusal case")
+	}
+	_, refusalVerifications := Receipts(rc, Outcome{CaseID: rc.ID, Refused: true}, Judge(rc, Outcome{CaseID: rc.ID, Refused: true}), now)
+	if len(refusalVerifications) != 0 {
+		t.Fatalf("a refusal case must not verify a rec as working, got %+v", refusalVerifications)
+	}
+}
+
+// TestImage_PlaceholderDigestIsRejected: the digest is UNRESOLVED (resolving it needs a
+// registry this package must not touch). Validate must fail closed on it, so nobody can
+// run the sandbox against a floating base and mistake the results for evidence.
+func TestImage_PlaceholderDigestIsRejected(t *testing.T) {
+	img := DefaultImage()
+	err := img.Validate()
+	if err == nil {
+		t.Fatal("the placeholder digest must be REJECTED — an unpinned base makes every result incomparable")
+	}
+	if !strings.Contains(err.Error(), "PLACEHOLDER") {
+		t.Fatalf("error must name the placeholder, got %v", err)
+	}
+
+	img.Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if err := img.Validate(); err != nil {
+		t.Fatalf("a real digest must validate: %v", err)
+	}
+
+	img.Digest = "not-a-digest"
+	if err := img.Validate(); err == nil {
+		t.Fatal("a non-sha256 digest must be rejected")
+	}
+}
+
+// TestImage_MinimalByContract: the base image ships `code` + tokenomics and NOTHING else.
+// An extra package is a confounder — a rec that silently depends on it passes here and
+// fails on a user's machine, and the sandbox has certified a lie.
+func TestImage_MinimalByContract(t *testing.T) {
+	df := DefaultImage().Dockerfile()
+	for _, forbidden := range []string{"apt-get install", "apt install", "pip install", "npm install", "brew install", "curl ", "wget "} {
+		if strings.Contains(df, forbidden) {
+			t.Fatalf("base image must install nothing beyond code+tokenomics; found %q:\n%s", forbidden, df)
+		}
+	}
+	if !strings.Contains(df, "/usr/local/bin/code") || !strings.Contains(df, "/usr/local/bin/tokenomics") {
+		t.Fatalf("image must carry code + tokenomics:\n%s", df)
+	}
+	if !strings.Contains(df, "USER tester") {
+		t.Fatal("image must run as a non-root user: an install that only works as root is a bug we want to SEE")
+	}
+	if !strings.Contains(df, "@sha256:") {
+		t.Fatal("base must be digest-pinned, never tag-pinned")
+	}
+}
+
+// TestDeterminism: the plan and the image are pure data — same input, same bytes, always.
+// A harness whose plan wobbles between runs cannot attribute a red result to the code.
+func TestDeterminism(t *testing.T) {
+	cat := shippedCatalog(t)
+	m := collide.AnalyzeCatalog(cat)
+
+	first := BuildTestPlan(cat, m, DefaultImage())
+	for i := 0; i < 5; i++ {
+		again := BuildTestPlan(cat, m, DefaultImage())
+		if len(again.Cases) != len(first.Cases) {
+			t.Fatalf("run %d: case count changed %d → %d", i, len(first.Cases), len(again.Cases))
+		}
+		for j := range first.Cases {
+			if again.Cases[j].ID != first.Cases[j].ID {
+				t.Fatalf("run %d: case order changed at %d: %q vs %q", i, j, first.Cases[j].ID, again.Cases[j].ID)
+			}
+		}
+	}
+	if DefaultImage().Fingerprint() != DefaultImage().Fingerprint() {
+		t.Fatal("image fingerprint is not stable")
+	}
+	if first.Provenance != "authored" {
+		t.Fatalf("provenance = %q, want authored — nothing here has ever run", first.Provenance)
+	}
+}
