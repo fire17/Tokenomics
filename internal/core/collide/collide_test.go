@@ -146,16 +146,20 @@ func TestSingletonSlotIsExclusive(t *testing.T) {
 }
 
 // TestBinaryNameShadowing: two recs shipping the same command name shadow each other on
-// PATH. Every rec without an explicit signature falls back to binary-on-PATH named after
-// its own id, and catalog ids are unique — so this cannot happen among built-ins by
-// construction. It CAN happen the moment a rec declares an explicit binary name that
-// another rec's id already uses (no-mistakes-pipeline already declares the name
-// "no-mistakes", signatures.go:70), so the rule is live for authored recs.
+// PATH — one binary name is a singleton slot, and the loser is silently unreachable.
+//
+// This used to lean on detect's id-fallback ("a rec with no signature is probed as a
+// binary named after its id") to conjure the second claimant's surface. That fallback is
+// gone — it was fabricating probes for recs that ship no binary at all — so the rival's
+// binary signature is DECLARED here, which is the only way a real rec could claim that
+// name now. The hazard is unchanged and live: no-mistakes-pipeline already declares the
+// command name "no-mistakes" (signatures.go), so any authored rec taking that name
+// collides with it.
 func TestBinaryNameShadowing(t *testing.T) {
 	a := Rec{ID: "no-mistakes-pipeline", Surfaces: SurfacesFromSignatures("no-mistakes-pipeline",
 		detect.SignaturesForID("no-mistakes-pipeline"))}
-	b := Rec{ID: "no-mistakes", Surfaces: SurfacesFromSignatures("no-mistakes",
-		detect.SignaturesForID("no-mistakes"))} // fallback: binary named "no-mistakes"
+	rival := []detect.Signature{{Kind: detect.SigBinary, Param: "no-mistakes"}}
+	b := Rec{ID: "authored-no-mistakes", Surfaces: SurfacesFromSignatures("authored-no-mistakes", rival)}
 
 	p := classifyPair(a, b)
 	if p.Verdict != Incompatible {

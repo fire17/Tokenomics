@@ -85,12 +85,23 @@ func TestAssemble_UnprobedRecIsMarkedUnknownNotAbsent(t *testing.T) {
 	// "method" category has no rule by construction (detect.Methods evaluates a fixed
 	// three), so it is correctly marked Unprobeable rather than falsely absent — which
 	// is the whole point of the flag.
+	// Every other rec is either PROBED (a real signature or method rule ran) or an
+	// EXPLICITLY DECLARED unprobeable — an admission, in detect.unprobeableTable, that no
+	// honest probe exists (the practice recs have no artifact; zenith registers
+	// project-scoped where no safe global probe can reach). What must never happen is an
+	// ACCIDENTAL gap: a rec silently unprobed, which every consumer would render as a
+	// proven "you don't have this". That is what this loop still fails on.
 	for _, c := range snap.Catalog {
-		if c.ID == "0shot-distilation" {
+		if !c.Unprobeable {
 			continue
 		}
-		if c.Unprobeable {
-			t.Errorf("rec %q has no detection probe: write a signature, or declare it in detect.unprobeableTable (reason: %s)", c.ID, c.UnprobedReason)
+		reason, declared := detect.UnprobeableReason(c.ID)
+		if !declared {
+			t.Errorf("rec %q has no detection probe and no declaration: write a signature, or declare it in detect.unprobeableTable — never let an unproven absence render as a proven one", c.ID)
+			continue
+		}
+		if c.UnprobedReason != reason || reason == "" {
+			t.Errorf("rec %q: snapshot reason %q does not carry the declared reason %q", c.ID, c.UnprobedReason, reason)
 		}
 	}
 }

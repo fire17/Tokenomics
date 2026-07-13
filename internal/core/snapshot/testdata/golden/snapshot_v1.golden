@@ -918,6 +918,8 @@
       "placeholder": "**Zenith** is a continuous-improvement **harness** for long-running coding tasks (Intelligent Internet's *RALPH→Zenith* report). One **orchestrator** session drives **worker** and **validator** subagents through repeated **gap-finding, revisable planning, independent verification, adaptive orchestration, and strict stopping discipline** — its whole premise is that long-running agents fail not for lack of progress but by **stopping before the task is truly complete**.\n\nIt does **not reduce tokens** — it deliberately spends **more** (orchestration + independent validation + gates) in exchange for far higher completion and correctness, avoiding the costliest waste: shipping incomplete/wrong work that must be redone. As value-per-dollar that quality lift is modeled at a modest **~×1.15** (it earned the best mean rank at **less than half** a comparable long-horizon harness's per-task cost, and ranked **first on Frontier SWE**). Best for long-horizon, multi-file missions that must reach verified completion; overkill for one-shot edits. Multiplier is a low-confidence estimate.\n\n(This is the very harness currently building the Tokenomics enterprise phase.)",
       "scope": "Saves on long missions (avoids incomplete-work redo)",
       "savings_percent": 13,
+      "unprobeable": true,
+      "unprobed_reason": "registered project-scoped (a repo's .mcp.json), which no safe global probe can see — scanning $HOME is forbidden. UNKNOWN, not absent",
       "plane": "quality",
       "provenance": "assumed",
       "sections": {
@@ -958,6 +960,8 @@
       "placeholder": "Have subagents, agent teams, and ultracode **automatically choose the optimal model** for each task given its importance, simplicity, and (later) budget — routing simple work off Opus (5/25) down to Sonnet (3/15) or Haiku (1/5) instead of running everything on the most expensive model. Only the **routable slice** (~40% of dollars: routine edits, boilerplate, tests/docs, simple refactors) moves, mostly to **Sonnet (0.6× Opus)** not Haiku, while the expensive Opus core (orchestration, hard reasoning, long-context cache-reads) still dominates dollars. So the honest blended effect is **~×1.3** (~23% cut), not the ×2 \"halve blended cost\" figure — which survives only as the bulk-routine-fan-out ceiling. It helps most on mixed workloads with many simple sub-tasks and little on uniformly hard work. **Low-confidence** (range ×1.1–×1.7), pending per-user calibration against real traces.",
       "scope": "Saves on model spend (right-sizes model per task)",
       "savings_percent": 23,
+      "unprobeable": true,
+      "unprobed_reason": "practice, not an artifact: picking the right model per task leaves no installable trace — a usage-derived rule (model-mix variance) would be needed to probe it. UNKNOWN, not absent",
       "plane": "price",
       "provenance": "assumed",
       "sections": {
@@ -997,6 +1001,8 @@
         "codex-utilization",
         "model-auto-select"
       ],
+      "unprobeable": true,
+      "unprobed_reason": "practice, not an artifact: deferring work to Codex workers leaves no installable trace — a usage-derived rule (Codex usage present?) would be needed to probe it. UNKNOWN, not absent",
       "plane": "price",
       "provenance": "assumed",
       "sections": {

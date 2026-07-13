@@ -33,6 +33,23 @@ func unprobeableTable() map[string]string {
 		// prove it is in use. Its own catalog Placeholder says detection is
 		// intentionally not wired. So we say "unknown", not "absent".
 		"0shot-distilation": "placeholder rec: no shipped artifact and no on-disk trace exists to probe — presence is UNKNOWN, not absent",
+
+		// PRACTICE recs (Category "extended"): workflow habits, not artifacts. There is
+		// nothing to install and therefore nothing to find. The old id-fallback signature
+		// "proved" these absent by looking for executables literally named
+		// `model-auto-select` and `claude-codex-deferral` — binaries nobody ever intended
+		// to exist — and reported Confidence "high" on that non-answer. A real probe for
+		// either would have to be USAGE-derived (is the model mix varied? is Codex work
+		// present?), which is the shape of a detect.Methods rule, not a signature. Until
+		// someone writes those rules, the honest answer is UNKNOWN.
+		"model-auto-select":     "practice, not an artifact: picking the right model per task leaves no installable trace — a usage-derived rule (model-mix variance) would be needed to probe it. UNKNOWN, not absent",
+		"claude-codex-deferral": "practice, not an artifact: deferring work to Codex workers leaves no installable trace — a usage-derived rule (Codex usage present?) would be needed to probe it. UNKNOWN, not absent",
+
+		// Zenith registers as a PROJECT-scoped MCP server (a repo's .mcp.json), not in the
+		// user-scope ~/.claude.json the MCP probe reads. Proving it absent globally would
+		// mean scanning bare $HOME for .mcp.json files — forbidden (hard rule 2, macOS TCC).
+		// So detection cannot see it, and says so rather than reporting a false absence.
+		"zenith": "registered project-scoped (a repo's .mcp.json), which no safe global probe can see — scanning $HOME is forbidden. UNKNOWN, not absent",
 	}
 }
 

@@ -240,7 +240,16 @@ func Detect(ctx context.Context, srcs Sources, req Request) Result {
 	})
 
 	for _, id := range req.ToolIDs {
-		res.Tools = append(res.Tools, DetectTool(srcs, id, SignaturesForID(id)))
+		// A rec with NO declared signature gets NO result — not a Present=false one.
+		// DetectTool over zero signatures would return "absent, confidence high", and the
+		// engine reads the mere existence of a result as "this rec was probed". That is
+		// how a probe that never ran became a proven absence. Emitting nothing keeps the
+		// rec out of the tools map, so the engine reports it UNKNOWN with its reason.
+		sigs := SignaturesForID(id)
+		if len(sigs) == 0 {
+			continue
+		}
+		res.Tools = append(res.Tools, DetectTool(srcs, id, sigs))
 	}
 	return res
 }

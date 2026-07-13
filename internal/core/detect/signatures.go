@@ -71,6 +71,14 @@ func signatureTable() map[string][]Signature {
 		// Claude skill — detect any of the three (present if ANY matches).
 		"semble":   {{Kind: SigMCP, Param: "semble"}, {Kind: SigBinary, Param: "semble"}, {Kind: SigSkillDir, Param: "semble"}},
 		"headroom": {{Kind: SigSkillDir, Param: "headroom"}},
+		// fire17's own skills. These three shipped with NO table entry, so the old
+		// id-fallback probed for BINARIES named `nexus`/`choreo`/`progress-report` —
+		// which have never existed. All three are skill DIRECTORIES, and all three were
+		// installed and active on the author's machine while the product reported them
+		// absent. A wrong probe is worse than no probe: it answers with confidence.
+		"nexus":           {{Kind: SigSkillDir, Param: "nexus"}},
+		"choreo":          {{Kind: SigSkillDir, Param: "choreo"}},
+		"progress-report": {{Kind: SigSkillDir, Param: "progress-report"}},
 		// MCP servers.
 		"codebase-memory-mcp": {{Kind: SigMCP, Param: "codebase-memory-mcp"}},
 		// Rust tools install to ~/.cargo/bin.
@@ -83,13 +91,28 @@ func signatureTable() map[string][]Signature {
 }
 
 // SignaturesForID returns the signatures for a recommendation ID, defaulting to
-// a binary-on-PATH signature named after the ID when the tool is not in the
-// table.
+// nothing when the rec has no declared signature.
+//
+// It used to fall back to "a binary on PATH named after the rec id". That is a FAKE
+// PROBE for anything that is not tool-shaped: the practice recs (`claude-codex-deferral`,
+// `model-auto-select` — workflow habits, not artifacts) were being "proven absent" by
+// looking for executables that were never meant to exist, and DetectTool stamped that
+// non-answer Confidence "high". It is the same lie as an unprobed rec reading as absent,
+// except it wears a signature — so the Unprobeable flag could not catch it.
+//
+// A rec with no signature now returns NO signatures, which the engine reports as
+// UNKNOWN (absence unproven) rather than a proven absence. Adding a rec therefore forces
+// a choice — write a real probe, or declare it unprobeable — and TestEveryRecIsProbedOrDeclared
+// fails the build if you do neither. Absence is a claim; it has to be earned.
 func SignaturesForID(id string) []Signature {
-	if sigs, ok := signatureTable()[id]; ok {
-		return sigs
-	}
-	return []Signature{{Kind: SigBinary, Param: id}}
+	return signatureTable()[id]
+}
+
+// HasSignatureEntry reports whether a rec has a DECLARED signature (as opposed to
+// silently inheriting a fabricated one, which is no longer possible).
+func HasSignatureEntry(id string) bool {
+	_, ok := signatureTable()[id]
+	return ok
 }
 
 // DetectTool evaluates a tool's signatures and returns its presence. Confidence
