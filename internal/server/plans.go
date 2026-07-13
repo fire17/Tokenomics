@@ -36,13 +36,13 @@ import (
 // O(1)-bounded. Reached ⇒ 409 (the caller must delete before creating more).
 const maxPlansPerAdmin = 100
 
-// notImplemented is the shared 501 stub body for mission-003 scaffolded routes:
-// the route is REGISTERED (so the surface, wrappers, and openapi row are landed
-// by W-FOUND) but the feature lane has not filled the handler yet. W-PLAN's
-// handlers below no longer call it; it stays for any sibling stub still landing.
-func notImplemented(w http.ResponseWriter, r *http.Request, lane string) {
-	writeError(w, r, http.StatusNotImplemented, "not implemented yet ("+lane+")")
-}
+// notImplemented — the shared 501 stub body W-FOUND left for mission-003's scaffolded
+// routes — is DELETED. It existed because a registered route with no handler must answer
+// honestly (501, "not implemented yet"), never 404 and never a plausible empty 200. Every
+// one of those routes now has a real handler, so the helper has no callers, and the lint
+// gate is what told us: an unused stub-body is the build's way of saying the scaffolding
+// is finished. Keeping it "for any sibling still landing" would leave a loaded gun for the
+// next lane that wants to ship a route without implementing it.
 
 // planReq is the POST/PUT body: the TS Plan shape the SPA persists
 // (web2/src/levers/logic.ts:15). `id` and `createdAt` are accepted (so a client
