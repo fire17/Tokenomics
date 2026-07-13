@@ -155,12 +155,22 @@ func (s *Server) handleCreateRollout(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt: now,
 	}
 
-	if body.Target == "*" {
+	// Four-eyes gate on EFFECT, not on spelling. A literal `Target == "*"` test reads
+	// the request's wording; fleetWideEffect resolves the target against live fleet
+	// membership and asks what it actually REACHES. Once an org-default team exists
+	// (VAL-TEAM-006), `team:<org-default>` addresses every device while never spelling
+	// "*", so the literal test would wave a whole-fleet rollout through on ONE approver
+	// — CanTarget cannot catch it (it returns true for any target a fleet-scoped
+	// principal names). This is the single chokepoint every fleet-reaching mutation
+	// shares (fleetwide.go); rollout-create was the one handler still deriving it.
+	if s.fleetWideEffect(r.Context(), s.resolveMembers(r.Context(), body.Target)) {
 		// Fleet-wide four-eyes gate: queue a distinct-approver approval and park the
 		// rollout pending. The engine promotes it to ring0 once co-signed.
 		appr, err := s.store.CreateApproval(r.Context(), store.Approval{
-			Kind:       store.OpDeploy,
-			Target:     "*",
+			Kind: store.OpDeploy,
+			// The approval records the target as REQUESTED, not the "*" the gate
+			// decided it amounts to — an auditor must see what was actually asked for.
+			Target:     body.Target,
 			ApprovedBy: p.Sub,
 			Payload:    map[string]string{"rollout_id": ro.ID, "config_id": ro.ConfigID, "rev": ro.Rev},
 		})
@@ -172,7 +182,7 @@ func (s *Server) handleCreateRollout(w http.ResponseWriter, r *http.Request) {
 		ro.ApprovalID = appr.ID
 		s.storeRollout(ro)
 		writeJSON(w, r, http.StatusAccepted, map[string]any{
-			"pending": true, "rollout_id": ro.ID, "approval_id": appr.ID, "target": "*",
+			"pending": true, "rollout_id": ro.ID, "approval_id": appr.ID, "target": body.Target,
 			"note": "fleet-wide rollout requires a distinct second approver (four-eyes)",
 		})
 		return
