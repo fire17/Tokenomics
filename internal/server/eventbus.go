@@ -1,6 +1,10 @@
 package server
 
-import "context"
+import (
+	"context"
+
+	"tokenomics/internal/audit"
+)
 
 // Unified server event bus (revamp B3). Before it, a state mutation fanned itself
 // out by hand: a direct s.hub.Publish for the admin SSE stream, a separate
@@ -58,6 +62,14 @@ type Event struct {
 type busResult struct {
 	fleetID int64
 	nudgeID int64
+	// auditEntry is the SEALED audit row this publish appended (seq + entry_hash), or
+	// nil when the event was not auditable. auditSink used to discard it, which forced
+	// anyone needing the sealed row — a savings receipt must anchor to its seq and
+	// entry_hash, or it is not an anchor — to call store.AppendAudit directly. That is
+	// precisely the ad-hoc second write path this bus exists to abolish (VAL-AUDIT-002),
+	// and a second path is how two audit behaviors drift apart. The bus is synchronous
+	// and already hands ids back through this struct, so it hands the entry back too.
+	auditEntry *audit.Entry
 }
 
 // eventSink is one subscriber. It inspects the event's routing and, if addressed,
@@ -124,7 +136,7 @@ func (s *Server) nudgeSink(_ context.Context, ev Event, res *busResult) {
 // write path (VAL-AUDIT-002): the admin-mutation middleware and every system
 // emitter (rollout ring transitions, periodic deploys) funnel here, so actor /
 // role / action / target are recorded identically regardless of origin.
-func (s *Server) auditSink(ctx context.Context, ev Event, _ *busResult) {
+func (s *Server) auditSink(ctx context.Context, ev Event, res *busResult) {
 	if !ev.Audit || s.store == nil {
 		return
 	}
@@ -132,7 +144,10 @@ func (s *Server) auditSink(ctx context.Context, ev Event, _ *busResult) {
 	if role == "" {
 		role = "system"
 	}
-	if _, err := s.store.AppendAudit(ctx, ev.Actor, role, ev.Kind, ev.Target, ev.Detail); err != nil {
+	entry, err := s.store.AppendAudit(ctx, ev.Actor, role, ev.Kind, ev.Target, ev.Detail)
+	if err != nil {
 		s.log.ErrorContext(ctx, "audit append failed", "err", err, "action", ev.Kind)
+		return
 	}
+	res.auditEntry = &entry // the sealed row, for callers that must anchor to it
 }

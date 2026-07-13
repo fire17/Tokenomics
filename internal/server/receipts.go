@@ -469,16 +469,27 @@ func (s *Server) handleReceipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The anchor entry is appended to the hash-chained audit log directly (not via
-	// the event bus): the bus is fire-and-forget and discards the SEALED entry, and
-	// an anchor without its seq + entry_hash is not an anchor. The entry records the
-	// receipt's SHA-256, which is what verification re-reads.
-	entry, err := s.store.AppendAudit(r.Context(), p.Sub, string(p.Role), receiptAuditAction, sha,
-		map[string]string{"sha256": sha, "algo": receiptAnchorAlgo})
-	if err != nil {
+	// The anchor rides the event bus, like every other audited mutation (VAL-AUDIT-002:
+	// ONE audit write path). It publishes synchronously and returns the SEALED entry —
+	// seq + entry_hash — which is what an anchor actually is; a receipt pinned to
+	// anything less is not anchored to the chain. (This handler originally called
+	// store.AppendAudit directly because auditSink discarded the entry. Rather than
+	// keep a second audit path — the exact divergence the bus was built to abolish —
+	// busResult now carries the entry back.) The entry records the receipt's SHA-256,
+	// which is what verification re-reads.
+	res := s.bus.publish(r.Context(), Event{
+		Kind:   receiptAuditAction,
+		Target: sha,
+		Actor:  p.Sub,
+		Role:   string(p.Role),
+		Detail: map[string]string{"sha256": sha, "algo": receiptAnchorAlgo},
+		Audit:  true,
+	})
+	if res.auditEntry == nil {
 		writeError(w, r, http.StatusInternalServerError, "receipt anchoring failed")
 		return
 	}
+	entry := *res.auditEntry
 
 	rec, err := s.store.PutReceipt(r.Context(), store.Receipt{
 		From:      art.Window.From,
