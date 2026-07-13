@@ -10,7 +10,13 @@ import { ExpandedBar } from '../bar/spine.js';
 import { PreviewPill } from '../wired.js';
 import { navigate } from '../router.js';
 import { Sparkline } from '../pulse/sparkline.js';
-import { fetchSpend, burn, anomalyRail, nextBestAction, type SpendState } from '../pulse/data.js';
+import {
+  fetchSpend, burn, nextBestAction, fetchAnomalies,
+  anomalyVerdict, baselineComputed, ANOMALIES_ROUTE,
+  type SpendState, type AnomaliesDTO, type AnomalyVerdict,
+} from '../pulse/data.js';
+import { PanelBody } from '../ui/panelstate.js';
+import { type PanelState } from '../api.js';
 import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import { t, fmtNumber, fmtPercent, fmtCurrency, fmtDate } from '../i18n.js';
 
@@ -78,30 +84,150 @@ function SpendPanel() {
   );
 }
 
+/** The baseline window is a range of CALENDAR DAYS (the server sends 2026-07-09), so it
+ *  renders without a clock time it never measured. */
+const DAY_FMT: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' };
+
+/** The dispersion statistic, named. An unrecognized kind renders the server's own
+ *  word rather than a guess — forward-tolerance, not invention. */
+function kindLabel(kind: string): string {
+  if (kind === 'mad') return t('pulse.anom.kind.mad');
+  if (kind === 'mean_abs_dev') return t('pulse.anom.kind.meanad');
+  if (kind === 'none') return t('pulse.anom.kind.none');
+  return kind;
+}
+
+/** The STATED baseline. Every z above is (usd − median) / σ-equivalent; if the reader
+ *  cannot see the median, the sample and the flag line, the z is an accusation they
+ *  cannot argue with. Figures the server never computed (a sample below the minimum)
+ *  render as "not computed", never as $0.00. */
+function BaselineBlock({ data }: { data: AnomaliesDTO }) {
+  const b = data.baseline;
+  if (!b) return null;
+  const computed = baselineComputed(b);
+  const hasSpread = computed && b.dispersion_kind !== 'none' && b.sigma_usd > 0;
+  const facts: Array<[string, string]> = [
+    [t('pulse.anom.statistic'), b.statistic],
+    [t('pulse.anom.median'), computed ? fmtCurrency(b.median_usd) : t('pulse.anom.notComputed')],
+    [
+      t('pulse.anom.dispersion'),
+      // Three distinct worlds, three distinct sentences. With no computed baseline there
+      // is no dispersion to speak of — saying "every measured day is identical" over a
+      // sample of ZERO days would describe days that do not exist.
+      !computed
+        ? t('pulse.anom.notComputed')
+        : hasSpread
+          ? t('pulse.anom.dispersionValue', {
+              usd: fmtCurrency(b.dispersion_usd),
+              kind: kindLabel(b.dispersion_kind),
+              sigma: fmtCurrency(b.sigma_usd),
+            })
+          : t('pulse.anom.dispersionNone'),
+    ],
+    [
+      t('pulse.anom.sample'),
+      t('pulse.anom.sampleValue', {
+        n: fmtNumber(b.days_considered),
+        min: fmtNumber(b.min_days_required),
+        padded: fmtNumber(b.zero_filled_days_excluded),
+      }),
+    ],
+    [t('pulse.anom.flagline'), t('pulse.anom.flaglineValue', { z: b.threshold_z })],
+    [t('pulse.anom.direction'), b.direction],
+  ];
+  if (b.window_from && b.window_to) {
+    // Calendar days, not instants: the series is dated (2026-07-09), so rendering a
+    // clock time on it would attach a precision the measurement never had.
+    facts.push([t('pulse.anom.window'), `${fmtDate(b.window_from, DAY_FMT)} → ${fmtDate(b.window_to, DAY_FMT)}`]);
+  }
+  const c = data.coverage;
+  return (
+    <div class="anomaly-baseline">
+      <h3 class="anomaly-baseline-h">{t('pulse.anom.baseline')}</h3>
+      <dl class="anomaly-facts">
+        {facts.map(([k, v]) => (
+          <div key={k} class="anomaly-fact">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {c ? (
+        <p class="muted anomaly-coverage">
+          {t('pulse.anom.coverage', {
+            consented: fmtNumber(c.devs_consented),
+            total: fmtNumber(c.devs_total),
+            series: fmtNumber(c.devs_with_series),
+            malformed: fmtNumber(c.devs_malformed),
+            synthetic: fmtNumber(c.reports_synthetic_excluded),
+          })}
+          {data.as_of ? ` · ${t('pulse.anom.asOf', { date: fmtDate(data.as_of) })}` : ''}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The four no-row worlds, kept apart. Only 'clear' is an all-clear — the others say
+ *  the data could not judge, and a thin sample is not innocence. */
+const NO_ROW_TITLE: Record<Exclude<AnomalyVerdict, 'flagged'>, string> = {
+  'empty-sample': 'pulse.anom.emptyTitle',
+  'thin-sample': 'pulse.anom.thinTitle',
+  'no-dispersion': 'pulse.anom.noSignalTitle',
+  clear: 'pulse.anom.clearTitle',
+};
+
+/** LIVE anomaly rail — GET /v1/fleet/anomalies, rendered verbatim with its baseline. */
 function AnomalyRail() {
-  const points = anomalyRail();
+  const [state, setState] = useState<PanelState<AnomaliesDTO>>({ kind: 'loading' });
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    const ac = new AbortController();
+    setState({ kind: 'loading' });
+    fetchAnomalies(ac.signal).then(setState).catch(() => {});
+    return () => ac.abort();
+  }, [nonce]);
+
   return (
     <section class="panel anomaly-rail" aria-label={t('pulse.anomalies')}>
       <div class="panel-head">
         <h2>{t('pulse.anomalies')}</h2>
         <PreviewPill surface="pulse.anomalies" />
       </div>
-      {points.length === 0 ? (
-        <p class="muted">{t('pulse.anomaliesEmpty')}</p>
-      ) : (
-        <ul class="anomaly-list">
-          {points.map((a) => (
-            <li key={a.t} class="anomaly">
-              <span class="anomaly-z readout mono">{t('pulse.anomalyZ', { z: a.z.toFixed(1) })}</span>
-              <span class="anomaly-msg">{a.label}</span>
-              <span class="anomaly-usd readout">{fmtCurrency(a.usd)}</span>
-              <button class="btn-quiet" onClick={() => navigate('spend')} aria-label={`${t('pulse.drill')}: ${a.label}`}>
-                {t('pulse.drill')}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PanelBody state={state} route={ANOMALIES_ROUTE} onRetry={() => setNonce((n) => n + 1)}>
+        {(data) => {
+          const verdict = anomalyVerdict(data);
+          const points = data.points ?? [];
+          return (
+            <>
+              {verdict === 'flagged' ? (
+                <ul class="anomaly-list">
+                  {points.map((a) => (
+                    <li key={a.t} class="anomaly">
+                      <span class="anomaly-z readout mono">{t('pulse.anomalyZ', { z: a.z.toFixed(1) })}</span>
+                      {/* The server's derivation, verbatim: what it cost, how it compares to the
+                          median day, which statistic judged it, and how many devices reported. */}
+                      <span class="anomaly-msg">{a.label}</span>
+                      <span class="anomaly-usd readout">{fmtCurrency(a.usd)}</span>
+                      <button class="btn-quiet" onClick={() => navigate('spend')} aria-label={`${t('pulse.drill')}: ${a.label}`}>
+                        {t('pulse.drill')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div class={`anomaly-none v-${verdict}`} role="status">
+                  <strong>{t(NO_ROW_TITLE[verdict])}</strong>
+                  {/* The server says WHY there is no row. Rendered verbatim — a paraphrase
+                      into "all clear" is the one thing this panel may never do. */}
+                  {data.note ? <span class="muted">{data.note}</span> : null}
+                </div>
+              )}
+              <BaselineBlock data={data} />
+            </>
+          );
+        }}
+      </PanelBody>
     </section>
   );
 }

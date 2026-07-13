@@ -24,7 +24,7 @@ export type FleetState =
   | { kind: 'loading' }
   | { kind: 'error'; status: number }
   | { kind: 'empty' }
-  | { kind: 'ok'; devs: DevState[]; summary?: FleetSummary; minted?: number; generatedAt: string };
+  | { kind: 'ok'; devs: DevState[]; summary?: FleetSummary; generatedAt: string };
 
 async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T | { __status: number }> {
   const res = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
@@ -32,8 +32,7 @@ async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T | { __s
   return (await res.json()) as T;
 }
 
-/** Fetch the live fleet roster (first page). Best-effort folds in the count of
- *  outstanding enrollment tokens for the funnel's "minted" stage. */
+/** Fetch the live fleet roster (first page), rendered verbatim with its summary. */
 export async function fetchFleet(signal?: AbortSignal): Promise<FleetState> {
   let page: FleetPage | { __status: number };
   try {
@@ -45,39 +44,48 @@ export async function fetchFleet(signal?: AbortSignal): Promise<FleetState> {
   if ('__status' in page) return { kind: 'error', status: page.__status };
   const devs = page.devs ?? [];
   if (devs.length === 0) return { kind: 'empty' };
+  return { kind: 'ok', devs, summary: page.summary, generatedAt: page.generated_at };
+}
 
-  let minted: number | undefined;
-  try {
-    const toks = await getJSON<{ tokens?: unknown[] }>('/v1/enroll/tokens', signal);
-    if (!('__status' in toks)) minted = toks.tokens?.length ?? 0;
-  } catch {
-    /* token count is optional context — the roster is the live figure */
-  }
-  return { kind: 'ok', devs, summary: page.summary, minted, generatedAt: page.generated_at };
+// ---- LIVE: GET /v1/enroll/funnel (internal/server/measured.go) -----------------
+//
+// The funnel is served, not derived. The client USED TO build it here as
+// minted → enrolled → reporting → converged, where "minted" was the count of
+// OUTSTANDING enrollment tokens (GET /v1/enroll/tokens). That is a different number
+// wearing the word "minted": tokens are single-use and stored by HASH, so they vanish
+// on redemption — the "minted" bar would SHRINK every time somebody actually enrolled,
+// i.e. the funnel would run backwards as the fleet grew. The server refuses to serve a
+// stage it cannot measure (measured.go:351-358) and this client refuses to invent it:
+// stages are rendered EXACTLY as sent, tokens_outstanding is shown as what it is (a
+// separate fact, not a funnel stage), and minted_note is the honest account of the gap.
+// The reporting/converged figures now come from the same rep.Reconcile source as
+// compliance, not from the roster summary's online/on_latest proxies.
+
+export const ENROLL_FUNNEL_ROUTE = 'GET /v1/enroll/funnel';
+
+/** One stage, verbatim from the handler. */
+export interface FunnelStage {
+  stage: string;
+  count: number;
+}
+
+export interface EnrollFunnelDTO {
+  stages?: FunnelStage[];
+  /** Enrollment tokens still outstanding. NOT "minted" — see the note above. */
+  tokens_outstanding?: number;
+  /** The server's explanation for the absent minted stage. Rendered verbatim. */
+  minted_note?: string;
+}
+
+/** The stages this build has copy for. An unrecognized stage from a newer server
+ *  renders under the server's own name — forward-tolerant, never dropped. */
+export const KNOWN_FUNNEL_STAGES = new Set(['enrolled', 'reporting', 'converged']);
+
+export function fetchEnrollFunnel(signal?: AbortSignal): Promise<PanelState<EnrollFunnelDTO>> {
+  return apiGetPanel<EnrollFunnelDTO>('/v1/enroll/funnel', signal);
 }
 
 // ---- derivations over the live roster --------------------------------------
-
-export interface FunnelStage {
-  key: string;
-  count: number | null; // null = not derivable (rendered "—", never faked)
-}
-
-/** minted → enrolled → reporting → converged, derived from the live summary +
- *  token count. `enrolled` is the actual roster size (devs.length) — NOT
- *  summary.aggregate_devs, which counts only the narrower subset of devices
- *  that contribute to the aggregate multiplier (active + consent-granted +
- *  priced); using that field as "enrolled" undercounts and can read as fewer
- *  enrolled than reporting. A stage with no source figure is null, never a
- *  fabricated number. */
-export function funnel(summary: FleetSummary | undefined, minted: number | undefined, totalDevs: number): FunnelStage[] {
-  return [
-    { key: 'minted', count: minted ?? null },
-    { key: 'enrolled', count: totalDevs },
-    { key: 'reporting', count: summary?.online ?? null },
-    { key: 'converged', count: summary?.on_latest ?? null },
-  ];
-}
 
 export interface Segment {
   team: string;

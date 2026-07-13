@@ -1,8 +1,9 @@
-// Pulse data layer: the ONE live wire (fleet usage timeseries) plus the preview
-// sources for surfaces the backend does not serve to v2 yet. Live figures are
-// rendered verbatim with a coverage stamp; preview figures wear a PreviewPill.
-import { anomalies, budgetRunway, type AnomalyPoint, type BudgetRunway } from '../../../web/src/mockapi/index.js';
+// Pulse data layer: the LIVE wires (fleet usage timeseries + the anomaly rail) plus
+// the preview sources for surfaces the backend does not serve to v2 yet. Live figures
+// are rendered verbatim with a coverage stamp; preview figures wear a PreviewPill.
+import { budgetRunway, type BudgetRunway } from '../../../web/src/mockapi/index.js';
 import { catalogMethods, previewEffective } from '../../../web/src/econ/mock.js';
+import { apiGetPanel, type PanelState } from '../api.js';
 
 // ---- LIVE: GET /v1/fleet/usage/timeseries (internal/server/timeseries.go) -------
 
@@ -56,13 +57,97 @@ export async function fetchSpend(signal?: AbortSignal): Promise<SpendState> {
   };
 }
 
-// ---- PREVIEW: burn-vs-budget + anomalies (web/src/mockapi) ----------------------
+// ---- LIVE: GET /v1/fleet/anomalies (internal/server/anomaly.go) ------------------
+//
+// AN ANOMALY IS AN ACCUSATION: a flagged day sends someone to interrogate an engineer
+// about a spike. So the server states its BASELINE (the statistic, the median, the
+// dispersion and its kind, the flag line, the sample size) and the rail renders that
+// baseline beside the z-scores — a z-score whose baseline the reader cannot see is a
+// number they cannot argue with.
+//
+// The rail NEVER collapses "no rows" into "all clear". The server distinguishes four
+// no-row worlds and so does anomalyVerdict(): nothing measured · a sample too thin for
+// a median/MAD baseline · a sample with zero spread (nothing is judgeable) · and the
+// single honest all-clear (a real baseline, a real sample, no day cleared the bar).
+export const ANOMALIES_ROUTE = 'GET /v1/fleet/anomalies';
+
+/** One flagged day. `label` is the server's own derivation (spend, multiple of the
+ *  median, statistic, sample size, devices that contributed) — rendered verbatim. */
+export interface AnomalyPoint {
+  t: string;
+  usd: number;
+  z: number;
+  label: string;
+}
+
+/** The STATED statistic behind every z above. dispersion_kind is "mad", the
+ *  "mean_abs_dev" fallback (the MAD was exactly zero), or "none" — no spread at all,
+ *  in which case NOTHING is flaggable and nothing was flagged. */
+export interface AnomalyBaseline {
+  statistic: string;
+  dispersion_kind: string;
+  median_usd: number;
+  dispersion_usd: number;
+  sigma_usd: number;
+  threshold_z: number;
+  direction: string;
+  days_considered: number;
+  min_days_required: number;
+  zero_filled_days_excluded: number;
+  window_from?: string;
+  window_to?: string;
+}
+
+/** What the sample is made of — and what it is missing. */
+export interface AnomalyCoverage {
+  devs_total: number;
+  devs_consented: number;
+  devs_with_series: number;
+  devs_malformed: number;
+  reports_synthetic_excluded: number;
+}
+
+export interface AnomaliesDTO {
+  points?: AnomalyPoint[];
+  baseline?: AnomalyBaseline;
+  coverage?: AnomalyCoverage;
+  sample_empty?: boolean;
+  /** The server's own account of WHY there are no rows (empty / thin / no-dispersion /
+   *  a genuine all-clear). Server-authored derivation text — rendered verbatim, never
+   *  paraphrased into a cheerier sentence. */
+  note?: string;
+  as_of?: string;
+}
+
+export function fetchAnomalies(signal?: AbortSignal): Promise<PanelState<AnomaliesDTO>> {
+  return apiGetPanel<AnomaliesDTO>('/v1/fleet/anomalies', signal);
+}
+
+/** Why the rail shows what it shows. 'clear' is the ONLY all-clear — every other
+ *  no-row verdict means the data could not judge, which is not the same as innocence. */
+export type AnomalyVerdict = 'flagged' | 'empty-sample' | 'thin-sample' | 'no-dispersion' | 'clear';
+
+export function anomalyVerdict(d: AnomaliesDTO): AnomalyVerdict {
+  const pts = d.points ?? [];
+  if (pts.length > 0) return 'flagged';
+  const b = d.baseline;
+  if (d.sample_empty || !b || b.days_considered === 0) return 'empty-sample';
+  if (b.days_considered < b.min_days_required) return 'thin-sample';
+  if (b.dispersion_kind === 'none' || b.sigma_usd <= 0) return 'no-dispersion';
+  return 'clear';
+}
+
+/** The median/dispersion figures only EXIST once the server actually computed a
+ *  baseline (measured days ≥ the minimum). Below that they are the zero-values of an
+ *  uncomputed struct — rendering them as "median $0.00" would invent a measurement. */
+export function baselineComputed(b: AnomalyBaseline | undefined): boolean {
+  return !!b && b.days_considered >= b.min_days_required;
+}
+
+// ---- PREVIEW: burn-vs-budget (web/src/mockapi) -----------------------------------
 
 export function burn(): BudgetRunway {
   return budgetRunway();
-}
-export function anomalyRail(): AnomalyPoint[] {
-  return anomalies().points;
 }
 
 // ---- PREVIEW: Next-Best-Action, derived honestly from the catalog ---------------

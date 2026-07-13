@@ -170,6 +170,32 @@
 .anomaly-msg { font-size: var(--fs-sm); color: var(--ink); min-inline-size: 0; }
 .anomaly-usd { font-size: var(--fs-sm); color: var(--ink-2); font-weight: 650; }
 
+/* The four no-row worlds. Only .v-clear is an all-clear (a real baseline, a real
+   sample, no day above the line) — the rest mean the data could NOT judge, and they
+   are toned as unresolved, never as reassurance. */
+.anomaly-none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--hairline);
+  background: var(--panel-2);
+}
+.anomaly-none strong { font-size: var(--fs-sm); color: var(--ink); }
+.anomaly-none span { font-size: var(--fs-sm); }
+.anomaly-none.v-clear { border-style: solid; border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+
+/* The STATED baseline: shown beside (and beneath) every z-score, because a z whose
+   baseline the reader cannot see is a number they cannot argue with. */
+.anomaly-baseline { margin-block-start: var(--sp-3); border-block-start: 1px solid var(--hairline); padding-block-start: var(--sp-3); }
+.anomaly-baseline-h { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); font-weight: 650; }
+.anomaly-facts { margin: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.anomaly-fact { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: var(--sp-3); align-items: baseline; }
+.anomaly-fact dt { color: var(--ink-2); font-size: var(--fs-sm); }
+.anomaly-fact dd { margin: 0; color: var(--ink); font-size: var(--fs-sm); min-inline-size: 0; }
+.anomaly-coverage { margin-block-start: var(--sp-2); font-size: var(--fs-sm); }
+
 /* -- next-best-action ------------------------------------------------------- */
 .nba-card { display: flex; flex-direction: column; gap: var(--sp-3); }
 .nba-body { margin: 0; color: var(--ink); font-size: var(--fs-base); }

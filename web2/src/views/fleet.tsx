@@ -1,9 +1,11 @@
 // Fleet — the who (FRONTEND-V2-DESIGN.md §2.5). The device roster is LIVE
 // (GET /v1/fleet): a summary strip, a heatboard, and a full sortable/filterable/
 // bulk-selectable table (the W1 kit Table), a device drawer, live-derived team
-// segments + an enrollment funnel. The drawer's per-device usage trend is LIVE too
-// (fleet/trend.tsx → GET /v1/devs/{id}/usage/daily). Per-device chat and batch/QR
-// enroll are preview seams (pilled) until their routes wire.
+// segments, a LIVE compliance roll-up (GET /v1/fleet/compliance — including how many
+// devices it CANNOT see) and a LIVE enrollment funnel (GET /v1/enroll/funnel, rendered
+// exactly as served). The drawer's per-device usage trend is LIVE too (fleet/trend.tsx
+// → GET /v1/devs/{id}/usage/daily). Per-device chat and batch/QR enroll remain preview
+// seams (pilled) until their routes wire.
 import { useEffect, useState } from 'preact/hooks';
 import { Table, type Column } from '../ui/table.js';
 import { Drawer } from '../ui/drawer.js';
@@ -19,12 +21,16 @@ import { TrendPanel } from '../fleet/trend.js';
 import { liveEvents, liveConnected, subscribeLive } from '../live.js';
 import {
   fetchFleet,
-  funnel,
   teamSegments,
   statusTone,
   type FleetState,
   type DevState,
 } from '../fleet/data.js';
+import {
+  fetchEnrollFunnel, KNOWN_FUNNEL_STAGES, ENROLL_FUNNEL_ROUTE, type EnrollFunnelDTO,
+} from '../fleet/data.js';
+import { PanelBody } from '../ui/panelstate.js';
+import { type PanelState } from '../api.js';
 import { t, fmtNumber, fmtDate } from '../i18n.js';
 
 /** Live-activity strip — consumes the shared SSE channel (web2/src/live.ts), the
@@ -72,23 +78,65 @@ function SummaryStrip({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
   );
 }
 
-function Funnel({ st }: { st: Extract<FleetState, { kind: 'ok' }> }) {
-  const stages = funnel(st.summary, st.minted, st.devs.length);
+/** LIVE enrollment funnel — GET /v1/enroll/funnel, rendered EXACTLY as served.
+ *
+ *  There is no "minted" stage, and this panel does not manufacture one. Enrollment
+ *  tokens are single-use and stored by hash, so the number ever minted is gone the
+ *  moment it is redeemed; only the OUTSTANDING ones are knowable. Serving those as
+ *  "minted" (the old client-side derivation did) made the funnel run backwards — the
+ *  top bar shrank every time a device enrolled. So: outstanding tokens are shown as a
+ *  separate fact under their own name, and the server's minted_note carries the honest
+ *  account of the missing stage. */
+function Funnel() {
+  const [state, setState] = useState<PanelState<EnrollFunnelDTO>>({ kind: 'loading' });
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    const ac = new AbortController();
+    setState({ kind: 'loading' });
+    fetchEnrollFunnel(ac.signal).then(setState).catch(() => {});
+    return () => ac.abort();
+  }, [nonce]);
+
   return (
     <section class="panel" aria-label={t('fleet.funnel')}>
       <div class="panel-head">
         <h2>{t('fleet.funnel')}</h2>
         <PreviewPill surface="fleet.enroll" />
       </div>
-      <ol class="funnel">
-        {stages.map((s) => (
-          <li key={s.key} class="funnel-stage">
-            <span class="funnel-count readout">{s.count == null ? '—' : fmtNumber(s.count)}</span>
-            <span class="funnel-label">{t(`fleet.funnel.${s.key}`)}</span>
-          </li>
-        ))}
-      </ol>
-      <p class="muted">{t('fleet.funnelNote')}</p>
+      <PanelBody state={state} route={ENROLL_FUNNEL_ROUTE} onRetry={() => setNonce((n) => n + 1)}>
+        {(data) => {
+          const stages = data.stages ?? [];
+          return (
+            <>
+              {stages.length === 0 ? (
+                <p class="muted" role="status">{t('fleet.funnel.none')}</p>
+              ) : (
+                <ol class="funnel">
+                  {stages.map((s) => (
+                    <li key={s.stage} class="funnel-stage">
+                      <span class="funnel-count readout">{fmtNumber(s.count)}</span>
+                      {/* A stage this build has no copy for renders under the SERVER's name
+                          rather than being dropped or renamed (forward-tolerance). */}
+                      <span class="funnel-label">
+                        {KNOWN_FUNNEL_STAGES.has(s.stage) ? t(`fleet.funnel.${s.stage}`) : s.stage}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {data.tokens_outstanding != null ? (
+                <p class="funnel-outstanding">
+                  <span class="funnel-outstanding-n readout">{fmtNumber(data.tokens_outstanding)}</span>
+                  <span class="muted">{t('fleet.funnel.outstanding')}</span>
+                </p>
+              ) : null}
+              {/* The server's own explanation of the absent stage — verbatim. */}
+              {data.minted_note ? <p class="muted">{data.minted_note}</p> : null}
+              <p class="muted">{t('fleet.funnelNote')}</p>
+            </>
+          );
+        }}
+      </PanelBody>
     </section>
   );
 }
@@ -279,7 +327,17 @@ export default function Fleet() {
           </ul>
           <p class="muted">{t('fleet.teamsNote')}</p>
         </section>
-        <Funnel st={st} />
+        <Funnel />
+
+        {/* Fleet-wide compliance. It lived ONLY in the device drawer, which meant the
+            one figure that says how much of the fleet this audit cannot see
+            (devs_unreported — every device that never filed a reconcile brief) had
+            nowhere to render. A per-device view cannot disclose a fleet-wide blind
+            spot; this panel does. */}
+        <section class="panel fleet-compliance-panel" aria-label={t('fleet.compliance')}>
+          <div class="panel-head"><h2>{t('fleet.compliance')}</h2></div>
+          <CompliancePanel />
+        </section>
       </div>
 
       {dev ? <DeviceDrawer dev={dev} onClose={() => setDev(null)} /> : null}

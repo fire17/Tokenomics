@@ -1,51 +1,66 @@
-// Fleet compliance panel (board #20). GET /v1/fleet/compliance is a real,
-// registered route (routes.go:276) but the handler is still a 501 stub
-// (internal/server/measured.go handleFleetCompliance, lane W-MEASURED) — its
-// own comment says the real source will be "rep.Reconcile" (Report.Compliance
-// has no production writer, VAL-COMPLY-001). So the DTO below is NOT observed
-// from a live response — see the comment on ComplianceRow for how it was
-// reasoned and why it must be re-checked once the handler lands.
+// Fleet compliance panel — LIVE against GET /v1/fleet/compliance (the handler landed
+// in commit 09f5f3b: internal/server/measured.go handleFleetCompliance). The DTO below
+// is now READ OFF THE HANDLER, not reasoned ahead of it: the roll-up comes from
+// rep.Reconcile (Report.Compliance has no production writer, VAL-COMPLY-001) and
+// synthetic reports are excluded from the source rows.
+//
+// The two things this panel exists to not get wrong:
+//
+//   - "unknown" IS A STATUS. A device that never reported a reconcile brief is neither
+//     compliant nor non-compliant — the server says "unknown", and SILENCE IS NOT
+//     COMPLIANCE. It renders as needs-attention, never as a green row.
+//   - devs_unreported IS SHOWN. A table that quietly omits the devices it knows nothing
+//     about reads as a full audit when it is a partial one. On a fresh fleet EVERY row
+//     is unknown — the footer says so out loud rather than letting a screen full of
+//     grey pills pass for coverage.
 import { useEffect, useState } from 'preact/hooks';
 import { Table, EmptyState, type Column } from '../ui/kit.js';
 import { PanelBody } from '../ui/panelstate.js';
 import { apiGetPanel, type PanelState } from '../api.js';
 import { PreviewPill } from '../wired.js';
-import { t } from '../i18n.js';
+import { t, fmtNumber } from '../i18n.js';
 
 const COMPLIANCE_ROUTE = 'GET /v1/fleet/compliance';
 
-// PROVISIONAL wire shape. Reasoned from two things actually on disk today:
-//  - internal/server/measured.go's own comment: the handler will roll up from
-//    rep.Reconcile (per-device reconcile briefs agents push), not from the
-//    phantom Report.Compliance writer.
-//  - the sibling shapes that already exist for a not-unlike verdict
-//    (policy.RecOutcome: id/state/known/detected/compliant/pending_restart/err;
-//    policy.ToolCompliance: id/desired/present/compliant/known) — both use a
-//    plain id + boolean-ish verdict + optional string reason, snake_case JSON.
-// A per-device roll-up is expected to carry AT LEAST a device id, a pass/fail-
-// or-drift verdict, and a human reason. Every field below is OPTIONAL on
-// purpose — the render must never invent a value for a field the real handler
-// omits (absent renders "—", never a fabricated status). RE-CHECK THIS SHAPE
-// AGAINST THE HANDLER THE MOMENT W-MEASURED LANDS.
+/** One device's verdict, verbatim from the handler (measured.go:268-305).
+ *  status ∈ compliant | noncompliant | drift | unknown — an unrecognized value from a
+ *  newer server renders raw and tones as needs-attention (forward-tolerant, never
+ *  silently promoted to "compliant"). */
 interface ComplianceRow {
   dev_id?: string;
-  /** Coarse verdict. Vocabulary is a guess — the real handler may use a
-   *  different string set, or split "drift" out of "noncompliant" differently. */
-  status?: 'compliant' | 'noncompliant' | 'drift' | string;
-  /** Why — e.g. a missing-tool list or a policy violation detail. */
+  status?: string;
+  /** The server's reason: a violation KIND (details stay on the device view), the recs
+   *  still pending, or "no reconcile brief reported yet". */
   detail?: string;
 }
 
+/** The response's own honesty ledger (measured.go:308-314). */
 interface FleetComplianceDTO {
   devices?: ComplianceRow[];
+  devs_total?: number;
+  /** Devices with no reconcile brief at all — the size of what this audit CANNOT see. */
+  devs_unreported?: number;
+  source_of_truth?: string;
+  synthetic_excluded?: boolean;
 }
 
 const show = (v?: string) => (v ? v : '—');
 
+/** compliant is the ONLY green. Everything else — noncompliant, drift, unknown, and any
+ *  status this build has never heard of — reads as needs-attention. An unknown device is
+ *  a device nobody has heard from; tone it as reassurance and the panel starts lying. */
 function statusTone(status?: string): 'ok' | 'warn' | 'bad' {
   if (status === 'compliant') return 'ok';
   if (status === 'noncompliant') return 'bad';
-  return 'warn'; // 'drift' and any unrecognized status both read as "needs attention"
+  return 'warn';
+}
+
+const KNOWN_STATUS = new Set(['compliant', 'noncompliant', 'drift', 'unknown']);
+
+/** Localized label for a known status; a future server's new status renders as the
+ *  server's own word rather than a key or a guess. */
+function statusLabel(status: string): string {
+  return KNOWN_STATUS.has(status) ? t(`fleet.compliance.st.${status}`) : status;
 }
 
 export interface CompliancePanelProps {
@@ -75,15 +90,38 @@ export function CompliancePanel({ devId }: CompliancePanelProps = {}) {
       {(data) => {
         const all = data.devices ?? [];
         const rows = devId ? all.filter((r) => r.dev_id === devId) : all;
+        const unreported = data.devs_unreported ?? 0;
+        const total = data.devs_total ?? all.length;
+
+        // The audit's own coverage, fleet-wide. Never rendered in the per-device drawer
+        // (a fleet count under one device's name reads as that device's problem), and
+        // never over an EMPTY fleet: "all 0 devices have filed a reconcile brief" is a
+        // vacuous truth that reads as reassurance. No devices, no coverage claim.
+        const footer =
+          devId || total === 0 ? null : (
+            <p class="muted compliance-coverage">
+              {unreported > 0
+                ? t('fleet.compliance.unreported', { n: fmtNumber(unreported), total: fmtNumber(total) })
+                : t('fleet.compliance.allReported', { total: fmtNumber(total) })}
+              {data.source_of_truth ? ` · ${t('fleet.compliance.source', { src: data.source_of_truth })}` : ''}
+              {data.synthetic_excluded ? ` · ${t('fleet.compliance.synthetic')}` : ''}
+            </p>
+          );
+
         if (rows.length === 0) {
+          // NOT an all-clear. Zero rows means the roll-up returned nothing for this scope
+          // — an empty fleet, or a device the fleet-wide response does not carry. Neither
+          // is evidence of compliance, so this state is neutral, never green.
           return (
-            <EmptyState
-              live
-              tone="positive"
-              icon="◎"
-              title={t('fleet.compliance.emptyTitle')}
-              body={t('fleet.compliance.emptyBody')}
-            />
+            <>
+              <EmptyState
+                live
+                icon="◌"
+                title={t('fleet.compliance.emptyTitle')}
+                body={devId ? t('fleet.compliance.emptyBodyDev') : t('fleet.compliance.emptyBody')}
+              />
+              {footer}
+            </>
           );
         }
         const columns: Column<ComplianceRow>[] = [
@@ -95,7 +133,12 @@ export function CompliancePanel({ devId }: CompliancePanelProps = {}) {
           {
             id: 'status', header: t('fleet.compliance.status'),
             sortValue: (r) => r.status ?? '',
-            cell: (r) => (r.status ? <span class={`pill tone-${statusTone(r.status)}`}>{r.status}</span> : <span>—</span>),
+            cell: (r) =>
+              r.status ? (
+                <span class={`pill tone-${statusTone(r.status)}`}>{statusLabel(r.status)}</span>
+              ) : (
+                <span>—</span>
+              ),
           },
           {
             id: 'detail', header: t('fleet.compliance.detail'),
@@ -103,14 +146,17 @@ export function CompliancePanel({ devId }: CompliancePanelProps = {}) {
           },
         ];
         return (
-          <Table<ComplianceRow>
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.dev_id ?? String(rows.indexOf(r))}
-            caption={t('fleet.compliance')}
-            searchText={(r) => `${r.dev_id ?? ''} ${r.status ?? ''} ${r.detail ?? ''}`}
-            filterPlaceholder={t('fleet.search')}
-          />
+          <>
+            <Table<ComplianceRow>
+              columns={columns}
+              rows={rows}
+              rowKey={(r) => r.dev_id ?? String(rows.indexOf(r))}
+              caption={t('fleet.compliance')}
+              searchText={(r) => `${r.dev_id ?? ''} ${r.status ?? ''} ${r.detail ?? ''}`}
+              filterPlaceholder={t('fleet.search')}
+            />
+            {footer}
+          </>
         );
       }}
       </PanelBody>
