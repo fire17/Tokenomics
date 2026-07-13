@@ -1,5 +1,7 @@
 package econ
 
+import "sync"
+
 // This is the STRUCTURED sectioned decomposition of the 20 built-in
 // recommendations — the migration of catalog.go's prose "share × reduction"
 // Formula strings into per-section r-bands + optional quality band + provenance.
@@ -220,17 +222,29 @@ func OverlapPairs() [][2]string {
 	}
 }
 
+// methodIndex is the memoized id→Method index over CatalogMethods(). The catalog
+// literal allocates maps/bands on every construction, and LookupMethod sits on the
+// per-entry Assemble path — rebuilding the whole catalog per lookup regressed the
+// engine_assemble budget (observed +160ms). Built once; the catalog is immutable.
+var (
+	methodIndexOnce sync.Once
+	methodIndex     map[string]Method
+)
+
 // LookupMethod returns the catalog Method for id and whether it is a real built-in
 // (false ⇒ no sectioned decomposition exists, e.g. an authored/user rec). Callers
 // that must NOT invent an identity band for unknown recs use this instead of
 // MethodByID.
 func LookupMethod(id string) (Method, bool) {
-	for _, m := range CatalogMethods() {
-		if m.ID == id {
-			return m, true
+	methodIndexOnce.Do(func() {
+		ms := CatalogMethods()
+		methodIndex = make(map[string]Method, len(ms))
+		for _, m := range ms {
+			methodIndex[m.ID] = m
 		}
-	}
-	return Method{}, false
+	})
+	m, ok := methodIndex[id]
+	return m, ok
 }
 
 // MethodByID looks up a catalog Method by id, returning an identity method (no
