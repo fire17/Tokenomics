@@ -45,6 +45,10 @@ export const en: Catalog = {
   'app.stale.reload': 'Reload',
   // charts: one bucket is not a series (the honest insufficient-data state)
   'kit.chart.sparse': 'Only {n} sample so far — collecting. The point is drawn; a trend needs at least two.',
+  // What a LineSeries.gaps slot reads as in the tooltip and the screen-reader table.
+  // The slot EXISTS in the window (the producer padded it) but nothing was measured
+  // there — so it must never render as the number 0.
+  'kit.chart.padded': 'padded — not measured',
 
   // the spine
   'spine.label': 'Fleet context bar — sectioned token consumption',
@@ -73,8 +77,21 @@ export const en: Catalog = {
   'spend.unavailTitle': 'Fleet usage unavailable',
   'spend.unavailBody': 'Sign in as an admin to see the live tokens-per-day series.',
   'spend.retry': 'Retry',
+  // spend.perday — the MEASURED dollars/day panel. The old 'spend.cohortNote' copy is
+  // DELETED with the band it described ("an illustrative cohort p25–p75 band"): the
+  // band was usd×0.72 … usd×1.28, a spread invented around the very number it claimed
+  // to bracket. What replaces it is the sample itself.
   'spend.perDay': 'Spend per day',
-  'spend.cohortNote': 'Preview — synthetic dollars with an illustrative cohort p25–p75 band; live cost lands when devices report priced usage.',
+  'spend.perDay.coverage': 'Sample: {consented} of {total} devices consented · {series} reported a usable daily series.',
+  'spend.perDay.malformed': '{n} device series were dropped whole (non-conforming shape) rather than coerced.',
+  'spend.perDay.synthetic': '{n} synthetic report rows were excluded from these dollars.',
+  'spend.perDay.noCoverage': 'This response carried no coverage ledger, so the sample behind this chart is unknown.',
+  'spend.perDay.padded': '{n} days in this window are hollow rings, not points: the engine padded them to keep the axis stable. They are days nobody measured — not $0 spend.',
+  'spend.perDay.outside': '{n} further measured days fall outside the selected window.',
+  'spend.perDay.emptyTitle': 'No measured spend yet',
+  'spend.perDay.emptyBody': 'No consented device has reported a usable daily series, so there are no dollars to plot. The line below says exactly what the sample is missing.',
+  'spend.perDay.windowEmptyTitle': 'No measured days in this window',
+  'spend.perDay.windowEmptyBody': 'The fleet has {n} measured days ({first} – {last}), but none inside the window you selected. Widen the time machine to see them.',
   'spend.bySection': 'Tokens by context section',
   'spend.pareto': 'Avoidable spend (Pareto)',
   'spend.paretoNote': 'Preview — each section’s dollar share of the window; the 80% reference line marks the vital few.',
@@ -125,12 +142,25 @@ export const en: Catalog = {
   'fleet.teams': 'Teams',
   'fleet.teamsNote': 'Segments derived live from the roster; teams-as-entities (owners, policy, budgets) lands in a later wave.',
   'fleet.funnel': 'Enrollment funnel',
-  'fleet.funnel.minted': 'minted',
   'fleet.funnel.enrolled': 'enrolled',
   'fleet.funnel.reporting': 'reporting',
   'fleet.funnel.converged': 'converged',
-  'fleet.funnelNote': 'Minted = outstanding enrollment tokens; enrolled/reporting/converged derived live from the fleet summary. Batch/QR enroll lands in a later wave.',
+  'fleet.funnel.none': 'The server returned no funnel stages.',
+  'fleet.funnel.outstanding': 'enrollment tokens outstanding (not a funnel stage — tokens are single-use and vanish when redeemed)',
+  'fleet.funnelNote': 'Served by the fleet, rendered verbatim: enrolled = the roster, reporting = devices that filed a usable report, converged = devices whose reconcile brief converged. Batch/QR enroll lands in a later wave.',
+  // fleet.trend — the MEASURED per-device series. Every string here exists because the
+  // panel it replaced had exactly ONE state: a seeded-random curve. "Not derivable",
+  // "dropped as non-conforming" and "nothing measured yet" are three different truths,
+  // and none of them is a line at zero.
   'fleet.trend': 'Usage trend',
+  'fleet.trend.noConsentTitle': 'Trend not derivable',
+  'fleet.trend.noConsentBody': 'This device has not granted the usage consent scope, so its daily series is never collected. That is missing permission — not missing work, and not zero usage.',
+  'fleet.trend.droppedTitle': 'Reported series was dropped',
+  'fleet.trend.droppedBody': 'This device reported a daily series that does not conform to the expected shape. The server refused it whole rather than coerce it into a chart.',
+  'fleet.trend.emptyTitle': 'No measured days yet',
+  'fleet.trend.emptyBody': 'This device has consented, but no usable (non-synthetic) report has arrived yet. It will plot as soon as one does.',
+  'fleet.trend.synthetic': '{n} synthetic report rows were excluded from this trend.',
+  'fleet.trend.padded': '{n} days here are hollow rings, not points: the engine padded them to keep the 14-day window stable. Nobody measured those days — they are not zero-usage days.',
   'fleet.compliance': 'Compliance',
   'fleet.chat': 'Device chat',
   'fleet.chatPlaceholder': 'Realtime device chat — coming in a later wave',
@@ -181,11 +211,35 @@ export const en: Catalog = {
   'pulse.spend.retry': 'Retry',
   'pulse.spend.loading': 'Loading fleet spend…',
 
-  // anomaly rail
+  // anomaly rail (LIVE — GET /v1/fleet/anomalies). AN ANOMALY IS AN ACCUSATION: every
+  // string here either states the baseline behind a z-score or says, without hedging,
+  // that the data could not judge. There is deliberately NO "no anomalies, all clear"
+  // copy for a thin/empty/flat sample — that sentence was the lie this rail could tell.
   'pulse.anomalies': 'Anomaly rail',
-  'pulse.anomaliesEmpty': 'No anomalies flagged',
   'pulse.anomalyZ': '{z}σ above baseline',
   'pulse.drill': 'Drill',
+  'pulse.anom.emptyTitle': 'Nothing was measured — this is not an all-clear',
+  'pulse.anom.thinTitle': 'Sample too thin to judge — this is not an all-clear',
+  'pulse.anom.noSignalTitle': 'Not enough signal to judge — this is not an all-clear',
+  'pulse.anom.clearTitle': 'No day cleared the flag line',
+  'pulse.anom.baseline': 'The baseline these z-scores are measured against',
+  'pulse.anom.statistic': 'Statistic',
+  'pulse.anom.median': 'Median measured day',
+  'pulse.anom.notComputed': 'not computed — the sample never reached the minimum',
+  'pulse.anom.dispersion': 'Dispersion',
+  'pulse.anom.dispersionValue': '{usd} ({kind}) · σ-equivalent {sigma}',
+  'pulse.anom.dispersionNone': 'none — every measured day is identical, so no day can be deviant',
+  'pulse.anom.kind.mad': 'median absolute deviation',
+  'pulse.anom.kind.meanad': 'mean absolute deviation — the MAD was exactly zero',
+  'pulse.anom.kind.none': 'no spread',
+  'pulse.anom.sample': 'Sample',
+  'pulse.anom.sampleValue': '{n} measured days (minimum {min}) · {padded} zero-filled days excluded',
+  'pulse.anom.flagline': 'Flag line',
+  'pulse.anom.flaglineValue': 'z ≥ {z}',
+  'pulse.anom.direction': 'Direction',
+  'pulse.anom.window': 'Window',
+  'pulse.anom.coverage': 'Coverage: {consented} of {total} devices consented · {series} carried a conforming series · {malformed} malformed (dropped whole) · {synthetic} synthetic reports excluded',
+  'pulse.anom.asOf': 'as of {date}',
 
   // next-best-action
   'pulse.nba': 'Next best action',
@@ -231,12 +285,23 @@ export const en: Catalog = {
   'panel.error.body': 'The server answered {status}. Nothing below is stale — we simply have not read it.',
   'panel.error.retry': 'Retry',
 
-  // fleet — compliance (built, bound to GET /v1/fleet/compliance)
+  // fleet — compliance (LIVE, GET /v1/fleet/compliance). "unknown" is a real status a
+  // device earns by never reporting: SILENCE IS NOT COMPLIANCE, and the empty state is
+  // never green — an audit with nothing in it has proven nothing.
   'fleet.compliance.dev': 'Device',
   'fleet.compliance.status': 'Status',
   'fleet.compliance.detail': 'Detail',
-  'fleet.compliance.emptyTitle': 'No compliance findings',
-  'fleet.compliance.emptyBody': 'Every reporting device reconciles with its assigned config.',
+  'fleet.compliance.st.compliant': 'compliant',
+  'fleet.compliance.st.noncompliant': 'non-compliant',
+  'fleet.compliance.st.drift': 'drift',
+  'fleet.compliance.st.unknown': 'unknown — never reported',
+  'fleet.compliance.emptyTitle': 'No compliance rows',
+  'fleet.compliance.emptyBody': 'The roll-up came back with no devices. That is not evidence of compliance — nothing has been checked.',
+  'fleet.compliance.emptyBodyDev': 'The fleet-wide roll-up carries no row for this device, so nothing is known about it here.',
+  'fleet.compliance.unreported': '{n} of {total} devices have never filed a reconcile brief — this audit cannot see them. Silence is not compliance.',
+  'fleet.compliance.allReported': 'All {total} devices have filed a reconcile brief.',
+  'fleet.compliance.source': 'source: {src}',
+  'fleet.compliance.synthetic': 'synthetic reports excluded',
 
   // fleet — bulk actions. The buttons used to CLEAR THE SELECTION and nothing else.
   'fleet.bulk.selected': '{n} selected',
@@ -662,9 +727,15 @@ export const en: Catalog = {
   'org.sso.clientId': 'Client ID',
   // branding
   'org.brand.title': 'Branding',
-  'org.brand.sub': 'The multi-tenant theming seam. Pick a tenant to preview its accent.',
-  'org.brand.sample': 'Sample action',
-  'org.brand.seam': 'Preview only — a later wave drives the chosen tenant accent into the design tokens (Rayzone + others).',
+  'org.brand.sub': "Your organization's name and accent colour, as the server holds them.",
+  'org.brand.name': 'Organization name',
+  'org.brand.accent': 'Accent',
+  'org.brand.ink': 'Ink (text on accent)',
+  'org.brand.save': 'Save branding',
+  'org.brand.saving': 'Saving…',
+  'org.brand.saved': 'Saved.',
+  'org.brand.refused': 'The server refused this change:',
+  'org.brand.contrastRule': 'Text on the accent must reach a 4.5:1 contrast ratio (WCAG AA). The server checks this before saving, so an unreadable pair is never applied.',
   // retention
   'org.ret.title': 'Retention',
   'org.ret.sub': 'How long each data class is kept. Preview.',

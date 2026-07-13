@@ -54,10 +54,17 @@ export const wired: Record<string, Wire> = {
   'org': 'preview',
   // LIVE: GET /v1/admins (CapManageAdmins, Owner) + role/teams mutations.
   'org.admins': 'live',
-  'org.sso': 'preview',
-  'org.branding': 'preview',
-  'org.retention': 'preview',
-  'org.defaults': 'preview',
+  // LIVE: the org-settings cluster reads GET /v1/org/settings and renders ONLY what the
+  // server holds — an absent field shows "—", never a plausible default. (These four
+  // used to render i18n literals as if they were the tenant's configuration: an invented
+  // SSO issuer, "365 days" of audit retention that FORK-6 says must never exist, a
+  // hardcoded "usage-sharing: opt-in" privacy claim, and a fabricated tenant roster.)
+  // Branding also WRITES: PUT /v1/org/settings, with the server's WCAG contrast refusal
+  // surfaced verbatim. Live-verified against a real server 2026-07-13.
+  'org.sso': 'live',
+  'org.branding': 'live',
+  'org.retention': 'live',
+  'org.defaults': 'live',
   'kit': 'preview', // the /v2/kit ui-kit gallery is all mock, by definition
 };
 

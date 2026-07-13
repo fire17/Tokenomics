@@ -1,12 +1,17 @@
-// Org settings (Org §2.7) — SSO, retention, and org defaults are now BOUND to the
-// real route (GET /v1/org/settings); branding remains the multi-tenant theming seam.
+// Org settings (Org §2.7). ALL FOUR panels — SSO, branding, retention, defaults — are
+// now bound to the real route (GET/PUT /v1/org/settings, handler landed).
 //
-// Board #20: these three panels used to render i18n LITERALS as if they were the
-// tenant's configuration — "https://sso.example.com" as the issuer, "365 days" of
-// audit retention, "usage-sharing: opt-in" as the consent posture. Every one of those
-// was fiction, and the last is a privacy claim nothing verified. They are gone. The
-// panels now show what the server says and nothing else; while the handler is landing
-// (501, lane W-ORG) they say exactly that. The pills stay until the registry flips.
+// Board #20 killed the read-side fiction: these panels used to render i18n LITERALS as
+// if they were the tenant's configuration — "https://sso.example.com" as the issuer,
+// "365 days" of audit retention, "usage-sharing: opt-in" as the consent posture. Every
+// one was invented, and the last is a privacy claim nothing verified.
+//
+// This pass kills the last one, on the WRITE side: branding used to switch between a
+// hardcoded roster of invented tenant brands that existed nowhere but this file. It
+// looked like a live multi-tenant control — pick a tenant, watch the chip change —
+// while the server's actual branding never moved. It now edits the one real branding
+// record and PUTs it. (The guard in cmd/tokenomicsd/w2v2_guard_test.go asserts those
+// invented names never come back, which is why they are not repeated here.)
 //
 // FORK-6 is rendered as a TRUTH, not a number: audit retention is not a setting,
 // because the audit chain is deliberately unbounded — purging it would break
@@ -14,9 +19,8 @@
 // showed "365 days" there was promising a policy the system must never implement.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { SegmentedControl } from '../ui/kit.js';
 import { PanelBody } from '../ui/panelstate.js';
-import { apiGetPanel, type PanelState } from '../api.js';
+import { apiGetPanel, apiMutate, type PanelState } from '../api.js';
 import { PreviewPill } from '../wired.js';
 import { t } from '../i18n.js';
 
@@ -33,14 +37,18 @@ interface OrgSettingsDTO {
 
 const ORG_SETTINGS_ROUTE = 'GET /v1/org/settings';
 
-interface Tenant { id: string; name: string; accent: string; ink: string; }
-// Each ink clears WCAG AA (≥4.5:1) on its accent — verified: #fff on #6a45e8 = 5.79,
-// #06131a on #22d3ee = 10.5, #1a1200 on #f5b544 = 10.4.
-const TENANTS: Tenant[] = [
-  { id: 'default', name: 'Tokenomics', accent: '#6a45e8', ink: '#ffffff' },
-  { id: 'rayzone', name: 'Rayzone', accent: '#22d3ee', ink: '#06131a' },
-  { id: 'acme', name: 'Acme Corp', accent: '#f5b544', ink: '#1a1200' },
-];
+interface Branding { id?: string; name?: string; accent?: string; ink?: string; }
+
+// There is exactly ONE branding record (store.OrgSettings is a singleton), it is served
+// by GET /v1/org/settings, and it is written by PUT. The panel edits THAT and nothing
+// else — no local roster, no client-side tenant list.
+//
+// Contrast is the server's rule, not a suggestion: putBrandingDirect rejects an
+// accent/ink pair below WCAG AA 4.5:1 (VAL-ORG-002) — an unreadable chip never ships.
+// We surface that refusal verbatim rather than pre-empting it with our own math: two
+// contrast implementations would be two answers, and the server's is the one that
+// decides.
+const BRAND_FALLBACK_INK = '#ffffff';
 
 function Panel({ id, title, children }: { id: string; title: string; children: ComponentChildren }) {
   return (
@@ -66,8 +74,80 @@ function Field({ label, value }: { label: string; value?: string | number | null
   );
 }
 
+/** BrandingEditor edits the org's ONE branding record and PUTs it. Everything it shows
+ *  comes from the server; the preview chip is a preview of what WOULD be saved, which is
+ *  why it is drawn from the draft rather than from the persisted value. */
+function BrandingEditor({ current, onSaved }: { current: Branding; onSaved: () => void }) {
+  const [name, setName] = useState(current.name ?? '');
+  const [accent, setAccent] = useState(current.accent ?? '');
+  const [ink, setInk] = useState(current.ink ?? '');
+  const [busy, setBusy] = useState(false);
+  // failure holds the SERVER's refusal (e.g. "branding_low_contrast: 2.10:1, below the
+  // 4.5:1 floor"). Showing it verbatim tells the operator what to change; a generic
+  // "save failed" would make them guess at a rule the server already stated exactly.
+  const [failure, setFailure] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const dirty = name !== (current.name ?? '') || accent !== (current.accent ?? '') || ink !== (current.ink ?? '');
+
+  const save = async () => {
+    setBusy(true);
+    setFailure(null);
+    setSaved(false);
+    try {
+      await apiMutate('PUT', '/v1/org/settings', { branding: { id: current.id, name, accent, ink } });
+      setSaved(true);
+      onSaved(); // re-read: the panel shows what PERSISTED, never what we hoped would persist
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The chip previews the DRAFT. If its contrast is below the floor the server will
+  // refuse the save — we do not hide the preview, because seeing the unreadable pair is
+  // the fastest way to understand the refusal.
+  const chipInk = ink || BRAND_FALLBACK_INK;
+
+  return (
+    <div class="org-brand-editor">
+      <label class="org-field">
+        <span class="org-field-label">{t('org.brand.name')}</span>
+        <input class="kit-input" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+      </label>
+      <label class="org-field">
+        <span class="org-field-label">{t('org.brand.accent')}</span>
+        <input class="kit-input" value={accent} placeholder="#6a45e8"
+               onInput={(e) => setAccent((e.target as HTMLInputElement).value)} />
+      </label>
+      <label class="org-field">
+        <span class="org-field-label">{t('org.brand.ink')}</span>
+        <input class="kit-input" value={ink} placeholder="#ffffff"
+               onInput={(e) => setInk((e.target as HTMLInputElement).value)} />
+      </label>
+
+      <div class="org-brand-preview">
+        <span class="org-tenant-swatch" style={{ background: accent }} aria-hidden="true" />
+        <span class="org-brand-chip" style={{ background: accent, color: chipInk }}>{name || t('org.unset')}</span>
+      </div>
+
+      <div class="org-brand-actions">
+        <button type="button" class="kit-btn" disabled={!dirty || busy} onClick={save}>
+          {busy ? t('org.brand.saving') : t('org.brand.save')}
+        </button>
+        {saved && !dirty && <span class="og-note" role="status">{t('org.brand.saved')}</span>}
+      </div>
+
+      {failure && (
+        <p class="org-brand-error" role="alert">{t('org.brand.refused')} {failure}</p>
+      )}
+      <p class="og-note">{t('org.brand.contrastRule')}</p>
+    </div>
+  );
+}
+
 export function OrgSettings() {
-  const [tenant, setTenant] = useState<Tenant>(TENANTS[0]);
   const [state, setState] = useState<PanelState<OrgSettingsDTO>>({ kind: 'loading' });
   const [nonce, setNonce] = useState(0);
 
@@ -100,20 +180,9 @@ export function OrgSettings() {
 
       <Panel id="branding" title={t('org.brand.title')}>
         <p class="og-note">{t('org.brand.sub')}</p>
-        <div class="org-tenants">
-          <SegmentedControl
-            label={t('org.brand.title')}
-            value={tenant.id}
-            onChange={(id) => setTenant(TENANTS.find((tn) => tn.id === id) ?? TENANTS[0])}
-            options={TENANTS.map((tn) => ({ value: tn.id, label: tn.name }))}
-          />
-        </div>
-        <div class="org-brand-preview">
-          <span class="org-tenant-swatch" style={{ background: tenant.accent }} aria-hidden="true" />
-          <span class="org-brand-chip" style={{ background: tenant.accent, color: tenant.ink }}>{tenant.name}</span>
-          <button type="button" class="org-brand-cta" style={{ background: tenant.accent, color: tenant.ink }}>{t('org.brand.sample')}</button>
-        </div>
-        <p class="og-note">{t('org.brand.seam')}</p>
+        <PanelBody state={state} route={ORG_SETTINGS_ROUTE} onRetry={retry}>
+          {(s) => <BrandingEditor current={s.branding ?? {}} onSaved={retry} />}
+        </PanelBody>
       </Panel>
 
       <Panel id="retention" title={t('org.ret.title')}>

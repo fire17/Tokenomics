@@ -526,8 +526,24 @@ func TestV2Org(t *testing.T) {
 		mustContain(t, "admins.tsx", admins, s)
 	}
 	mustContain(t, "org.tsx", readRepoFile(t, "web2/src/views/org.tsx"), "t(")
-	// The tenant picker is the keyboard-correct kit SegmentedControl.
-	mustContain(t, "settings.tsx", readRepoFile(t, "web2/src/org/settings.tsx"), "SegmentedControl")
+	// Branding edits the org's ONE REAL branding record.
+	//
+	// This assertion used to pin the tenant picker ("the keyboard-correct kit
+	// SegmentedControl") — but the thing it was guarding was a FABRICATION: a hardcoded
+	// roster of tenants ("Rayzone", "Acme Corp") that existed nowhere but that file. It
+	// read as a live multi-tenant control, so an operator could pick a tenant and watch
+	// the chip change while the server's actual branding never moved. A guard that pins
+	// a lie in place keeps it there, so it is replaced rather than satisfied: branding
+	// now round-trips through PUT /v1/org/settings, and no tenant roster may return.
+	settings := readRepoFile(t, "web2/src/org/settings.tsx")
+	for _, s := range []string{"apiMutate", "'PUT'", "/v1/org/settings"} {
+		mustContain(t, "settings.tsx", settings, s)
+	}
+	for _, invented := range []string{"Acme Corp", "Rayzone", "TENANTS"} {
+		if strings.Contains(settings, invented) {
+			t.Errorf("settings.tsx: %q is back — branding must come from the server, never from a hardcoded tenant roster", invented)
+		}
+	}
 	// Every selector in the hub CSS is scoped under .view-org (no cross-hub bleed).
 	orgCSS := readRepoFile(t, "web2/src/views/org.css")
 	for _, ln := range strings.Split(orgCSS, "\n") {
@@ -884,12 +900,30 @@ func TestV2BuildKeys(t *testing.T) {
 		t.Error("org/settings.tsx references audit_days — FORK-6: the audit chain is deliberately unbounded and the server does not serve that field")
 	}
 
-	// (7) NOTHING FLIPPED. The handlers are still 501; the pills must stay.
+	// (7) THE FLIP RULE. This block used to assert "NOTHING FLIPPED — the handlers are
+	// still 501", which was true when it was written and is now false: the mission-003
+	// handlers landed. A snapshot assertion like that has to be deleted the moment the
+	// world moves, and deleting an assertion is how a real invariant quietly goes with
+	// it. So it is replaced by the rule the snapshot was standing in for:
+	//
+	//   a key is 'live' ⇒ its panel is BOUND to a real route.
+	//
+	// 'live' removes the preview pill, which is the SPA's honesty seam: it is a claim
+	// that what you are looking at came from the server. A key flipped ahead of its
+	// binding is a mock rendered without a pill — the exact lie ADR-E1 exists to
+	// prevent. The org cluster is live because its panel reads GET /v1/org/settings
+	// (asserted in (6) above) and branding writes PUT (asserted in TestV2Org);
+	// both were live-verified against a real server on 2026-07-13.
 	for _, k := range []string{
-		"'fleet.compliance': 'preview'", "'fleet.bulk': 'preview'",
-		"'trust.approvals.cancel': 'preview'", "'org.sso': 'preview'",
-		"'org.retention': 'preview'", "'org.defaults': 'preview'",
+		"'org.sso': 'live'", "'org.branding': 'live'",
+		"'org.retention': 'live'", "'org.defaults': 'live'",
 	} {
+		mustContain(t, "wired.tsx", wired, k)
+	}
+	// These stay preview until their UI does what it appears to do. fleet.bulk is the
+	// sharpest: unpilled, an operator reading "Deploy to selected" believes a fleet
+	// mutation fired. A pill is the only thing currently telling them otherwise.
+	for _, k := range []string{"'fleet.bulk': 'preview'", "'kit': 'preview'"} {
 		mustContain(t, "wired.tsx", wired, k)
 	}
 }

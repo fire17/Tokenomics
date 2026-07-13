@@ -210,6 +210,13 @@ func TestDeployRing_TransitionsPersistAndAutoRollback(t *testing.T) {
 	seedDev(t, mem, "c1", "canary")
 	seedDev(t, mem, "f1", "eng")
 	seedDev(t, mem, "f2", "eng")
+	// o1 keeps the two rings a STRICT SUBSET of the fleet. Without it, canary+eng cover
+	// every enrolled device, and the rollout is — correctly — fleet-wide: it parks behind
+	// four-eyes (VAL-ROLL-010 measures what a rollout REACHES, and reach is the union over
+	// rings, not the target label). This test is about ring TRANSITIONS, not the gate, so
+	// it seeds a fleet the rings do not exhaust. The gate itself is proven in
+	// rollout_ring_reach_test.go, including the exploit it exists to stop.
+	seedDev(t, mem, "o1", "ops")
 
 	// Start a two-ring deploy over the REAL API surface.
 	out := ringDeployPost(t, ts, "/v1/rollouts", `{

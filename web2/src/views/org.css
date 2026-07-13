@@ -52,12 +52,14 @@
 .view-org .org-field-label { font-size: var(--fs-sm); color: var(--ink-2); }
 .view-org .org-field input[readonly] { color: var(--ink-2); }
 
-.view-org .org-tenants { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-block: var(--sp-2); }
-.view-org .org-tenant-swatch { inline-size: 16px; block-size: 16px; border-radius: var(--r-sm); flex: none; }
-.view-org .org-brand-preview { display: flex; align-items: center; gap: var(--sp-3); margin-block-start: var(--sp-2); padding: var(--sp-3); background: var(--panel-2); border-radius: var(--r-md); }
-/* chip + cta text color comes inline (each tenant carries a readable ink ≥4.5:1). */
+.view-org .org-brand-editor { display: flex; flex-direction: column; gap: var(--sp-1); }
+.view-org .org-tenant-swatch { inline-size: 16px; block-size: 16px; border-radius: var(--r-sm); flex: none; border: 1px solid var(--line); }
+.view-org .org-brand-preview { display: flex; align-items: center; gap: var(--sp-3); margin-block-start: var(--sp-3); padding: var(--sp-3); background: var(--panel-2); border-radius: var(--r-md); }
+/* The chip's colours come inline from the DRAFT accent/ink — that is the point: it
+   previews the pair the server is about to judge, including an unreadable one. */
 .view-org .org-brand-chip { font-weight: 650; font-size: var(--fs-sm); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); }
-.view-org .org-brand-cta { font: inherit; font-size: var(--fs-sm); font-weight: 600; border: 0; border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); cursor: pointer; }
+.view-org .org-brand-actions { display: flex; align-items: center; gap: var(--sp-3); margin-block-start: var(--sp-3); }
+.view-org .org-brand-error { font-size: var(--fs-sm); color: var(--bad); margin-block-start: var(--sp-2); }
 
 /* FORK-6: the audit chain is unbounded BY DESIGN — a standing truth, not a setting,
    so it renders in every panel state (loading / pending / ready / error). */
